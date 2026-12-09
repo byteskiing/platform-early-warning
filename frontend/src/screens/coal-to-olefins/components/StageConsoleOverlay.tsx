@@ -1,7 +1,6 @@
 import { Crosshair, Home, RotateCcw } from 'lucide-react';
 import type {
   SceneLayerVisibility,
-  SceneTelemetryStats,
   TwinFocusLevel,
   TwinViewMode,
 } from '../../../contracts/scene-controller.contract';
@@ -19,7 +18,6 @@ interface StageConsoleOverlayProps {
   viewMode: TwinViewMode;
   activeUnitName: string;
   layers: SceneLayerVisibility;
-  sceneStats: SceneTelemetryStats;
   onChangeLevel: (level: TwinFocusLevel) => void;
   onChangeViewMode: (mode: TwinViewMode) => void;
   onToggleLayer: (layer: keyof SceneLayerVisibility) => void;
@@ -32,7 +30,6 @@ export function StageConsoleOverlay({
   viewMode,
   activeUnitName,
   layers,
-  sceneStats,
   onChangeLevel,
   onChangeViewMode,
   onToggleLayer,
@@ -137,17 +134,18 @@ export function StageConsoleOverlay({
         </div>
       )}
 
-      <div className="stage-foot">
-        <span>
-          层级: <b>{focusLevel}</b>
-        </span>
-        <span>
-          DrawCalls: <b>{sceneStats.drawCalls}</b>
-        </span>
-        <span>
-          FPS: <b>{sceneStats.paused ? 'PAUSED' : sceneStats.fps}</b>
-        </span>
-      </div>
+      {focusLevel === 'factory' && viewMode === '3d' && (
+        <dl className="stage-summary">
+          <div>
+            <dt>预警系统监控</dt>
+            <dd><b>186</b> 天 <b>14</b> 小时</dd>
+          </div>
+          <div>
+            <dt>监测点位</dt>
+            <dd><b>386</b> 点</dd>
+          </div>
+        </dl>
+      )}
     </>
   );
 }

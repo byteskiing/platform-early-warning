@@ -2,7 +2,6 @@ import { Suspense, useCallback, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Box, Button, CircularProgress } from '@mui/material';
 import { ArrowBackOutlined } from '@mui/icons-material';
-import { PlatformText, PlatformTitle } from '@designer-common/mui-theme';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { resolveScreenComponent } from '../screens/registry';
@@ -11,14 +10,14 @@ export default function ScreenViewerPage() {
   const { screenId = 'coal-to-olefins' } = useParams<{ screenId: string }>();
   const navigate = useNavigate();
   const screens = useEarlyWarningStore((state) => state.screens);
+  const matchedScreen = screens.find((item) => item.id === screenId);
 
   useEffect(() => {
-    if (screens.length === 0) {
+    if (!matchedScreen) {
       void compositeDataProvider.listScreens().catch(() => undefined);
     }
-  }, [screens.length]);
+  }, [screenId, matchedScreen]);
 
-  const matchedScreen = screens.find((item) => item.id === screenId);
   const ScreenComponent = resolveScreenComponent(screenId, matchedScreen?.templateKey);
 
   const handleBack = useCallback(() => {
@@ -27,25 +26,12 @@ export default function ScreenViewerPage() {
 
   if (!ScreenComponent) {
     return (
-      <Box
-        sx={(theme) => ({
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 2,
-          bgcolor: theme.platform.surface.panel,
-        })}
-      >
-        <PlatformTitle level="md">未找到对应的预警驾驶舱</PlatformTitle>
-        <PlatformText level="compact" sx={{ color: 'text.secondary' }}>
-          驾驶舱标识: {screenId}
-        </PlatformText>
+      <div className="ew-route-state">
+        <h1>未找到对应的预警驾驶舱</h1>
         <Button variant="outlined" startIcon={<ArrowBackOutlined />} onClick={handleBack}>
           返回驾驶舱列表
         </Button>
-      </Box>
+      </div>
     );
   }
 

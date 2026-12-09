@@ -22,20 +22,12 @@ export class PlantHighlightManager {
       (obj as THREE.Mesh).material = mat;
     });
     this.originalMaterials.clear();
-    plant.scene.background = plant.normalBackground;
-    if (plant.scene.fog) {
-      plant.scene.fog.color.copy(plant.normalFogColor);
-    }
   }
 
   emphasize(plant: PlantSubScene, target: 'plant' | GasificationUnitId | null): void {
     this.clear(plant);
     if (!target) return;
 
-    plant.scene.background = plant.selectedBackground;
-    if (plant.scene.fog) {
-      plant.scene.fog.color.copy(plant.selectedFogColor);
-    }
 
     const shellCandidates: THREE.Mesh[] = [];
     plant.scene.traverse((obj) => {

@@ -26,6 +26,8 @@ export class CompositeDataProvider {
   private activeOpcMode: DomainSourceMode | null = null;
   private sessionGeneration = 0;
   private opGeneration = 0;
+  private warningGeneration = 0;
+  private agentGeneration = 0;
 
   constructor(
     private readonly providers: Record<DomainSourceMode, IDataSourceProvider> = {
@@ -45,6 +47,15 @@ export class CompositeDataProvider {
     for (const domain of ['opc', 'warning', 'agent'] as DataDomain[]) {
       const next = partial[domain];
       if (next && next !== store.dataMode[domain]) {
+        if (domain === 'opc') {
+          useEarlyWarningStore.setState({ tagsById: {}, serverStatesById: {}, transportStatus: 'disconnected' });
+        } else if (domain === 'warning') {
+          this.warningGeneration += 1;
+          store.setWarnings([]);
+        } else {
+          this.agentGeneration += 1;
+          store.setAgentRun(null);
+        }
         store.setDomainMode(domain, next);
       }
     }
@@ -82,8 +93,12 @@ export class CompositeDataProvider {
     const stopFn = await provider.subscribeOpc(
       params.assetIds,
       params.tagIds,
-      (batch) => useEarlyWarningStore.getState().applyOpcBatch(batch),
-      (status) => useEarlyWarningStore.getState().setTransportStatus(status),
+      (batch) => {
+        if (expectedOpGen === this.opGeneration) useEarlyWarningStore.getState().applyOpcBatch(batch);
+      },
+      (status) => {
+        if (expectedOpGen === this.opGeneration) useEarlyWarningStore.getState().setTransportStatus(status);
+      },
     );
 
     if (
@@ -171,8 +186,9 @@ export class CompositeDataProvider {
   }
 
   async refreshWarnings(unitId?: string): Promise<WarningEventDto[]> {
+    const generation = this.warningGeneration;
     const warnings = await this.getProviderFor('warning').fetchWarnings(unitId);
-    useEarlyWarningStore.getState().setWarnings(warnings);
+    if (this.warningGeneration === generation) useEarlyWarningStore.getState().setWarnings(warnings);
     return warnings;
   }
 
@@ -198,8 +214,9 @@ export class CompositeDataProvider {
     unitId: string,
     warningActive: boolean,
   ): Promise<AgentRunDto> {
+    const generation = this.agentGeneration;
     const run = await this.getProviderFor('agent').fetchAgentRun(level, unitId, warningActive);
-    useEarlyWarningStore.getState().setAgentRun(run);
+    if (this.agentGeneration === generation) useEarlyWarningStore.getState().setAgentRun(run);
     return run;
   }
 

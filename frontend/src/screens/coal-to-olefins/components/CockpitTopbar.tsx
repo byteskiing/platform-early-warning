@@ -1,15 +1,14 @@
-import { useState } from 'react';
-import { ArrowLeft, Bell, Database } from 'lucide-react';
+import { useState, type MouseEvent } from 'react';
+import { Popover } from '@mui/material';
+import { Bell, Settings } from 'lucide-react';
+import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 import type { DataDomain, DomainSourceMode, EarlyWarningDataMode } from '../../../contracts/data-source.contract';
 
 interface CockpitTopbarProps {
-  title: string;
-  subtitle: string;
   alertActive: boolean;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   dataMode: EarlyWarningDataMode;
   onModeChange: (domain: DataDomain, mode: DomainSourceMode) => void;
-  onBack: () => void;
   onToggleAlert: () => void;
 }
 
@@ -20,16 +19,14 @@ const DOMAIN_LABELS: Record<DataDomain, string> = {
 };
 
 export function CockpitTopbar({
-  title,
-  subtitle,
   alertActive,
   transportStatus,
   dataMode,
   onModeChange,
-  onBack,
   onToggleAlert,
 }: CockpitTopbarProps) {
-  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
+  const modeMenuOpen = Boolean(settingsAnchor);
 
   const allMock = dataMode.opc === 'mock' && dataMode.warning === 'mock' && dataMode.agent === 'mock';
   const allReal = dataMode.opc === 'real' && dataMode.warning === 'real' && dataMode.agent === 'real';
@@ -38,21 +35,7 @@ export function CockpitTopbar({
   return (
     <header className="topbar">
       <div className="brand">
-        <button type="button" className="top-back-btn" onClick={onBack} aria-label="返回驾驶舱列表">
-          <ArrowLeft size={14} />
-          <span>列表</span>
-        </button>
-        <div className="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-            <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" stroke="#32c8ed" strokeWidth="1.8" fill="#082034" />
-            <polygon points="18,7 27,12 27,24 18,29 9,24 9,12" stroke="#318fc8" strokeWidth="1.2" fill="#0d2f4a" />
-            <circle cx="18" cy="18" r="4.5" fill="#32c8ed" />
-          </svg>
-        </div>
-        <div className="brand-titles">
-          <h1>{title}</h1>
-          <p>{subtitle}</p>
-        </div>
+        <EarlyWarningBrand />
       </div>
 
       <div className="top-actions">
@@ -70,25 +53,29 @@ export function CockpitTopbar({
         <div className="data-mode-wrap">
           <button
             type="button"
-            className="data-mode-pill"
+            className="top-icon-btn"
             data-testid="data-mode-pill"
-            onClick={() => setModeMenuOpen((v) => !v)}
+            onClick={(event: MouseEvent<HTMLButtonElement>) => setSettingsAnchor(event.currentTarget)}
+            aria-label="数据源设置"
             aria-expanded={modeMenuOpen}
+            aria-haspopup="dialog"
+            aria-controls={modeMenuOpen ? 'ew-data-settings' : undefined}
           >
-            <Database size={13} />
-            <span>{modeLabel}</span>
+            <Settings size={17} />
           </button>
-          {modeMenuOpen && (
-            <div className="data-mode-popover" role="dialog" aria-label="数据源域切换">
+          <Popover
+            open={modeMenuOpen}
+            anchorEl={settingsAnchor}
+            onClose={() => setSettingsAnchor(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            disablePortal
+            slotProps={{ paper: { className: 'data-mode-popover' } }}
+          >
+            <div id="ew-data-settings" role="dialog" aria-label="数据源设置">
               <div className="data-mode-popover-title">
-                <span>数据源域模式切换</span>
-                <button
-                  type="button"
-                  onClick={() => setModeMenuOpen(false)}
-                  style={{ border: 0, background: 'transparent', color: '#8ab4c9', fontSize: 11 }}
-                >
-                  关闭
-                </button>
+                <span>数据源设置</span>
+                <span>{modeLabel}</span>
               </div>
               {(['opc', 'warning', 'agent'] as DataDomain[]).map((domain) => (
                 <div className="data-mode-row" key={domain}>
@@ -97,6 +84,8 @@ export function CockpitTopbar({
                     <button
                       type="button"
                       className={dataMode[domain] === 'mock' ? 'active' : ''}
+                      aria-pressed={dataMode[domain] === 'mock'}
+                      aria-label={`${DOMAIN_LABELS[domain]} Mock`}
                       onClick={() => onModeChange(domain, 'mock')}
                     >
                       Mock
@@ -104,15 +93,17 @@ export function CockpitTopbar({
                     <button
                       type="button"
                       className={dataMode[domain] === 'real' ? 'active' : ''}
+                      aria-pressed={dataMode[domain] === 'real'}
+                      aria-label={`${DOMAIN_LABELS[domain]} 真实`}
                       onClick={() => onModeChange(domain, 'real')}
                     >
-                      Real
+                      真实
                     </button>
                   </div>
                 </div>
               ))}
             </div>
-          )}
+          </Popover>
         </div>
 
         <button

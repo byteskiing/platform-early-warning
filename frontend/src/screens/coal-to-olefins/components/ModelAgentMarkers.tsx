@@ -103,6 +103,8 @@ export function ModelAgentMarkers({
         el.style.opacity = '1';
         el.style.pointerEvents = 'auto';
         el.style.transform = `translate3d(${xPx}px, ${yPx}px, 0)`;
+        el.style.setProperty('--marker-space-left', `${xPx}px`);
+        el.style.setProperty('--marker-space-right', `${width - xPx}px`);
       }
     },
     [stageRef],

@@ -12,7 +12,6 @@ import type {
 } from '../../contracts/scene-controller.contract';
 import { compositeDataProvider } from '../../providers/compositeDataProvider';
 import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
-import type { RegisteredScreenProps } from '../registry';
 import { CenterTwinStage } from './components/CenterTwinStage';
 import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
@@ -28,7 +27,7 @@ const DIAGNOSIS_STEPS = [
   { id: 'action', label: '行动建议生成完成', detail: '生成 6 项处置建议', durationMs: 1000 },
 ];
 
-export default function CoalToOlefinsScreen({ screenName, onBack }: RegisteredScreenProps) {
+export default function CoalToOlefinsScreen() {
   const dataMode = useEarlyWarningStore((s) => s.dataMode);
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
   const warnings = useEarlyWarningStore((s) => s.warnings);
@@ -235,13 +234,10 @@ export default function CoalToOlefinsScreen({ screenName, onBack }: RegisteredSc
     >
       <main className="app-shell">
         <CockpitTopbar
-          title={screenName || '工艺过程智能预警系统'}
-          subtitle="煤制烯烃示范基地 · 数字孪生智能预警驾驶舱"
           alertActive={alertActive}
           transportStatus={transportStatus}
           dataMode={dataMode}
           onModeChange={handleDomainModeChange}
-          onBack={onBack}
           onToggleAlert={handleReportHazard}
         />
 
@@ -261,7 +257,6 @@ export default function CoalToOlefinsScreen({ screenName, onBack }: RegisteredSc
             selectedUnit={selectedUnit}
             selectedEquipCode={selectedEquipCode}
             alertActive={alertActive}
-            sceneStats={sceneStats}
             onChangeLevel={handleChangeLevel}
             onChangeViewMode={handleChangeViewMode}
             onSelectPlant={handleSelectPlant}

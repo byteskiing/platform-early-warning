@@ -26,6 +26,14 @@ export default createPlatformRsbuildConfig(({ isDev, envMode, gatewayUrl }) => {
     proxy: isStandalone
       ? [
           {
+            context: ['/__ew-real'],
+            target: gatewayUrl,
+            changeOrigin: true,
+            secure: false,
+            ws: true,
+            pathRewrite: { '^/__ew-real': '' },
+          },
+          {
             context: ['/api/v1/early-warning', '/api/v1/opc'],
             target: mockTarget,
             changeOrigin: true,
@@ -72,7 +80,7 @@ export default createPlatformRsbuildConfig(({ isDev, envMode, gatewayUrl }) => {
       EW_DEFAULT_MODE: isStandalone ? 'mock' : 'real',
       EW_MOCK_BASE_URL: isStandalone ? '' : mockTarget,
       API_URL: isDev ? '' : (process.env.API_URL || ''),
-      API_GATEWAY_URL: isDev ? (isStandalone ? '' : gatewayUrl) : (process.env.API_GATEWAY_URL || ''),
+      API_GATEWAY_URL: isDev ? (isStandalone ? '/__ew-real' : gatewayUrl) : (process.env.API_GATEWAY_URL || ''),
     },
   };
 });

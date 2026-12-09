@@ -12,15 +12,21 @@
 
 ## 快速启动（独立开发与预览）
 
-无需启动平台 `.NET` 服务或 `shell` 宿主即可在本地完整启动联调环境（首次运行前请确认 `mock-server/` 与 `frontend/` 均已安装依赖）：
+用户操作步骤及无完整后端时的模拟数据演示，请参阅 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。
+
+在 Windows 上单独克隆本仓库后，安装 Node.js/npm 和 PowerShell 7，双击 `start-mock-demo.bat` 即可启动 Mock 演示。首次启动会从 npm 安装缺失的依赖，需连接配置的 npm 包源；不需要其他平台仓库或平台服务。结束时双击 `stop-mock-demo.bat`。
+
+也可以分别安装依赖后手动启动：
 
 ```powershell
-# 终端 1：启动零平台依赖的 Node Mock 服务（http://127.0.0.1:8299）
-cd Platform.Modules/early-warning/mock-server
+# 终端 1：启动 Node Mock 服务（http://127.0.0.1:8299）
+cd mock-server
+npm install --workspaces=false --legacy-peer-deps --ignore-scripts
 node server.mjs
 
 # 终端 2：启动独立模式前端（http://localhost:5199，默认三域指向 mock）
-cd Platform.Modules/early-warning/frontend
+cd frontend
+npm install --workspaces=false --legacy-peer-deps --ignore-scripts
 npm run dev:standalone
 ```
 
@@ -33,9 +39,10 @@ npm run dev:standalone
 | 用途 | 命令 | 说明 |
 | --- | --- | --- |
 | TypeScript 类型检查 | `npm run typecheck` | 执行 `tsc --noEmit` 校验全量契约、组件与 3D 场景类型 |
+| 独立克隆类型检查 | `npm run typecheck:standalone` | 校验演示代码；平台导航描述符需在完整工作区用 `typecheck` 校验 |
 | 单元测试与静态不变量检查 | `npm test` | 运行 Vitest（`static-invariants`、`providers`、`challenger-probes`） |
 | 端到端浏览器冒烟测试 | `npm run test:e2e` | 运行 Playwright `smoke.spec.ts`（需 `:8299` 与 `:5199` 联调） |
-| 独立运行模式打包 | `npm run build:standalone` | 生成独立静态部署产物至 `dist-standalone/` |
+| 独立运行模式打包 | `npm run build:standalone` | 在完整平台工作区生成独立静态部署产物 |
 | Module Federation 远程打包 | `npm run build` | 生成 MF 2.0 产物与 `dist/mf-manifest.json`（供 `shell` 挂载） |
 
 ---

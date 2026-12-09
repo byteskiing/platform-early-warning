@@ -112,14 +112,14 @@ export function createUnitMaterials(): {
   const meshAlpha = makeMeshAlpha();
 
   const mat: UnitMaterials = {
-    vessel: new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.7, roughness: 0.3 }),
+    vessel: new THREE.MeshStandardMaterial({ color: 0x747a80, metalness: 0.4, roughness: 0.38 }),
     firebrick: new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.72, roughness: 0.34 }),
-    jacket: new THREE.MeshStandardMaterial({ color: 0xb2bac2, metalness: 0.82, roughness: 0.5 }),
+    jacket: new THREE.MeshStandardMaterial({ color: 0xb2bac2, metalness: 0.55, roughness: 0.5 }),
     greyPaint: new THREE.MeshStandardMaterial({ color: 0x6b7480, metalness: 0.55, roughness: 0.5 }),
     pumpBody: new THREE.MeshStandardMaterial({ color: 0x1f5c46, metalness: 0.5, roughness: 0.45 }),
-    pipe: new THREE.MeshStandardMaterial({ color: 0x666666, metalness: 0.6, roughness: 0.4 }),
+    pipe: new THREE.MeshStandardMaterial({ color: 0x85898d, metalness: 0.35, roughness: 0.48 }),
     black: new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.5, roughness: 0.55 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x8fa3b5, metalness: 0.45, roughness: 0.7 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x929aa2, metalness: 0.35, roughness: 0.7 }),
     mid: new THREE.MeshStandardMaterial({ color: 0x505050, metalness: 0.6, roughness: 0.4 }),
     orange: new THREE.MeshStandardMaterial({ color: 0xc4561a, metalness: 0.55, roughness: 0.4 }),
     blue: new THREE.MeshStandardMaterial({ color: 0x3a6ea8, metalness: 0.55, roughness: 0.4 }),
@@ -146,7 +146,7 @@ export function createUnitMaterials(): {
       alphaTest: 0.35,
       side: THREE.DoubleSide,
     }),
-    beam: new THREE.MeshStandardMaterial({ color: 0x7b93a8, metalness: 0.5, roughness: 0.55 }),
+    beam: new THREE.MeshStandardMaterial({ color: 0x828a92, metalness: 0.35, roughness: 0.55 }),
     fireRed: new THREE.MeshStandardMaterial({ color: 0xb5342c, metalness: 0.35, roughness: 0.5 }),
     oxygen: new THREE.MeshStandardMaterial({ color: 0x2b7fd4, metalness: 0.5, roughness: 0.35 }),
     ventGrey: new THREE.MeshStandardMaterial({ color: 0x8a8f94, metalness: 0.5, roughness: 0.5 }),
@@ -177,7 +177,7 @@ export function createUnitMaterials(): {
       depthWrite: false,
     }),
     groundMat: new THREE.MeshStandardMaterial({ color: 0x11161d, roughness: 0.98, metalness: 0.02 }),
-    plinthMat: new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.95 }),
+    plinthMat: new THREE.MeshStandardMaterial({ color: 0x424b54, roughness: 0.95 }),
     slagLineMat: new THREE.LineBasicMaterial({ color: 0x46d68a }),
   };
 

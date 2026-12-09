@@ -1,4 +1,4 @@
-import { DashboardOutlined, SettingsOutlined, WarningAmberOutlined } from '@mui/icons-material';
+import { DashboardOutlined, WarningAmberOutlined } from '@mui/icons-material';
 import type { ModuleNavigationDescriptor } from '@designer-common/components';
 
 export function getEarlyWarningNavigationDescriptor(): ModuleNavigationDescriptor {
@@ -14,13 +14,6 @@ export function getEarlyWarningNavigationDescriptor(): ModuleNavigationDescripto
         to: '/early-warning',
         end: true,
         icon: <DashboardOutlined />,
-      },
-      {
-        kind: 'leaf',
-        id: 'early-warning-appearance',
-        label: '外观设置',
-        to: '/early-warning/settings/appearance',
-        icon: <SettingsOutlined />,
       },
     ],
   };

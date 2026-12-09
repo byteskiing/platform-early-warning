@@ -68,35 +68,6 @@ function HybridModelPanel() {
   );
 }
 
-function FactoryRiskPanel() {
-  return (
-    <div className="factory-risks">
-      <div className="ew-panel safety-duration-panel">
-        <div className="safety-duration-head">
-          <span>预警系统监控</span>
-          <small>实时累计</small>
-        </div>
-        <div className="safety-duration-value">
-          <strong>186</strong>
-          <span>天</span>
-          <strong>14</strong>
-          <span>小时</span>
-        </div>
-      </div>
-      <div className="ew-panel monitor-points-panel">
-        <div className="safety-duration-head">
-          <span>监测点位</span>
-          <small>实时接入</small>
-        </div>
-        <div className="safety-duration-value">
-          <strong>386</strong>
-          <span>点</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function RightAnalysisPanel({
   level,
   selectedUnit,
@@ -155,8 +126,6 @@ export function RightAnalysisPanel({
         )}
       </div>
 
-      {level === 'factory' && <HybridModelPanel />}
-
       <div className="ew-panel tuff-status-wrap">
         <div className="tuff-label">
           <span>智能体协同状态</span>
@@ -169,7 +138,7 @@ export function RightAnalysisPanel({
       </div>
 
       {level === 'factory' ? (
-        <FactoryRiskPanel />
+        <HybridModelPanel />
       ) : level === 'plant' ? (
         <PlantOverviewPanel
           selectedUnit={selectedUnit}

@@ -1,0 +1,233 @@
+.ew-module {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #061421;
+  color: #f3f7fa;
+  color-scheme: dark;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  container-type: inline-size;
+}
+
+.ew-route-state {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.ew-module .ew-directory {
+  height: 100%;
+  overflow: auto;
+  background: radial-gradient(ellipse at 72% 12%, #122e45 0%, transparent 59%), #071521;
+}
+
+.ew-module .ew-directory-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px clamp(16px, 2cqi, 32px);
+  border-bottom: 1px solid #25435a;
+  background: #0d2335;
+  font-weight: 700;
+}
+
+.ew-module .ew-directory-bar svg {
+  color: #61d9f5;
+  flex-shrink: 0;
+}
+
+.ew-module .ew-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #f3f7fa;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ew-module .ew-brand-mark {
+  width: 32px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ew-module .ew-brand-mark img {
+  width: auto;
+  height: 40px;
+  object-fit: contain;
+}
+
+.ew-module .ew-brand:focus-visible {
+  outline: 2px solid #61d9f5;
+  outline-offset: 4px;
+}
+
+.ew-module .ew-directory-content {
+  padding: clamp(16px, 2cqi, 32px);
+}
+
+.ew-module .ew-directory-heading,
+.ew-module .ew-directory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ew-module .ew-directory-heading h1 {
+  margin: 0;
+  color: #f3f7fa;
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.ew-module .ew-directory-heading p {
+  margin: 0;
+  color: #9eb6c9;
+  font-size: 0.875rem;
+}
+
+.ew-module .ew-directory-heading > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.ew-module .ew-directory-toolbar {
+  margin: 16px 0;
+  padding-block: 10px;
+  border-block: 1px solid #25435a;
+}
+
+.ew-module .ew-directory-toolbar .MuiTextField-root {
+  width: min(100%, 340px);
+}
+
+.ew-module .ew-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+
+.ew-module .ew-screen-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-color: #25435a;
+  background: #0d2335;
+  transition: border-color 160ms ease;
+}
+
+.ew-module .ew-screen-card:hover,
+.ew-module .ew-screen-card:focus-within {
+  border-color: #61d9f5;
+}
+
+.ew-module .ew-screen-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.ew-module .ew-screen-preview {
+  position: relative;
+  background: #17334b;
+}
+
+.ew-module .ew-screen-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1920 / 914;
+  object-fit: cover;
+}
+
+.ew-module .ew-screen-status {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid #355469;
+  border-radius: 6px;
+  background: #081826;
+  color: #b2c6d5;
+  font-size: 0.75rem;
+}
+
+.ew-module .ew-screen-status[data-active="true"] {
+  color: #49e2c1;
+}
+
+.ew-module .ew-screen-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ew-module .ew-screen-summary h2 {
+  margin: 4px 0 6px;
+  color: #f3f7fa;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ew-module .ew-screen-summary.MuiCardContent-root:last-child {
+  padding: 12px;
+}
+
+.ew-module .ew-screen-summary p,
+.ew-module .ew-screen-footer {
+  margin: 0;
+  color: #9eb6c9;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ew-module .ew-screen-summary .ew-screen-plant {
+  color: #6ed5ee;
+}
+
+.ew-module .ew-screen-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  border-top: 1px solid #25435a;
+}
+
+.ew-module .ew-screen-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ew-module .ew-directory-empty {
+  display: grid;
+  min-height: 180px;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  border: 1px dashed #25435a;
+  border-radius: 10px;
+  color: #9eb6c9;
+}

@@ -64,15 +64,15 @@ export function createPlantMaterials(): {
   allMaterials: THREE.Material[];
 } {
   const mat: PlantMaterials = {
-    vessel: new THREE.MeshStandardMaterial({ color: 0x64798c, metalness: 0.15, roughness: 0.65 }),
-    vesselLt: new THREE.MeshStandardMaterial({ color: 0x9fb2c4, metalness: 0.15, roughness: 0.6 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x46586a, metalness: 0.2, roughness: 0.7 }),
-    beam: new THREE.MeshStandardMaterial({ color: 0x3c4c5c, metalness: 0.15, roughness: 0.7 }),
+    vessel: new THREE.MeshStandardMaterial({ color: 0x85909b, metalness: 0.15, roughness: 0.65 }),
+    vesselLt: new THREE.MeshStandardMaterial({ color: 0xadb6bf, metalness: 0.15, roughness: 0.6 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x666f79, metalness: 0.2, roughness: 0.7 }),
+    beam: new THREE.MeshStandardMaterial({ color: 0x545e68, metalness: 0.15, roughness: 0.7 }),
     black: new THREE.MeshStandardMaterial({ color: 0x1c242e, metalness: 0.1, roughness: 0.8 }),
-    conc: new THREE.MeshStandardMaterial({ color: 0x3f4c5a, metalness: 0.05, roughness: 0.95 }),
-    wall: new THREE.MeshStandardMaterial({ color: 0x8496a6, metalness: 0.05, roughness: 0.85 }),
-    wallLt: new THREE.MeshStandardMaterial({ color: 0x9fb2c4, metalness: 0.05, roughness: 0.85 }),
-    roof: new THREE.MeshStandardMaterial({ color: 0x2c3a48, metalness: 0.1, roughness: 0.9 }),
+    conc: new THREE.MeshStandardMaterial({ color: 0x515a64, metalness: 0.05, roughness: 0.95 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0x97a0a9, metalness: 0.05, roughness: 0.85 }),
+    wallLt: new THREE.MeshStandardMaterial({ color: 0xaab4bd, metalness: 0.05, roughness: 0.85 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0x49535e, metalness: 0.1, roughness: 0.9 }),
     coal: new THREE.MeshStandardMaterial({ color: 0x141a20, metalness: 0.05, roughness: 1 }),
     pellet: new THREE.MeshStandardMaterial({ color: 0xa8b8c4, metalness: 0.1, roughness: 0.7 }),
     oxygen: new THREE.MeshStandardMaterial({ color: 0x4a739c, metalness: 0.4, roughness: 0.4 }),
@@ -86,7 +86,7 @@ export function createPlantMaterials(): {
     accentD: new THREE.MeshStandardMaterial({ color: 0x27425f, metalness: 0.15, roughness: 0.65 }),
     white: new THREE.MeshStandardMaterial({ color: 0xb8c6d2, metalness: 0.1, roughness: 0.7 }),
     water: new THREE.MeshStandardMaterial({ color: 0x16303e, metalness: 0.15, roughness: 0.3 }),
-    pipe: new THREE.MeshStandardMaterial({ color: 0x51616f, metalness: 0.3, roughness: 0.6 }),
+    pipe: new THREE.MeshStandardMaterial({ color: 0x74808a, metalness: 0.25, roughness: 0.6 }),
     road: new THREE.MeshStandardMaterial({ color: 0x1d232b, roughness: 0.95 }),
     corridor: new THREE.MeshStandardMaterial({ color: 0x2a3440, roughness: 0.9, transparent: true, opacity: 0.5 }),
     paving: new THREE.MeshStandardMaterial({ color: 0x3a4450, roughness: 0.9 }),
@@ -169,20 +169,4 @@ export class MaterialVariantCache {
     }
     this.created.length = 0;
   }
-}
-
-export function createSkyGradientTexture(stops: [string, string, string]): THREE.CanvasTexture {
-  const cv = document.createElement('canvas');
-  cv.width = 2;
-  cv.height = 512;
-  const ctx = cv.getContext('2d')!;
-  const gr = ctx.createLinearGradient(0, 0, 0, 512);
-  gr.addColorStop(0, stops[0]);
-  gr.addColorStop(0.55, stops[1]);
-  gr.addColorStop(1, stops[2]);
-  ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, 2, 512);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }

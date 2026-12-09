@@ -5,7 +5,6 @@ import { chromium, defineConfig } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_SERVER_ENTRY = path.resolve(__dirname, '../mock-server/server.mjs');
-const RSBUILD_BIN = path.resolve(__dirname, '../../node_modules/@rsbuild/core/bin/rsbuild.js');
 
 function resolveBrowserChannel(): string | undefined {
   if (process.env.PLAYWRIGHT_BROWSER_CHANNEL) {
@@ -64,7 +63,7 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: `node "${RSBUILD_BIN}" dev --env-mode standalone`,
+      command: 'npm run dev:standalone',
       cwd: __dirname,
       url: 'http://127.0.0.1:5199',
       reuseExistingServer: false,

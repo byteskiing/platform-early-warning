@@ -1,82 +1,39 @@
-import { Suspense, lazy, useMemo } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Box, CircularProgress } from '@mui/material';
-import { DelayedFallback } from '@designer-common/components';
-import {
-  PlatformEmbeddedSurface,
-  PlatformMuiThemeBoundary,
-  PlatformWorkspaceLayout,
-  type PlatformAppHeaderBreadcrumbItem,
-} from '@designer-common/mui-theme';
-import { PlatformThemeSettingsPage } from '@designer-common/platform-theme-settings';
-import { getEarlyWarningNavigationDescriptor } from './navigation';
+import { Suspense, lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { CircularProgress, ThemeProvider, createTheme } from '@mui/material';
+import './early-warning.css';
 
 const ScreenListPage = lazy(() => import('./pages/ScreenListPage'));
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
 
-function LoadingFallback() {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: 240 }}>
-      <CircularProgress size={28} />
-    </Box>
-  );
-}
-
-function WorkspaceLayout() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const descriptor = useMemo(() => getEarlyWarningNavigationDescriptor(), []);
-
-  const breadcrumbs = useMemo<PlatformAppHeaderBreadcrumbItem[]>(() => {
-    const items: PlatformAppHeaderBreadcrumbItem[] = [
-      {
-        label: descriptor.title,
-        onNavigate: () => navigate('/early-warning'),
-      },
-    ];
-    if (location.pathname.includes('/settings/appearance')) {
-      items.push({ label: '外观设置', isCurrent: true });
-    } else {
-      items.push({ label: '预警驾驶舱列表', isCurrent: true });
-    }
-    return items;
-  }, [descriptor.title, location.pathname, navigate]);
-
-  return (
-    <PlatformWorkspaceLayout
-      title={descriptor.title}
-      hideNavigationWhenHosted
-      breadcrumbs={breadcrumbs}
-      headerBrandHome="/early-warning"
-      navigationItems={descriptor.items.map((item) =>
-        item.kind === 'leaf'
-          ? { label: item.label, to: item.to, end: item.end, icon: item.icon ?? null }
-          : { label: item.label, to: '', icon: null },
-      )}
-      contentSx={(theme) => ({
-        overflow: 'auto',
-        scrollbarGutter: 'stable',
-        backgroundColor: theme.platform.surface.panel,
-      })}
-    />
-  );
-}
+const cockpitTheme = createTheme({
+  palette: {
+    mode: 'dark',
+    primary: { main: '#61d9f5', contrastText: '#061421' },
+    success: { main: '#49e2c1' },
+    background: { default: '#061421', paper: '#0d2335' },
+    text: { primary: '#f3f7fa', secondary: '#9eb6c9' },
+    divider: '#25435a',
+  },
+  shape: { borderRadius: 10 },
+  typography: {
+    fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
+    button: { textTransform: 'none' },
+  },
+});
 
 export default function EarlyWarningModule() {
   return (
-    <PlatformMuiThemeBoundary applyCssBaseline={false}>
-      <PlatformEmbeddedSurface app="early-warning">
-        <Suspense fallback={<DelayedFallback><LoadingFallback /></DelayedFallback>}>
+    <ThemeProvider theme={cockpitTheme}>
+      <div className="ew-module">
+        <Suspense fallback={<div className="ew-route-state"><CircularProgress size={28} aria-label="正在加载" /></div>}>
           <Routes>
-            <Route element={<WorkspaceLayout />}>
-              <Route index element={<ScreenListPage />} />
-              <Route path="settings/appearance" element={<PlatformThemeSettingsPage />} />
-            </Route>
+            <Route index element={<ScreenListPage />} />
             <Route path="screens/:screenId" element={<ScreenViewerPage />} />
-            <Route path="*" element={<Navigate to="." replace />} />
+            <Route path="*" element={<Navigate to="/early-warning" replace />} />
           </Routes>
         </Suspense>
-      </PlatformEmbeddedSurface>
-    </PlatformMuiThemeBoundary>
+      </div>
+    </ThemeProvider>
   );
 }

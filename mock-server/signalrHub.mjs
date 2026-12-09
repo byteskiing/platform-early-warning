@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
-import WebSocket from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { SEED_KEY_POINTS } from './seedData.mjs';
 
 const RECORD_SEPARATOR = '\x1e';
-const WebSocketServer = WebSocket.Server;
 
 function encodeFrame(payload) {
   return `${JSON.stringify(payload)}${RECORD_SEPARATOR}`;

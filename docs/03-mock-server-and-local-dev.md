@@ -38,7 +38,7 @@
 
 | 模式 | 命令 | 默认数据模式 | 代理 |
 | --- | --- | --- | --- |
-| 独立 | `npm run dev:standalone`（`:5199`） | `EW_DEFAULT_MODE=mock` | `/api/v1/early-warning`、`/api/v1/opc`、`/hubs/opc`(ws) → `:8299`（`EARLY_WARNING_MOCK_URL` 可覆盖） |
+| 独立 | `npm run dev:standalone`（`:5199`） | `EW_DEFAULT_MODE=mock` | Mock 请求代理至 `:8299`（`EARLY_WARNING_MOCK_URL` 可覆盖）；真实请求通过 `/__ew-real` 代理至平台 API Gateway |
 | 联邦 | `npm run dev` | `EW_DEFAULT_MODE=real` | `/api`、`/hubs`(ws) → API Gateway |
 
 ## 4. 故障注入示例

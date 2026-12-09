@@ -30,7 +30,7 @@ export const UNIT_ISO_DIR = new THREE.Vector3(
 export function createSceneRenderer(host: HTMLElement): THREE.WebGLRenderer {
   const w = Math.max(host.clientWidth, 1);
   const h = Math.max(host.clientHeight, 1);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));

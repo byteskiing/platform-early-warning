@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type MouseEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { EarlyWarningBrand } from '../components/EarlyWarningBrand';
+import factoryOverview from '../../assets/factory-overview.webp';
 import {
-  Box,
   Button,
   Card,
   CardActionArea,
   CardContent,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -27,7 +27,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
-  useTheme,
+  Typography,
 } from '@mui/material';
 import {
   AddOutlined,
@@ -41,24 +41,25 @@ import {
   ViewListOutlined,
   WarningAmberOutlined,
 } from '@mui/icons-material';
-import {
-  PLATFORM_GRID_ROW_HEIGHT,
-  PlatformText,
-  PlatformTitle,
-  PlatformWorkspacePageHeader,
-} from '@designer-common/mui-theme';
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
 
 export default function ScreenListPage() {
-  const theme = useTheme();
   const navigate = useNavigate();
   const screens = useEarlyWarningStore((state) => state.screens);
   const [loading, setLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get('q') ?? '';
+  const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
+
+  function updateListParam(key: 'q' | 'view', value: string) {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: key === 'q' });
+  }
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -88,18 +89,10 @@ export default function ScreenListPage() {
     };
   }, []);
 
-  const templates = useMemo(() => listScreenTemplates(), []);
-
-  const filteredScreens = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return screens;
-    return screens.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        item.plantName.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q),
-    );
-  }, [screens, searchQuery]);
+  const query = searchQuery.trim().toLowerCase();
+  const filteredScreens = screens.filter((screen) =>
+    [screen.name, screen.plantName, screen.description].some((text) => text.toLowerCase().includes(query)),
+  );
 
   const handleOpenScreen = (screen: ScreenSummaryDto) => {
     navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}`);
@@ -121,7 +114,7 @@ export default function ScreenListPage() {
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
-      const tpl = templates[0];
+      const tpl = listScreenTemplates()[0];
       await compositeDataProvider.createScreen({
         name: trimmed,
         description: newDescription.trim() || tpl?.description || '工艺过程智能预警驾驶舱',
@@ -181,187 +174,71 @@ export default function ScreenListPage() {
   };
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        bgcolor: theme.platform.surface.panel,
-      }}
-    >
-      <PlatformWorkspacePageHeader
-        title="工艺智能预警驾驶舱"
-        subtitle={`${filteredScreens.length} 个监控大屏`}
-        actions={
-          <Button
-            variant="contained"
-            startIcon={<AddOutlined />}
-            onClick={() => setCreateOpen(true)}
-            sx={{ textTransform: 'none', borderRadius: `${theme.platform.shape.button}px` }}
-          >
+    <main className="ew-directory">
+      <header className="ew-directory-bar">
+        <EarlyWarningBrand />
+      </header>
+
+      <div className="ew-directory-content">
+        <div className="ew-directory-heading">
+          <div>
+            <h1>预警驾驶舱</h1>
+            <p>{filteredScreens.length} 个监控大屏</p>
+          </div>
+          <Button variant="contained" disableElevation startIcon={<AddOutlined />} onClick={() => setCreateOpen(true)}>
             新建驾驶舱
           </Button>
-        }
-      />
+        </div>
 
-      <Box
-        sx={{
-          px: 3,
-          py: 1.5,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2,
-          flexWrap: 'wrap',
-          borderBottom: `1px solid ${theme.platform.border.subtle}`,
-        }}
-      >
-        <TextField
-          size="small"
-          label="搜索驾驶舱名称或装置"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          sx={{ width: 340, maxWidth: '100%' }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchOutlined fontSize="small" />
-              </InputAdornment>
-            ),
-          }}
-        />
-        <Box sx={{ ml: 'auto' }}>
+        <div className="ew-directory-toolbar">
+          <TextField
+            size="small"
+            label="搜索驾驶舱名称或装置"
+            value={searchQuery}
+            onChange={(e) => updateListParam('q', e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment>,
+              },
+            }}
+          />
           <ToggleButtonGroup
             size="small"
             value={viewMode}
             exclusive
-            onChange={(_, val) => val && setViewMode(val)}
+            onChange={(_, value) => value && updateListParam('view', value === 'list' ? 'list' : '')}
             aria-label="视图切换"
           >
-            <ToggleButton value="grid" aria-label="卡片视图">
-              <GridViewOutlined fontSize="small" />
-            </ToggleButton>
-            <ToggleButton value="list" aria-label="列表视图">
-              <ViewListOutlined fontSize="small" />
-            </ToggleButton>
+            <ToggleButton value="grid" aria-label="卡片视图"><GridViewOutlined fontSize="small" /></ToggleButton>
+            <ToggleButton value="list" aria-label="列表视图"><ViewListOutlined fontSize="small" /></ToggleButton>
           </ToggleButtonGroup>
-        </Box>
-      </Box>
+        </div>
 
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 3 }}>
         {filteredScreens.length === 0 ? (
-          <Box
-            sx={{
-              height: 260,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1.5,
-              border: `1px dashed ${theme.platform.border.default}`,
-              borderRadius: `${theme.platform.shape.card}px`,
-            }}
-          >
-            <WarningAmberOutlined sx={{ fontSize: 36, color: 'text.secondary' }} />
-            <PlatformText level="body" sx={{ color: 'text.secondary' }}>
-              {loading ? '正在加载预警驾驶舱列表...' : '暂无匹配的预警驾驶舱'}
-            </PlatformText>
-          </Box>
+          <div className="ew-directory-empty" role="status">
+            <WarningAmberOutlined />
+            {loading ? '正在加载预警驾驶舱列表…' : '暂无匹配的预警驾驶舱'}
+          </div>
         ) : viewMode === 'grid' ? (
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-              gap: 2.5,
-            }}
-          >
+          <div className="ew-directory-grid">
             {filteredScreens.map((screen) => (
-              <Card
-                key={screen.id}
-                variant="outlined"
-                data-testid={`screen-card-${screen.id}`}
-                sx={{
-                  borderRadius: `${theme.platform.shape.card}px`,
-                  borderColor: theme.platform.border.default,
-                  bgcolor: theme.platform.surface.panel,
-                  display: 'flex',
-                  flexDirection: 'column',
-                }}
-              >
-                <CardActionArea
-                  onClick={() => handleOpenScreen(screen)}
-                  sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
-                >
-                  <Box
-                    sx={{
-                      height: 118,
-                      px: 2.5,
-                      py: 2,
-                      background: 'linear-gradient(135deg, #091d2e 0%, #0f3049 55%, #071624 100%)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      color: '#e5f4fb',
-                    }}
-                  >
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
-                      <Chip
-                        size="small"
-                        label={screen.status === 'active' ? '运行监测中' : '待命'}
-                        sx={{
-                          height: 22,
-                          bgcolor: screen.status === 'active' ? 'rgba(22, 199, 165, 0.2)' : 'rgba(127, 145, 161, 0.2)',
-                          color: screen.status === 'active' ? '#49e2c1' : '#b8c8d4',
-                        }}
-                      />
-                      <PlatformText level="helper" sx={{ color: '#9cc4d8' }}>
-                        {screen.plantName}
-                      </PlatformText>
-                    </Stack>
-                    <Stack direction="row" spacing={2}>
-                      <PlatformText level="helper" sx={{ color: '#8ad8ef' }}>
-                        工艺区 {screen.zoneCount}
-                      </PlatformText>
-                      <PlatformText level="helper" sx={{ color: '#8ad8ef' }}>
-                        核心单元 {screen.unitCount}
-                      </PlatformText>
-                    </Stack>
-                  </Box>
-                  <CardContent sx={{ flex: 1, width: '100%', pb: 1.5 }}>
-                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-                      <PlatformTitle level="sm" sx={{ mb: 0.5 }}>
-                        {screen.name}
-                      </PlatformTitle>
-                    </Stack>
-                    <PlatformText
-                      level="compact"
-                      sx={{
-                        color: 'text.secondary',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {screen.description}
-                    </PlatformText>
+              <Card key={screen.id} className="ew-screen-card" variant="outlined" data-testid={`screen-card-${screen.id}`}>
+                <CardActionArea onClick={() => handleOpenScreen(screen)} className="ew-screen-open">
+                  <div className="ew-screen-preview">
+                    <img src={factoryOverview} width="1920" height="914" alt="" />
+                    <span className="ew-screen-status" data-active={screen.status === 'active'}>
+                      {screen.status === 'active' ? '运行监测中' : '待命'}
+                    </span>
+                  </div>
+                  <CardContent className="ew-screen-summary">
+                    <p className="ew-screen-plant">{screen.plantName}</p>
+                    <h2>{screen.name}</h2>
+                    <p>{screen.description}</p>
                   </CardContent>
                 </CardActionArea>
-                <Box
-                  sx={{
-                    px: 2,
-                    py: 1,
-                    borderTop: `1px solid ${theme.platform.border.subtle}`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <PlatformText level="helper" sx={{ color: 'text.secondary' }}>
-                    更新于 {new Date(screen.updatedAt).toLocaleString('zh-CN')}
-                  </PlatformText>
-                  <Stack direction="row" spacing={0.5} alignItems="center">
+                <div className="ew-screen-footer">
+                  <span>{screen.zoneCount} 工艺区 · {screen.unitCount} 核心单元</span>
+                  <div className="ew-screen-actions">
                     <Tooltip title="打开驾驶舱">
                       <IconButton size="small" onClick={() => handleOpenScreen(screen)} aria-label="打开驾驶舱">
                         <OpenInNewOutlined fontSize="small" />
@@ -376,20 +253,16 @@ export default function ScreenListPage() {
                         <MoreVertOutlined fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                  </Stack>
-                </Box>
+                  </div>
+                </div>
               </Card>
             ))}
-          </Box>
+          </div>
         ) : (
-          <TableContainer
-            component={Paper}
-            variant="outlined"
-            sx={{ borderRadius: `${theme.platform.shape.card}px`, borderColor: theme.platform.border.default }}
-          >
+          <TableContainer component={Paper} variant="outlined">
             <Table size="small">
               <TableHead>
-                <TableRow sx={{ bgcolor: theme.platform.surface.panelSubtle }}>
+                <TableRow>
                   <TableCell>驾驶舱名称</TableCell>
                   <TableCell>所属工厂</TableCell>
                   <TableCell>状态</TableCell>
@@ -400,47 +273,17 @@ export default function ScreenListPage() {
               </TableHead>
               <TableBody>
                 {filteredScreens.map((screen) => (
-                  <TableRow
-                    key={screen.id}
-                    hover
-                    data-testid={`screen-card-${screen.id}`}
-                    sx={{ height: PLATFORM_GRID_ROW_HEIGHT, cursor: 'pointer' }}
-                    onClick={() => handleOpenScreen(screen)}
-                  >
+                  <TableRow key={screen.id} hover data-testid={`screen-card-${screen.id}`}>
                     <TableCell>
-                      <PlatformText level="listItem">{screen.name}</PlatformText>
+                      <Button onClick={() => handleOpenScreen(screen)}>{screen.name}</Button>
                     </TableCell>
-                    <TableCell>
-                      <PlatformText level="compact" sx={{ color: 'text.secondary' }}>
-                        {screen.plantName}
-                      </PlatformText>
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={screen.status === 'active' ? '运行监测中' : '待命'}
-                        color={screen.status === 'active' ? 'success' : 'default'}
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <PlatformText level="compact">
-                        {screen.zoneCount} 区 · {screen.unitCount} 单元
-                      </PlatformText>
-                    </TableCell>
-                    <TableCell>
-                      <PlatformText level="helper" sx={{ color: 'text.secondary' }}>
-                        {new Date(screen.updatedAt).toLocaleString('zh-CN')}
-                      </PlatformText>
-                    </TableCell>
-                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                      <Tooltip title="打开驾驶舱">
-                        <IconButton size="small" onClick={() => handleOpenScreen(screen)} aria-label="打开驾驶舱">
-                          <OpenInNewOutlined fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                    <TableCell>{screen.plantName}</TableCell>
+                    <TableCell>{screen.status === 'active' ? '运行监测中' : '待命'}</TableCell>
+                    <TableCell>{screen.zoneCount} 区 · {screen.unitCount} 单元</TableCell>
+                    <TableCell>{new Date(screen.updatedAt).toLocaleString('zh-CN')}</TableCell>
+                    <TableCell align="right">
                       <Tooltip title="更多操作">
-                        <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label="更多操作">
+                        <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label={`操作 ${screen.name}`}>
                           <MoreVertOutlined fontSize="small" />
                         </IconButton>
                       </Tooltip>
@@ -451,7 +294,7 @@ export default function ScreenListPage() {
             </Table>
           </TableContainer>
         )}
-      </Box>
+      </div>
 
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={handleMenuClose}>
         <MenuItem
@@ -545,9 +388,9 @@ export default function ScreenListPage() {
       <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
         <DialogTitle>确认删除</DialogTitle>
         <DialogContent>
-          <PlatformText level="body">
+          <Typography>
             确定要删除驾驶舱“{deleteTarget?.name}”吗？此操作无法撤销。
-          </PlatformText>
+          </Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteTarget(null)}>取消</Button>
@@ -556,6 +399,6 @@ export default function ScreenListPage() {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </main>
   );
 }

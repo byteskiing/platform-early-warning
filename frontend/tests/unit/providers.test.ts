@@ -219,6 +219,42 @@ describe('CompositeDataProvider independent domain routing', () => {
     });
   });
 
+  it('clears values from the previous source when each domain changes', () => {
+    const composite = new CompositeDataProvider({
+      mock: createSpyProvider('mock').provider,
+      real: createSpyProvider('real').provider,
+    });
+    useEarlyWarningStore.setState({
+      tagsById: { 1001: makeTag(1001, 1, 'Good') },
+      serverStatesById: { 1: makeServerState(1, true) },
+      transportStatus: 'connected',
+      warnings: [{ id: 'old', status: 'active' } as any],
+      activeWarning: { id: 'old', status: 'active' } as any,
+      agentRun: { label: 'old' } as any,
+    });
+
+    composite.setMode({ opc: 'real', warning: 'real', agent: 'real' });
+
+    expect(useEarlyWarningStore.getState()).toMatchObject({
+      tagsById: {}, serverStatesById: {}, transportStatus: 'disconnected',
+      warnings: [], activeWarning: null, agentRun: null,
+    });
+  });
+
+  it('ignores a previous source response even after switching back', async () => {
+    const mock = createSpyProvider('mock').provider;
+    const real = createSpyProvider('real').provider;
+    let resolveWarnings!: (warnings: any[]) => void;
+    mock.fetchWarnings = vi.fn(() => new Promise((resolve) => { resolveWarnings = resolve; }));
+    const composite = new CompositeDataProvider({ mock, real });
+    const pending = composite.refreshWarnings();
+    composite.setMode({ warning: 'real' });
+    composite.setMode({ warning: 'mock' });
+    resolveWarnings([{ id: 'old', status: 'active' }]);
+    await pending;
+    expect(useEarlyWarningStore.getState().warnings).toEqual([]);
+  });
+
   it('routes opc, warning, and agent independently across mock and real modes', async () => {
     const mockSpy = createSpyProvider('mock');
     const realSpy = createSpyProvider('real');

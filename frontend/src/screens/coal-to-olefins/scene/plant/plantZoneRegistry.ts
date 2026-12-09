@@ -6,7 +6,6 @@ import {
   PlantFlowMaterials,
   PlantMaterials,
   createPlantMaterials,
-  createSkyGradientTexture,
 } from '../core/materials';
 import { MergeStats, mergePlantStaticMeshes } from '../core/mergeOptimizer';
 import { buildPlantGroundAndPads } from './plantGroundAndPads';
@@ -89,10 +88,6 @@ export interface PlantSubScene {
   scene: THREE.Scene;
   mat: PlantMaterials;
   flow: PlantFlowMaterials;
-  normalBackground: THREE.Texture;
-  selectedBackground: THREE.Color;
-  normalFogColor: THREE.Color;
-  selectedFogColor: THREE.Color;
   padsGrp: THREE.Group;
   pipeGrp: THREE.Group;
   flowsGrp: THREE.Group;
@@ -140,16 +135,10 @@ export function resolvePlantEquipFromAncestors(names: string[]): 'R1201' | 'T130
 
 export function buildPlantSubScene(): PlantSubScene {
   const scene = new THREE.Scene();
-  const normalBackground = createSkyGradientTexture(['#05080d', '#0a1220', '#0e1826']);
-  scene.background = normalBackground;
-  scene.fog = new THREE.Fog(0x070d16, 600, 1500);
-
-  const selectedBackground = new THREE.Color(0x02080d);
-  const normalFogColor = new THREE.Color(0x070d16);
-  const selectedFogColor = new THREE.Color(0x02080d);
-
-  scene.add(new THREE.HemisphereLight(0x3a4e66, 0x0c1219, 0.4));
-  const sun = new THREE.DirectionalLight(0xcfe0f2, 1.5);
+  scene.fog = new THREE.Fog(0x29323d, 650, 1500);
+  scene.add(new THREE.HemisphereLight(0xe4e9ef, 0x777b81, 1.05));
+  // The reference uses 1.5 on Three.js r128, which scaled directional lights by PI.
+  const sun = new THREE.DirectionalLight(0xf0f4fa, 4.6);
   sun.position.set(-180, 260, 60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -162,10 +151,9 @@ export function buildPlantSubScene(): PlantSubScene {
   sun.shadow.bias = -0.0006;
   scene.add(sun);
 
-  const fill = new THREE.DirectionalLight(0x27405e, 0.45);
+  const fill = new THREE.DirectionalLight(0xaab3bf, 0.55);
   fill.position.set(200, 120, -160);
   scene.add(fill);
-  scene.add(new THREE.AmbientLight(0x1c2530, 0.28));
 
   const { mat, flow, allMaterials } = createPlantMaterials();
   const { padsGrp, groundGrp, railGrp } = buildPlantGroundAndPads(scene, mat);
@@ -321,10 +309,6 @@ export function buildPlantSubScene(): PlantSubScene {
     scene,
     mat,
     flow,
-    normalBackground,
-    selectedBackground,
-    normalFogColor,
-    selectedFogColor,
     padsGrp,
     pipeGrp,
     flowsGrp,
@@ -349,7 +333,6 @@ export function buildPlantSubScene(): PlantSubScene {
     mergeStats,
     dispose: () => {
       materialVariants.dispose();
-      normalBackground.dispose();
       allMaterials.forEach((m) => m.dispose());
       eoHazardMat.dispose();
       eoHazardRingMat.dispose();

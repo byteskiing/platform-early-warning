@@ -1,0 +1,9 @@
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  background: #061421;
+  color-scheme: dark;
+}

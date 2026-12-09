@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GasificationUnitId } from '../../../../../contracts/scene-controller.contract';
 import { V, grp } from '../../core/geometryHelpers';
-import { createSkyGradientTexture } from '../../core/materials';
 import { MergeStats, mergeUnitStaticMeshes } from '../../core/mergeOptimizer';
 import { buildCoalFlashShiftWater } from './coalFlashShiftWater';
 import { buildGasificationAuxSystems } from './gasificationAuxSystems';
@@ -164,13 +163,11 @@ export function resolveUnitPickInfo(
 
 export function buildUnitSubScene(): UnitSubScene {
   const scene = new THREE.Scene();
-  const bgTex = createSkyGradientTexture(['#04060c', '#0a1120', '#141e30']);
-  scene.background = bgTex;
-  scene.fog = new THREE.Fog(0x0b111c, 260, 560);
+  scene.fog = new THREE.Fog(0x29323d, 260, 560);
 
-  scene.add(new THREE.AmbientLight(0x9aa7b5, 0.55));
-  const sun = new THREE.DirectionalLight(0xfff2e0, 0.95);
-  sun.position.set(60, 80, 48);
+  scene.add(new THREE.HemisphereLight(0xe4e9ef, 0x777b81, 1.05));
+  const sun = new THREE.DirectionalLight(0xf0f4fa, 4);
+  sun.position.set(-52, 80, 48);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10;
@@ -182,8 +179,8 @@ export function buildUnitSubScene(): UnitSubScene {
   sun.shadow.bias = -0.0006;
   scene.add(sun);
 
-  const fill = new THREE.DirectionalLight(0x7d8ba0, 0.28);
-  fill.position.set(-60, 40, -50);
+  const fill = new THREE.DirectionalLight(0xaab3bf, 0.6);
+  fill.position.set(60, 40, -50);
   scene.add(fill);
 
   const { mat, flow, textures, allMaterials } = createUnitMaterials();
@@ -330,7 +327,6 @@ export function buildUnitSubScene(): UnitSubScene {
       refreshDevInspection(scene, devs, detailInUnitLod, equipVisible),
     mergeStats,
     dispose: () => {
-      bgTex.dispose();
       textures.forEach((t) => t.dispose());
       allMaterials.forEach((m) => m.dispose());
       hzWireMat.dispose();

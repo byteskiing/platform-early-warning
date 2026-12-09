@@ -30,7 +30,6 @@ interface CenterTwinStageProps {
   selectedUnit: GasificationUnitId;
   selectedEquipCode: string | null;
   alertActive: boolean;
-  sceneStats: SceneTelemetryStats;
   onChangeLevel: (level: TwinFocusLevel) => void;
   onChangeViewMode: (mode: TwinViewMode) => void;
   onSelectPlant: () => void;
@@ -47,7 +46,6 @@ export function CenterTwinStage({
   selectedUnit,
   selectedEquipCode,
   alertActive,
-  sceneStats,
   onChangeLevel,
   onChangeViewMode,
   onSelectPlant,
@@ -190,7 +188,6 @@ export function CenterTwinStage({
           viewMode={viewMode}
           activeUnitName={activeUnitName}
           layers={layers}
-          sceneStats={sceneStats}
           onChangeLevel={onChangeLevel}
           onChangeViewMode={onChangeViewMode}
           onToggleLayer={handleToggleLayer}

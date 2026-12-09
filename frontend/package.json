@@ -5,17 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
-    "dev:standalone": "rsbuild dev --env-mode standalone",
+    "dev:standalone": "rsbuild dev --config rsbuild.standalone.config.mjs",
     "build": "rsbuild build",
     "build:standalone": "rsbuild build --env-mode standalone",
     "preview": "rsbuild preview",
     "typecheck": "tsc --noEmit",
+    "typecheck:standalone": "tsc --noEmit -p tsconfig.standalone.json",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource/noto-sans-sc": "^5.2.0",
     "@microsoft/signalr": "^10.0.11",
     "@mui/icons-material": "^7.3.11",
     "@mui/material": "^7.3.11",
@@ -31,11 +33,15 @@
     "zustand": "5.0.9"
   },
   "devDependencies": {
+    "@rsbuild/core": "^2.3.7",
+    "@rsbuild/plugin-react": "^2.1.1",
+    "@types/node": "^24.0.0",
     "@playwright/test": "^1.64.1",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.0",
     "@types/three": "^0.181.0",
     "typescript": "~7.0.2",
+    "vite": "^8.0.0",
     "vitest": "^5.1.2"
   }
 }

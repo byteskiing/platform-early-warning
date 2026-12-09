@@ -351,7 +351,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-1002')).toContainText('Good');
 
     // 8. Navigate back to ScreenListPage -> verify dispose() executed
-    await page.getByRole('button', { name: '返回驾驶舱列表' }).click();
+    await page.getByRole('link', { name: '返回驾驶舱列表' }).click();
     await expect(page.getByTestId('screen-card-coal-to-olefins')).toBeVisible();
     await page.waitForFunction(() => {
       const s = (window as Window & { __EW_SCENE_STATS__?: { disposed: boolean } })
