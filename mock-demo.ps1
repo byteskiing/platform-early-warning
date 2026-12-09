@@ -63,7 +63,7 @@ function Wait-ForUrl($url, $process, $seconds) {
     throw "Timed out waiting for $url."
 }
 
-function Ensure-Dependencies($directory, $packages) {
+function Ensure-Dependencies($directory, $packages, $nodeCheck = $null) {
     Push-Location $directory
     try {
         $missing = $false
@@ -71,10 +71,18 @@ function Ensure-Dependencies($directory, $packages) {
             & $node -e "require.resolve(process.argv[1])" $package 2>$null
             if ($LASTEXITCODE -ne 0) { $missing = $true; break }
         }
+        if (-not $missing -and $nodeCheck) {
+            & $node -e $nodeCheck 2>$null
+            if ($LASTEXITCODE -ne 0) { $missing = $true }
+        }
         if ($missing) {
             Write-Host "Installing dependencies in $directory ..."
-            & npm.cmd install --workspaces=false --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+            & npm.cmd install --workspaces=false --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed in $directory." }
+            if ($nodeCheck) {
+                & $node -e $nodeCheck 2>$null
+                if ($LASTEXITCODE -ne 0) { throw "Dependency verification failed in $directory." }
+            }
         }
     } finally {
         Pop-Location
@@ -103,7 +111,7 @@ try {
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
-    Ensure-Dependencies (Join-Path $PSScriptRoot 'mock-server') @('ws')
+    Ensure-Dependencies (Join-Path $PSScriptRoot 'mock-server') @('ws') 'if (!/^8\./.test(require("ws/package.json").version)) process.exit(1)'
     Ensure-Dependencies (Join-Path $PSScriptRoot 'frontend') @('@rsbuild/core', '@rsbuild/plugin-react', '@fontsource/noto-sans-sc/400.css', 'react', 'three')
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     $script:entries = @()
