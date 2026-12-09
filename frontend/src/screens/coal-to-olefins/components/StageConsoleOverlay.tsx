@@ -134,18 +134,6 @@ export function StageConsoleOverlay({
         </div>
       )}
 
-      {focusLevel === 'factory' && viewMode === '3d' && (
-        <dl className="stage-summary">
-          <div>
-            <dt>预警系统监控</dt>
-            <dd><b>186</b> 天 <b>14</b> 小时</dd>
-          </div>
-          <div>
-            <dt>监测点位</dt>
-            <dd><b>386</b> 点</dd>
-          </div>
-        </dl>
-      )}
     </>
   );
 }

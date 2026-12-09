@@ -92,70 +92,65 @@ const DEFAULT_ACTIONS = [
   '重点监视炉温、烧嘴壁温和合成气成分',
 ];
 
+export function FactoryRiskPanel() {
+  return (
+    <div className="factory-risks">
+      <div className="ew-panel safety-duration-panel">
+        <div className="safety-duration-head">
+          <span>预警系统监控</span>
+          <small>实时累计</small>
+        </div>
+        <div className="safety-duration-value">
+          <strong>186</strong>
+          <span>天</span>
+          <strong>14</strong>
+          <span>小时</span>
+        </div>
+      </div>
+      <div className="ew-panel monitor-points-panel">
+        <div className="safety-duration-head">
+          <span>监测点位</span>
+          <small>实时接入</small>
+        </div>
+        <div className="safety-duration-value">
+          <strong>386</strong>
+          <span>点</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PlantOverviewPanel({
   selectedUnit,
   alertActive,
-  onSelectTab,
-  onEnterUnit,
+  activeWarning,
 }: {
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
-  onSelectTab: (unitId: GasificationUnitId) => void;
-  onEnterUnit: (unitId: GasificationUnitId) => void;
+  activeWarning: WarningEventDto | null;
 }) {
-  const unit = GASIFICATION_UNITS.find((u) => u.id === selectedUnit) ?? GASIFICATION_UNITS[2];
-  const isAlert = alertActive && selectedUnit === 'gas';
+  if (!alertActive || selectedUnit !== 'gas') return null;
+
+  const time = activeWarning?.time ?? '09:12';
+  const riskText = activeWarning?.riskStatement || '气化炉氧化气氛过强，炉温超限，耐火材料损伤风险增加';
 
   return (
     <div className="plant-ov">
-      <div className="plant-ov-tabs" role="tablist" aria-label="装置单元">
-        {GASIFICATION_UNITS.map((item) => {
-          const itemAlert = alertActive && item.id === 'gas';
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={item.id === selectedUnit}
-              className={`plant-ov-tab ${item.id === selectedUnit ? 'is-selected' : ''} ${itemAlert ? 'is-alert' : ''}`}
-              onClick={() => onSelectTab(item.id)}
-            >
-              <span>
-                <i />
-                <b>{item.name}</b>
-              </span>
-              <small>{item.load}%</small>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="ew-inset plant-ov-empty">
-        {isAlert ? '当前隐患 1 项：气化炉氧煤比偏高 (P2)' : `${unit.name}单元当前无隐患`}
-      </div>
-
-      <div className="ew-inset plant-ov-entry">
-        <div>
-          <strong style={{ display: 'block', marginBottom: 4 }}>
-            {unit.name}单元 · 健康指数 {unit.health.toFixed(1)}%
-          </strong>
-          <p style={{ margin: 0, color: '#8ba2af', lineHeight: 1.45 }}>{unit.description}</p>
+      <div className="plant-ov-active-hazards">
+        <div className="plant-ov-label">
+          <span>当前隐患 · 1</span>
         </div>
-        <button type="button" onClick={() => onEnterUnit(selectedUnit)}>
-          进入单元 ›
-        </button>
-      </div>
-
-      <div className={`ew-inset plant-ov-load ${isAlert ? 'is-alert' : ''}`}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7f91a1' }}>
-          <span>单元负荷</span>
-          <span>{isAlert ? '异常工况' : unit.state}</span>
-        </div>
-        <div style={{ marginTop: 6 }}>
-          <strong>
-            {unit.load}
-            <small style={{ fontSize: 16, marginLeft: 3 }}>%</small>
-          </strong>
+        <div className="ew-inset plant-ov-hazard plant-ov-warning">
+          <header>
+            <b>
+              <i />
+              {activeWarning?.title || '氧煤比偏高'}
+            </b>
+            <em>预警</em>
+          </header>
+          <small>气化单元 · 工艺指标 · {time} · 氧煤比预警Agent</small>
+          <p>{riskText}</p>
         </div>
       </div>
     </div>

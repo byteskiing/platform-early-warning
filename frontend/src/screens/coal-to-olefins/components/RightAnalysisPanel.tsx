@@ -2,7 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import type { AgentRunDto, WarningEventDto } from '../../../contracts/data-source.contract';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import { AgentAvatar, AgentStatusPanel, AgentThinking, StatusPill } from './AgentAvatar';
-import { GASIFICATION_UNITS, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
+import { FactoryRiskPanel, GASIFICATION_UNITS, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
 
 interface RightAnalysisPanelProps {
   level: TwinFocusLevel;
@@ -10,12 +10,11 @@ interface RightAnalysisPanelProps {
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
   agentRun: AgentRunDto;
+  diagnosisActive: boolean;
   visibleAnalysisStep: number;
   showRecoveredAnalysis: boolean;
   onReportHazard: () => void;
   onStartDiagnosis: () => void;
-  onSelectPlantTab: (unitId: GasificationUnitId) => void;
-  onEnterUnit: (unitId: GasificationUnitId) => void;
   onToggleRecovered: () => void;
 }
 
@@ -25,12 +24,12 @@ function HybridModelPanel() {
       <header>
         <span>工艺混合模型</span>
       </header>
-      <div className="hybrid-model-graph">
-        <svg viewBox="0 0 320 140" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M58 28 C96 28 105 58 145 68" />
-          <path d="M262 28 C224 28 215 58 175 68" />
-          <path d="M58 112 C96 112 105 84 145 75" />
-          <path d="M175 75 C215 84 224 112 262 112" />
+      <div className="hybrid-model-graph" aria-label="实时工艺数据、机理约束与专家知识融合后进行因果推演和决策验证">
+        <svg viewBox="0 0 320 150" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M58 30 C96 30 105 62 145 72" />
+          <path d="M262 30 C224 30 215 62 175 72" />
+          <path d="M58 120 C96 120 105 90 145 79" />
+          <path d="M175 79 C215 90 224 120 262 120" />
         </svg>
         <span className="hybrid-node node-data">
           <b>实时工艺数据</b>
@@ -50,13 +49,14 @@ function HybridModelPanel() {
         </span>
         <div className="hybrid-model-core">
           <i />
+          <i />
           <span>
             <b>混合模型</b>
             <small>融合推演</small>
           </span>
         </div>
       </div>
-      <div className="hybrid-model-flow">
+      <div className="hybrid-model-flow" aria-label="模型处理阶段">
         {['数据感知', '机理约束', '因果推演', '决策验证'].map((step, index) => (
           <span key={step}>
             <i>{index + 1}</i>
@@ -74,12 +74,11 @@ export function RightAnalysisPanel({
   alertActive,
   activeWarning,
   agentRun,
+  diagnosisActive,
   visibleAnalysisStep,
   showRecoveredAnalysis,
   onReportHazard,
   onStartDiagnosis,
-  onSelectPlantTab,
-  onEnterUnit,
   onToggleRecovered,
 }: RightAnalysisPanelProps) {
   const unitMeta = GASIFICATION_UNITS.find((u) => u.id === selectedUnit) ?? GASIFICATION_UNITS[2];
@@ -126,25 +125,28 @@ export function RightAnalysisPanel({
         )}
       </div>
 
-      <div className="ew-panel tuff-status-wrap">
-        <div className="tuff-label">
-          <span>智能体协同状态</span>
-          <span>{agentCount} 个智能体协同分析</span>
+      {!(level === 'unit' && diagnosisActive) && <HybridModelPanel />}
+
+      {(level !== 'unit' || diagnosisActive) && (
+        <div className="ew-panel tuff-status-wrap">
+          <div className="tuff-label">
+            <span>智能体协同状态</span>
+            <em>{agentCount} 个智能体协同分析</em>
+          </div>
+          <AgentStatusPanel
+            data={agentRun}
+            maxSteps={alertActive ? (level === 'factory' ? 8 : level === 'plant' ? 6 : 4) : level === 'unit' ? 3 : 4}
+          />
         </div>
-        <AgentStatusPanel
-          data={agentRun}
-          maxSteps={level === 'factory' ? 6 : level === 'plant' ? 5 : 4}
-        />
-      </div>
+      )}
 
       {level === 'factory' ? (
-        <HybridModelPanel />
+        <FactoryRiskPanel />
       ) : level === 'plant' ? (
         <PlantOverviewPanel
           selectedUnit={selectedUnit}
           alertActive={alertActive}
-          onSelectTab={onSelectPlantTab}
-          onEnterUnit={onEnterUnit}
+          activeWarning={activeWarning}
         />
       ) : (
         <UnitDiagnosisPanel
