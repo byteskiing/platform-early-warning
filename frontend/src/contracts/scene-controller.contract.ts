@@ -31,6 +31,7 @@ export interface SceneTelemetryStats {
 export interface SceneLayerVisibility {
   equipment: boolean;
   pipeline: boolean;
+  steel: boolean;
   pads: boolean;
   flow: boolean;
   hazard: boolean;

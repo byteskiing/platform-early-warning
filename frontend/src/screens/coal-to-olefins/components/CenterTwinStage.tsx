@@ -63,6 +63,7 @@ export function CenterTwinStage({
   const [layers, setLayers] = useState<SceneLayerVisibility>({
     equipment: true,
     pipeline: true,
+    steel: true,
     pads: false,
     flow: true,
     hazard: true,
@@ -120,6 +121,13 @@ export function CenterTwinStage({
   useEffect(() => {
     controllerRef.current?.setFocus(focusLevel, selectedUnit);
   }, [focusLevel, selectedUnit]);
+
+  /* 进入单元层级默认关闭钢架图层（保留设备与管线），返回上层时恢复 */
+  useEffect(() => {
+    const steelVisible = focusLevel !== 'unit';
+    setLayers((prev) => (prev.steel === steelVisible ? prev : { ...prev, steel: steelVisible }));
+    controllerRef.current?.setLayerVisibility('steel', steelVisible);
+  }, [focusLevel]);
 
   useEffect(() => {
     controllerRef.current?.setHazardActive(alertActive);

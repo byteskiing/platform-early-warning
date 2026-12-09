@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { SceneLayerVisibility } from '../../../../contracts/scene-controller.contract';
+import { GasificationUnitId, SceneLayerVisibility } from '../../../../contracts/scene-controller.contract';
 import { disposeObject3D } from './geometryHelpers';
 import { PlantHighlightManager } from './plantHighlight';
 import { PlantSubScene } from '../plant/plantZoneRegistry';
 import { UnitSubScene } from '../units/gasification/gasificationPipesAndParticles';
+import { applyUnitZoneClipping } from '../units/gasification/unitZoneIsolation';
 
 export function applySubSceneVisibility(
   plant: PlantSubScene | null,
@@ -13,6 +14,7 @@ export function applySubSceneVisibility(
   hazardActive: boolean,
   unitDetailLod: boolean,
   renderer: THREE.WebGLRenderer | null,
+  isolatedUnit: GasificationUnitId | null = null,
 ): void {
   if (plant) {
     plant.padsGrp.visible = layers.pads;
@@ -29,18 +31,45 @@ export function applySubSceneVisibility(
     });
   }
   if (unit) {
-    unit.binStru.visible = layers.equipment;
-    unit.binAux.visible = layers.equipment;
-    unit.binPipe.visible = layers.pipeline;
-    unit.flowGroup.visible = layers.flow;
-    unit.flowPtsGroup.visible = layers.flow;
-    unit.hazardGroup.visible = layers.hazard && hazardActive;
-    unit.intPtsGroup.visible = unit.devs.R1201.state === 'interior' && layers.flow;
-    unit.scene.traverse((o) => {
-      if (o.name.startsWith('ZONE-')) o.visible = layers.pads;
-      else if (o.name.startsWith('VALVE-')) o.visible = layers.pipeline;
+    const gasZoneVisible = !isolatedUnit || isolatedUnit === 'gas';
+    const zoneOk = (z: string | undefined) => !isolatedUnit || z === undefined || z === 'common' || z === isolatedUnit;
+    const filterBin = (bin: THREE.Object3D, layerVisible: boolean) => {
+      bin.visible = layerVisible;
+      bin.children.forEach((m) => {
+        m.visible = layerVisible && zoneOk(m.userData.eoZone as string | undefined);
+      });
+    };
+    filterBin(unit.binStru, layers.equipment);
+    filterBin(unit.binSteel, layers.steel);
+    filterBin(unit.binAux, layers.equipment);
+    filterBin(unit.binPipe, layers.pipeline);
+    filterBin(unit.flowGroup, layers.flow);
+    unit.flowPtsGroup.visible = layers.flow && gasZoneVisible;
+    unit.intPtsGroup.visible = unit.devs.R1201.state === 'interior' && layers.flow && gasZoneVisible;
+    unit.hazardGroup.visible = layers.hazard && hazardActive && gasZoneVisible;
+    unit.scene.children.forEach((child) => {
+      if (
+        child === unit.binStru ||
+        child === unit.binSteel ||
+        child === unit.binAux ||
+        child === unit.binPipe ||
+        child === unit.flowGroup ||
+        child === unit.flowPtsGroup ||
+        child === unit.intPtsGroup ||
+        child === unit.hazardGroup
+      ) {
+        return;
+      }
+      const z = child.userData.eoZone as string | undefined;
+      const steel = child.userData.eoSteel === true;
+      if (child.name.startsWith('ZONE-')) child.visible = layers.pads && zoneOk(z);
+      else if (child.name.startsWith('VALVE-')) child.visible = layers.pipeline && zoneOk(z);
+      else if (steel) child.visible = layers.steel && zoneOk(z);
+      else if (z !== undefined) child.visible = zoneOk(z);
     });
-    unit.refreshInspection(unitDetailLod, layers.equipment);
+    unit.refreshInspection(unitDetailLod, layers.equipment, gasZoneVisible);
+    // 分区裁剪：截断超出分区包围盒的管线等几何
+    applyUnitZoneClipping(unit.scene, isolatedUnit);
   }
   if (renderer) {
     renderer.shadowMap.needsUpdate = true;
@@ -85,6 +114,7 @@ export function disposeTwinResources(
     plant.dispose();
   }
   if (unit) {
+    applyUnitZoneClipping(unit.scene, null);
     disposeObject3D(unit.scene);
     unit.dispose();
   }
