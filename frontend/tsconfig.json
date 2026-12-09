@@ -12,8 +12,9 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "early-warning-mock": ["../mock/index.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "../mock"]
 }

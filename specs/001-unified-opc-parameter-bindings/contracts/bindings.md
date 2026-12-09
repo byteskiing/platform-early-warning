@@ -1,0 +1,96 @@
+# 画面参数与绑定契约
+
+本契约描述实施目标，现有端点的基线说明见 [设计文档](../../../docs/07-unified-opc-parameter-bindings.md)。模型和状态见 [数据模型](../data-model.md)。
+
+## 画面声明
+
+`templates/coal-to-olefins.json` 随模块维护。下面两条卡片声明引用同一个参数，导出时在该资产及参数模板下合并为一行。
+
+```json
+{
+  "schemaVersion": 1,
+  "templateKey": "coal-to-olefins",
+  "scenes": [
+    { "sceneKey": "R1201" }
+  ],
+  "cards": [
+    {
+      "id": "gasifier-temperature",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+    },
+    {
+      "id": "gasifier-temperature-trend",
+      "region": "equipment-details",
+      "kind": "trend",
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+    }
+  ]
+}
+```
+
+独立 Demo 由本地同源模板和 Fixture 提供逻辑点映射。现场及联调中的真实数据使用发布后的实际场景及参数模板。
+
+## 运行和历史
+
+Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
+
+| 方法与相对路径 | 关键字段及行为 |
+| --- | --- |
+| `GET /runtime-config` | 返回 `screen.activeVersion`、`templateRevision`、`bindingRevision`、`scenes`、`cards`、`points` 和逐点问题。各卡保留 `source`，解析点位按场景与键查找。 |
+| `POST /opc/history` | 输入 `sceneKey`、`parameterKey`、`screenVersion`、`referenceRevision`、`from`、`to` 和 `sourcePreference`。服务端解析授权的真实 Tag，查询完成后再核对同一引用。版本变化返回 `409`。 |
+| `GET /hazards` 与 `GET /hazards/{hazardId}/events` | 沿用现场隐患只读路径，由真实驾驶舱上下文查询。 |
+
+一个运行点位记录的示例值如下，`4312` 为测试示意。
+
+```json
+{
+  "sceneKey": "R1201",
+  "parameterKey": "GASIFIER_TEMP",
+  "label": "气化炉温度",
+  "unit": "°C",
+  "tagId": 4312,
+  "serverId": 7,
+  "bindingStatus": "bound",
+  "referenceRevision": "point-binding-rev"
+}
+```
+
+无有效授权映射的记录不带 Tag ID。据配置状态和采集状态分别处理未绑定、场景或参数未配置、已失效、需等待数据、无权限、离线和坏质量。订阅使用现有 `/hubs/opc` 的 `SubscribeToTags` 与 `UnsubscribeFromTags`，仅处理服务端实际接受的 Tag。现场执行绑定切换时按新的点位版本取实时和历史。
+
+## 导出工作簿和应用
+
+| 表 | 字段与操作 |
+| --- | --- |
+| `Configuration` | `SchemaVersion`、`ScreenId`、`ScreenVersion`、`TemplateRevision`、`BindingRevision`。 |
+| `Points` | `ReferenceKey`、`Scenes`、`AssetPath`、`ParameterTemplate`、`ParameterKey`、`Label`、`Unit`、`Status` 由系统生成，`Tag` 是现场换绑输入。 |
+
+`ReferenceKey` 由服务端生成并在预览时按当前模板和场景重算允许范围。只解析 `.xlsx`，复用现有 2 MiB 压缩文件、32 MiB 展开内容、每表 1000 行的限制和单元格公式检查。Tag 接受同绑定资产下的唯一名称，或者范围内显式的 `id:4312`。空白保留当前状态，当前 Tag 名称或 ID 是无变更。解除绑定使用显式维护操作。
+
+| Early Warning 相对路径 | 行为 |
+| --- | --- |
+| `GET /opc-bindings/template` | 按已发布场景与模板生成工作簿，列出含未绑定在内的参数需求。 |
+| `POST /opc-bindings/preview` | 上传 multipart `file`。返回行号、引用、当前和目标 Tag、问题列表。有效的操作返回 `batchId`、过期时间。 |
+| `POST /opc-bindings/apply` | 输入 `batchId`。先处理已有授权回执，再对未应用批次复核驾驶舱版本，交由 Equipment 按确切的预览 ID 原子提交。 |
+| `GET /opc-bindings/imports/{batchId}` | 返回关联到当前驾驶舱的授权批次状态及回执。 |
+| `POST /opc-bindings/imports/{batchId}/restore-preview` | 根据已应用回执生成逆向变更并预览，应用沿用同一入口。 |
+
+Equipment 路径前缀为 `/api/v1/equipment/parameter-catalog`。
+
+| 方法与相对路径 | 行为 |
+| --- | --- |
+| `POST /resolve-batch` | 输入资产 ID、模板 ID 和参数键集合。返回定义及逐项的可用绑定或状态。 |
+| `POST /bindings/batch/preview` | 核对范围、目录和版本，返回确认差异及可用批次 ID。 |
+| `POST /bindings/batch/apply` | 原子更新允许且未失效的所有行，并持久化回执。 |
+| `GET /bindings/batch/{batchId}` | 查询待应用、已应用、冲突或已过期状态与授权回执。 |
+| `POST /bindings/batch/{batchId}/restore-preview` | 以原批次的已应用值为回退预期，返回新的批次预览。 |
+
+非法文件或字段返回 `400`，超过文件限制返回 `413`，业务校验问题以逐行报告返回，应用版本变化返回 `409`。权限按现有的驾驶舱及资产规则校验。收不到应用回执时先查原批次状态，以同一个批次 ID 重试。
+
+## 前端来源契约
+
+- `EW_BUNDLE_MOCK` 决定构建是否包含 Mock。`ENABLE_DEMO_MODE` 控制含 Mock 的非生产环境的演示入口。正式构建剔除入口及演示分包，独立启动固定加载 Demo。
+- `CompositeDataProvider` 保存 `screens`、`opc`、`warning`、`agent` 的域配置和页面上下文。真实 OPC 与真实隐患使用真实驾驶舱及其版本。OPC 同一逻辑点的实时值和趋势只解析一个来源。
+- Demo 全部提供模拟能力。Hybrid 给演示域和显式未绑定占位标明来源。Real 显示真实及未接入状态。订阅、服务器状态和历史缓存按来源和画面会话隔离。

@@ -20,6 +20,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 using var certificate = isWindowsService
     ? WindowsServiceHttpsHosting.Configure(builder, "EarlyWarning.Api.Service", "EarlyWarning:HttpsCertificateThumbprint")
     : null;
+var appContentRoot = builder.Environment.ContentRootPath;
 
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals);
@@ -31,12 +32,14 @@ builder.Services.AddHealthChecks().AddDbContextCheck<EarlyWarningDbContext>("ear
 builder.Services.AddDbContext<EarlyWarningDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("EarlyWarning")));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(ScreenTemplateCatalog.LoadDefault(
+    appContentRoot, AppContext.BaseDirectory));
 builder.Services.AddScoped<IScreenStore, ScreenStore>();
 builder.Services.AddScoped<IScreenAccess, ScreenAccess>();
 builder.Services.AddScoped<ScreenService>();
 builder.Services.AddScoped<BindingManagement>();
 builder.Services.AddScoped<BindingValidator>();
-builder.Services.AddScoped<BindingWorkbook>();
+builder.Services.AddScoped<IBindingWorkbook, BindingWorkbook>();
 builder.Services.AddScoped<CockpitQueries>();
 builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
 
@@ -49,7 +52,8 @@ builder.Services.AddAuthorization(options => options.AddPolicy(ScreenAccess.User
 
 AddSource("Equipment", TimeSpan.FromSeconds(3))
     .AddHttpMessageHandler<JwtForwardingHandler>()
-    .AddTypedClient<IEquipmentCatalog, EquipmentCatalogClient>();
+    .AddTypedClient<IEquipmentCatalog, EquipmentCatalogClient>()
+    .AddTypedClient<IEquipmentBindings, EquipmentBindingClient>();
 AddSource("FloatAssistant", TimeSpan.FromSeconds(4))
     .AddHttpMessageHandler<JwtForwardingHandler>()
     .AddTypedClient<IHazardSource, FloatAssistantHazardClient>();

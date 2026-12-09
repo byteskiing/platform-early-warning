@@ -6,153 +6,102 @@ using EarlyWarning.Domain;
 
 namespace EarlyWarning.Infrastructure.Import;
 
-public sealed record BindingImportPreview(Guid DraftId, ScreenBindings Current, ScreenBindings Proposed, IReadOnlyList<BindingIssue> Issues);
-
-public sealed class BindingWorkbook(IEquipmentCatalog equipment, BindingValidator validator)
+/// <summary>
+/// The OPC import workbook. Rows are projected from the packed screen
+/// declaration plus the published scene bindings; the Tag column is the only
+/// field the field crew fills in. Blank cells keep the current binding, and
+/// the same Tag as today is a no-op.
+/// </summary>
+public sealed class BindingWorkbook : IBindingWorkbook
 {
     public const int MaximumUploadBytes = 2 * 1024 * 1024;
-    private static readonly string[] SceneColumns = ["Action", "SceneKey", "AssetPath"];
-    private static readonly string[] PointColumns = ["Action", "PointKey", "SceneKey", "AssetPath", "TagName", "LowLimit", "HighLimit"];
-    private static readonly string[] HazardColumns = ["Action", "HazardId", "SceneKey", "AssetPath"];
+    public const int SchemaVersion = 1;
+    private static readonly string[] ConfigurationColumns = ["SchemaVersion", "ScreenId", "ScreenVersion", "TemplateRevision", "BindingRevision"];
+    private static readonly string[] PointColumns = ["ReferenceKey", "Scenes", "AssetPath", "ParameterTemplate", "ParameterKey", "Label", "Unit", "Status", "Tag"];
 
-    public async Task<byte[]> ExportAsync(ScreenDetail screen, AssetCatalog assets, CancellationToken ct)
+    public byte[] Export(ScreenDetail screen, ScreenTemplateCatalog template, string bindingRevision,
+        IReadOnlyList<ImportRequirement> requirements)
     {
-        var draft = screen.Draft.Bindings;
-        var tags = new Dictionary<(int AssetId, int TagId), EquipmentTag>();
-        foreach (var assetId in draft.Points.Select(point => point.AssetId).Distinct().Where(assets.Contains))
-        {
-            try
-            {
-                foreach (var tag in await equipment.GetTagsAsync(assetId, ct))
-                    tags[(tag.AssetId, tag.Id)] = tag;
-            }
-            catch (EarlyWarningException error) when (error.StatusCode == 403 || error.StatusCode == 404 || error.StatusCode == 503)
-            {
-                // The template can still be used to unlink a retired or unavailable point.
-            }
-        }
-
         using var book = new XLWorkbook();
-        var info = AddSheet(book, "Configuration", ["ScreenId", "DraftId", "SchemaVersion"]);
-        Write(info, 2, [screen.Screen.Id.ToString(), screen.Draft.DraftId.ToString(), "1"]);
-
-        var scenes = AddSheet(book, "Scenes", SceneColumns);
-        var row = 2;
-        foreach (var key in CoalToOlefinsTemplate.SceneKeys)
-        {
-            var binding = draft.Scenes.FirstOrDefault(item => item.SceneKey == key);
-            Write(scenes, row++, ["", key, binding is null ? "" : assets.GetPath(binding.AssetId) ?? ""]);
-        }
+        var info = AddSheet(book, "Configuration", ConfigurationColumns);
+        Write(info, 2, [SchemaVersion.ToString(), screen.Screen.Id.ToString(),
+            screen.Screen.ActiveVersion?.ToString() ?? "", template.Revision, bindingRevision]);
 
         var points = AddSheet(book, "Points", PointColumns);
-        row = 2;
-        foreach (var definition in CoalToOlefinsTemplate.Points)
+        var row = 2;
+        foreach (var requirement in requirements)
         {
-            var binding = draft.Points.FirstOrDefault(item => item.PointKey == definition.PointKey);
-            var name = binding is null ? "" : tags.GetValueOrDefault((binding.AssetId, binding.TagId))?.Name ?? "";
-            Write(points, row++, ["", definition.PointKey, binding?.SceneKey ?? "",
-                binding is null ? "" : assets.GetPath(binding.AssetId) ?? "", name, Format(binding?.LowLimit), Format(binding?.HighLimit)]);
+            var currentTag = requirement.CurrentTagName
+                ?? (requirement.CurrentTagId is { } id ? $"id:{id}" : "");
+            Write(points, row++, [
+                requirement.ReferenceKey, string.Join(",", requirement.SceneKeys), requirement.AssetPath ?? "",
+                requirement.TemplateName, requirement.ParameterKey, requirement.Label, requirement.Unit ?? "",
+                requirement.Status, requirement.Status == "bound" ? currentTag : "",
+            ]);
         }
-
-        var hazards = AddSheet(book, "Hazards", HazardColumns);
-        row = 2;
-        foreach (var binding in draft.Hazards)
-            Write(hazards, row++, ["", binding.HazardId.ToString(), binding.SceneKey, assets.GetPath(binding.AssetId) ?? ""]);
 
         using var bytes = new MemoryStream();
         book.SaveAs(bytes);
         return bytes.ToArray();
     }
 
-    public async Task<BindingImportPreview> PreviewAsync(Stream file, ScreenDetail screen, AssetCatalog assets, CancellationToken ct)
+    /// <summary>Reads the uploaded workbook against the current requirement range. Unknown or stale references become per-row issues.</summary>
+    public (IReadOnlyList<WorkbookChange> Changes, IReadOnlyList<BindingImportRow> Issues) Parse(
+        Stream file, ScreenDetail screen, ScreenTemplateCatalog template, IReadOnlyList<ImportRequirement> requirements)
     {
         using var book = Open(file);
-        var info = RequireSheet(book, "Configuration", ["ScreenId", "DraftId", "SchemaVersion"]);
-        if (!Guid.TryParse(CellText(info, 2, 1), out var id) || id != screen.Screen.Id || CellText(info, 2, 3) != "1" ||
-            !Guid.TryParse(CellText(info, 2, 2), out var draftId))
-            throw EarlyWarningException.Invalid("Download a binding template for this screen.");
-        BindingManagement.EnsureDraft(screen.Draft, draftId);
+        var info = RequireSheet(book, "Configuration", ConfigurationColumns);
+        if (!Guid.TryParse(CellText(info, 2, 2), out var screenId) || screenId != screen.Screen.Id ||
+            CellText(info, 2, 1) != SchemaVersion.ToString())
+            throw EarlyWarningException.Invalid("Download a binding workbook for this screen.");
+        if (CellText(info, 2, 4) != template.Revision)
+            throw EarlyWarningException.Invalid("The screen template changed. Download the binding workbook again.");
 
-        var scenes = screen.Draft.Bindings.Scenes.ToDictionary(item => item.SceneKey, StringComparer.Ordinal);
-        var points = screen.Draft.Bindings.Points.ToDictionary(item => item.PointKey, StringComparer.Ordinal);
-        var hazards = screen.Draft.Bindings.Hazards.ToDictionary(item => item.HazardId);
-        var paths = assets.Choices.ToLookup(asset => asset.Path, StringComparer.OrdinalIgnoreCase);
-        var issues = new List<BindingIssue>();
-
-        foreach (var (row, cells, remove) in Changes(RequireSheet(book, "Scenes", SceneColumns), SceneColumns.Length, issues))
+        var byReference = requirements.Where(requirement => requirement.ReferenceKey.Length > 0)
+            .GroupBy(requirement => requirement.ReferenceKey, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var changes = new List<WorkbookChange>();
+        var issues = new List<BindingImportRow>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (row, cells) in UsedRows(RequireSheet(book, "Points", PointColumns)))
         {
-            var key = cells[1];
-            if (remove)
-                Remove(scenes, key, "Scenes", row);
-            else if (ResolveAsset(cells[2], "Scenes", row) is { } asset)
-                scenes[key] = new(key, asset.Id);
+            var tag = cells[8];
+            if (tag.Length == 0)
+                continue; // Blank keeps the current binding.
+            var reference = cells[0];
+            if (!byReference.TryGetValue(reference, out var requirement))
+            {
+                issues.Add(new(row, reference, cells[1], cells[2], cells[3], cells[4], cells[5],
+                    NullIfEmpty(cells[6]), cells[7], null, null, null, null, "unknown_or_stale_reference"));
+                continue;
+            }
+            if (!seen.Add(reference))
+            {
+                issues.Add(RequirementRow(row, requirement, "duplicate_reference"));
+                continue;
+            }
+            if (string.Equals(tag, requirement.CurrentTagName, StringComparison.OrdinalIgnoreCase) ||
+                tag == (requirement.CurrentTagId is { } id ? $"id:{id}" : ""))
+                continue; // Same Tag as today is a no-op.
+            changes.Add(new(row, requirement, tag));
         }
-        var pointSheet = RequireSheet(book, "Points", PointColumns);
-        var tagCatalogs = new Dictionary<int, IReadOnlyList<EquipmentTag>>();
-        foreach (var (row, cells, remove) in Changes(pointSheet, PointColumns.Length, issues))
-        {
-            var key = cells[1];
-            if (remove)
-            {
-                Remove(points, key, "Points", row);
-                continue;
-            }
-            if (ResolveAsset(cells[3], "Points", row) is not { } asset)
-                continue;
-            if (!TryLimit(cells[5], out var low) || !TryLimit(cells[6], out var high))
-            {
-                issues.Add(new("Points", row.ToString(CultureInfo.InvariantCulture), "invalid_limit"));
-                continue;
-            }
-            IReadOnlyList<EquipmentTag> tags;
-            try
-            {
-                if (!tagCatalogs.TryGetValue(asset.Id, out tags!))
-                    tagCatalogs[asset.Id] = tags = await equipment.GetTagsAsync(asset.Id, ct);
-            }
-            catch (EarlyWarningException error)
-            {
-                issues.Add(new("Points", row.ToString(CultureInfo.InvariantCulture), error.Code));
-                continue;
-            }
-            var matches = tags.Where(tag => string.Equals(tag.Name, cells[4], StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-            if (matches.Length != 1)
-                issues.Add(new("Points", row.ToString(CultureInfo.InvariantCulture), "point_name_not_unique_or_missing"));
-            else
-                points[key] = new(key, cells[2], asset.Id, matches[0].Id, low, high);
-        }
-        var changedHazards = new HashSet<Guid>();
-        foreach (var (row, cells, remove) in Changes(RequireSheet(book, "Hazards", HazardColumns), HazardColumns.Length, issues))
-        {
-            if (!Guid.TryParse(cells[1], out var hazardId) || !changedHazards.Add(hazardId))
-            {
-                issues.Add(new("Hazards", row.ToString(CultureInfo.InvariantCulture), "invalid_or_duplicate_hazard_id"));
-                continue;
-            }
-            if (remove)
-                Remove(hazards, hazardId, "Hazards", row);
-            else if (ResolveAsset(cells[3], "Hazards", row) is { } asset)
-                hazards[hazardId] = new(cells[2], asset.Id, hazardId);
-        }
+        return (changes, issues);
+    }
 
-        var proposed = new ScreenBindings(scenes.Values.ToArray(), points.Values.ToArray(), hazards.Values.ToArray());
-        if (issues.Count == 0)
-            issues.AddRange(await validator.ValidateAsync(proposed, assets, ct));
-        return new(draftId, screen.Draft.Bindings, proposed, issues);
+    private static BindingImportRow RequirementRow(int row, ImportRequirement requirement, string issue) => new(row,
+        requirement.ReferenceKey, string.Join(",", requirement.SceneKeys), requirement.AssetPath ?? "",
+        requirement.TemplateName, requirement.ParameterKey, requirement.Label, requirement.Unit,
+        requirement.Status, requirement.CurrentTagId, requirement.CurrentTagName, null, null, issue);
 
-        AssetChoice? ResolveAsset(string path, string sheet, int row)
+    /// <summary>Data rows of the Points sheet with their nine cell values.</summary>
+    private static IEnumerable<(int Row, string[] Cells)> UsedRows(IXLWorksheet sheet)
+    {
+        foreach (var row in sheet.RowsUsed().Where(row => row.RowNumber() > 1))
         {
-            var matches = paths[path].Take(2).ToArray();
-            if (matches.Length == 1)
-                return matches[0];
-            issues.Add(new(sheet, row.ToString(CultureInfo.InvariantCulture), "asset_path_not_unique_or_missing"));
-            return null;
-        }
-
-        void Remove<TKey, TValue>(Dictionary<TKey, TValue> entries, TKey key, string sheet, int row) where TKey : notnull
-        {
-            if (!entries.Remove(key))
-                issues.Add(new(sheet, row.ToString(CultureInfo.InvariantCulture), "binding_not_found"));
+            var cells = Enumerable.Range(1, PointColumns.Length).Select(i => CellText(sheet, row.RowNumber(), i)).ToArray();
+            if (cells.All(cell => cell.Length == 0))
+                continue;
+            yield return (row.RowNumber(), cells);
         }
     }
 
@@ -173,7 +122,7 @@ public sealed class BindingWorkbook(IEquipmentCatalog equipment, BindingValidato
         catch (Exception error) when (error is ArgumentException or InvalidDataException or System.Xml.XmlException
             or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
         {
-            throw EarlyWarningException.Invalid("Upload a valid .xlsx workbook generated for this screen.");
+            throw EarlyWarningException.Invalid("Upload a valid .xlsx binding workbook generated for this screen.");
         }
     }
 
@@ -186,26 +135,11 @@ public sealed class BindingWorkbook(IEquipmentCatalog equipment, BindingValidato
         return sheet;
     }
 
-    private static IEnumerable<(int Row, string[] Cells, bool Remove)> Changes(IXLWorksheet sheet, int columns, List<BindingIssue> issues)
-    {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in sheet.RowsUsed().Where(row => row.RowNumber() > 1))
-        {
-            var cells = Enumerable.Range(1, columns).Select(i => CellText(sheet, row.RowNumber(), i)).ToArray();
-            if (cells[0].Length == 0)
-                continue;
-            if (cells[0] is not ("upsert" or "remove") || cells[1].Length == 0 || !keys.Add(cells[1]))
-                issues.Add(new(sheet.Name, row.RowNumber().ToString(CultureInfo.InvariantCulture), "invalid_action_or_duplicate_key"));
-            else
-                yield return (row.RowNumber(), cells, cells[0] == "remove");
-        }
-    }
-
     private static string CellText(IXLWorksheet sheet, int row, int column)
     {
         var cell = sheet.Cell(row, column);
         if (cell.HasFormula)
-            throw EarlyWarningException.Invalid($"Formulas are unavailable in the binding template ({sheet.Name}, row {row}).");
+            throw EarlyWarningException.Invalid($"Formulas are unavailable in the binding workbook ({sheet.Name}, row {row}).");
         var value = cell.DataType == XLDataType.Number
             ? cell.GetDouble().ToString(CultureInfo.InvariantCulture)
             : cell.GetString().Trim();
@@ -227,16 +161,5 @@ public sealed class BindingWorkbook(IEquipmentCatalog equipment, BindingValidato
             sheet.Cell(row, i + 1).Value = values[i];
     }
 
-    private static string Format(double? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
-
-    private static bool TryLimit(string text, out double? limit)
-    {
-        limit = null;
-        if (text.Length == 0)
-            return true;
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
-            return false;
-        limit = value;
-        return true;
-    }
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 }

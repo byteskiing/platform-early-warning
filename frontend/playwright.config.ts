@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium, defineConfig } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MOCK_SERVER_ENTRY = path.resolve(__dirname, '../mock-server/server.mjs');
 
 function resolveBrowserChannel(): string | undefined {
   if (process.env.PLAYWRIGHT_BROWSER_CHANNEL) {
@@ -56,12 +55,6 @@ export default defineConfig({
     },
   },
   webServer: [
-    {
-      command: `node "${MOCK_SERVER_ENTRY}"`,
-      url: 'http://127.0.0.1:8299/health',
-      reuseExistingServer: false,
-      timeout: 30_000,
-    },
     {
       command: 'npm run dev:standalone',
       cwd: __dirname,

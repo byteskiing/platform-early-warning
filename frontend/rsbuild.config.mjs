@@ -27,10 +27,22 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     alias: {
       ...createWorkspaceSingletonAliases(WORKSPACE_ROOT),
       '@': path.resolve(__dirname, 'src'),
+      // Production artifacts exclude the demo package entirely: the bridge
+      // module itself is replaced by a stub, so neither the demo package nor
+      // its import specifier reaches the bundle.
+      ...(isDev
+        ? { 'early-warning-mock': path.resolve(__dirname, '../mock/index.ts') }
+        : {
+            'early-warning-mock': path.resolve(__dirname, 'src/mock-excluded.ts'),
+            '@/providers/mockBridge': path.resolve(__dirname, 'src/providers/mockBridge.stub.ts'),
+            [path.resolve(__dirname, 'src/providers/mockBridge.ts')]: path.resolve(__dirname, 'src/providers/mockBridge.stub.ts'),
+          }),
     },
     defineEnv: {
       EW_STANDALONE: 'false',
       EW_DEFAULT_MODE: isDev ? 'mock' : 'real',
+      EW_BUNDLE_MOCK: isDev ? 'true' : 'false',
+      ENABLE_DEMO_MODE: isDev ? 'true' : 'false',
       EARLY_WARNING_MOCK_URL: process.env.EARLY_WARNING_MOCK_URL || (isDev ? 'http://127.0.0.1:8299' : ''),
       API_GATEWAY_URL: isDev ? '' : (process.env.API_GATEWAY_URL || ''),
       AUTH_AUTHORITY: process.env.AUTH_AUTHORITY || (isDev ? gatewayUrl : ''),

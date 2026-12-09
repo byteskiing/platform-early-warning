@@ -13,11 +13,14 @@ export default defineConfig({
     define: {
       'import.meta.env.EW_STANDALONE': JSON.stringify('true'),
       'import.meta.env.EW_DEFAULT_MODE': JSON.stringify('mock'),
+      'import.meta.env.EW_BUNDLE_MOCK': JSON.stringify('true'),
+      'import.meta.env.ENABLE_DEMO_MODE': JSON.stringify('true'),
     },
   },
   resolve: {
     alias: {
       '@': path.resolve(dirname, 'src'),
+      'early-warning-mock': path.resolve(dirname, '../mock/index.ts'),
     },
   },
   html: { template: './index.html' },

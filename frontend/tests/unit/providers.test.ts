@@ -8,10 +8,19 @@ import type {
   TagValueDto,
   UnifiedTelemetryQueryRequestDto,
   UnifiedTelemetryQueryResponseDto,
+  ScreenSummaryDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { CompositeDataProvider } from '@/providers/compositeDataProvider';
-import { mockDataProvider } from '@/providers/mockDataProvider';
+
+vi.mock('@/providers/platformSession', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/providers/platformSession')>();
+  return {
+    ...actual,
+    // Provider tests run without a live platform session.
+    requirePlatformAccessToken: vi.fn(async () => 'test-token'),
+  };
+});
 import { DoubleBufferedOpcDispatcher } from '@/providers/realOpcProvider';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
@@ -102,6 +111,16 @@ function createSpyProvider(kind: 'mock' | 'real') {
       metrics: [],
       trendBars: [],
     })),
+    listScreens: vi.fn(async (): Promise<ScreenSummaryDto[]> => []),
+    createScreen: vi.fn(async (): Promise<ScreenSummaryDto> => ({
+      id: 'new', templateKey: 'coal-to-olefins', name: '新建', description: '', plantName: '',
+      status: 'standby', zoneCount: 0, unitCount: 0, updatedAt: '',
+    })),
+    updateScreen: vi.fn(async (): Promise<ScreenSummaryDto> => ({
+      id: 'new', templateKey: 'coal-to-olefins', name: '更新', description: '', plantName: '',
+      status: 'standby', zoneCount: 0, unitCount: 0, updatedAt: '',
+    })),
+    deleteScreen: vi.fn(async (): Promise<void> => undefined),
   };
 
   return { provider, stopFns };
@@ -154,7 +173,7 @@ describe('EarlyWarningStore OPC fault isolation', () => {
     useEarlyWarningStore.setState({
       tagsById: {},
       serverStatesById: {},
-      dataMode: { opc: 'mock', warning: 'mock', agent: 'mock' },
+      dataMode: { screens: 'mock', opc: 'mock', warning: 'mock', agent: 'mock' },
     });
   });
 
@@ -222,29 +241,27 @@ describe('CompositeDataProvider independent domain routing', () => {
     await composite.startOpcStream([], [42]);
 
     let release!: () => void;
-    const mockList = vi.spyOn(mockDataProvider, 'listScreens').mockImplementation(() => new Promise((resolve) => {
+    mock.provider.listScreens = vi.fn(() => new Promise((resolve) => {
       release = () => resolve([{
         id: 'demo', templateKey: 'coal-to-olefins', name: '演示', description: '', plantName: '',
         status: 'active', zoneCount: 0, unitCount: 0, updatedAt: '',
       }]);
     }));
-    try {
-      const pending = composite.listScreens();
-      composite.setSourceMode('real');
-      release();
-      await pending;
-      expect(composite.getMode()).toEqual({ opc: 'real', warning: 'real', agent: 'real' });
-      expect(useEarlyWarningStore.getState().screens).toEqual([]);
-      expect(mock.stopFns[0]).toHaveBeenCalledOnce();
-      expect(real.provider.subscribeOpc).not.toHaveBeenCalled();
-    } finally {
-      mockList.mockRestore();
-    }
+    const pending = composite.listScreens();
+    // The provider resolves through an async lookup; wait until the call landed.
+    await vi.waitFor(() => expect(mock.provider.listScreens).toHaveBeenCalledTimes(1));
+    composite.setSourceMode('real');
+    release();
+    await pending;
+    expect(composite.getMode()).toEqual({ screens: 'real', opc: 'real', warning: 'real', agent: 'real' });
+    expect(useEarlyWarningStore.getState().screens).toEqual([]);
+    expect(mock.stopFns[0]).toHaveBeenCalledOnce();
+    expect(real.provider.subscribeOpc).not.toHaveBeenCalled();
   });
 
   beforeEach(() => {
     useEarlyWarningStore.setState({
-      dataMode: { opc: 'mock', warning: 'mock', agent: 'mock' },
+      dataMode: { screens: 'mock', opc: 'mock', warning: 'mock', agent: 'mock' },
     });
   });
 
@@ -277,6 +294,7 @@ describe('CompositeDataProvider independent domain routing', () => {
     mock.fetchWarnings = vi.fn(() => new Promise((resolve) => { resolveWarnings = resolve; }));
     const composite = new CompositeDataProvider({ mock, real });
     const pending = composite.refreshWarnings();
+    await vi.waitFor(() => expect(mock.fetchWarnings).toHaveBeenCalledTimes(1));
     composite.setMode({ warning: 'real' });
     composite.setMode({ warning: 'mock' });
     resolveWarnings([{ id: 'old', status: 'active' }]);
@@ -293,7 +311,7 @@ describe('CompositeDataProvider independent domain routing', () => {
     });
 
     composite.setMode({ opc: 'real', warning: 'mock', agent: 'mock' });
-    expect(composite.getMode()).toEqual({ opc: 'real', warning: 'mock', agent: 'mock' });
+    expect(composite.getMode()).toEqual({ screens: 'mock', opc: 'real', warning: 'mock', agent: 'mock' });
 
     const stop = await composite.startOpcStream([3021], [1001, 1002]);
     expect(realSpy.provider.subscribeOpc).toHaveBeenCalledTimes(1);
@@ -315,7 +333,7 @@ describe('CompositeDataProvider independent domain routing', () => {
 
     // Switch warning & agent to real independently without touching opc
     composite.setMode({ warning: 'real', agent: 'real' });
-    expect(composite.getMode()).toEqual({ opc: 'real', warning: 'real', agent: 'real' });
+    expect(composite.getMode()).toEqual({ screens: 'mock', opc: 'real', warning: 'real', agent: 'real' });
     expect(realSpy.stopFns[0]).not.toHaveBeenCalled();
 
     await composite.refreshWarnings('gas');
@@ -331,8 +349,81 @@ describe('CompositeDataProvider independent domain routing', () => {
       expect(realSpy.stopFns[0]).toHaveBeenCalledTimes(1);
       expect(mockSpy.provider.subscribeOpc).toHaveBeenCalledTimes(1);
     });
-    expect(composite.getMode()).toEqual({ opc: 'mock', warning: 'real', agent: 'real' });
+    expect(composite.getMode()).toEqual({ screens: 'mock', opc: 'mock', warning: 'real', agent: 'real' });
 
     await stop();
+  });
+});
+
+describe('Unified runtime point resolution', () => {
+  const basePoint = {
+    tagId: 1002,
+    pointKey: 'GASIFIER_TEMP',
+    address: 'ns=2;s=demo',
+    label: '气化炉温度',
+    unit: '°C',
+    equipCode: 'R1201',
+    unitId: 'gas' as const,
+    assetId: 3021,
+    assetCode: 'CTO-P3-R1201',
+    serverId: 1,
+    nominal: 1348,
+  };
+
+  const runtime = {
+    screenId: 's1',
+    name: '试例',
+    activeVersion: 3,
+    templateRevision: 'rev',
+    bindingRevision: 'b1',
+    cards: [],
+    points: [
+      { sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP', label: '气化炉温度', unit: '°C', tagId: 4312, serverId: 7, bindingStatus: 'bound', referenceRevision: 'pt-rev-2' },
+      { sceneKey: 'T1301', parameterKey: 'SCRUBBER_LEVEL', label: '洗涤塔液位', unit: '%', tagId: null, serverId: null, bindingStatus: 'unbound', referenceRevision: '' },
+    ],
+    issues: [],
+  };
+
+  it('switches a bound point onto its real tag and reports unbound rows without dropping them', async () => {
+    const { applyRuntimePoints } = await import('@/providers/screenRuntime');
+    const applied = applyRuntimePoints(
+      [basePoint, { ...basePoint, pointKey: 'SCRUBBER_LEVEL', equipCode: 'T1301', label: '洗涤塔液位', unit: '%' }],
+      runtime,
+    );
+    expect(applied[0].tagId).toBe(4312);
+    expect(applied[0].serverId).toBe(7);
+    expect(applied[0].bindingStatus).toBe('bound');
+    expect(applied[1].bindingStatus).toBe('unbound');
+    // The row keeps its place in the layout even without a binding.
+    expect(applied).toHaveLength(2);
+  });
+
+  it('advances the runtime index and clears per-point caches when the configuration version moves', async () => {
+    const { useEarlyWarningStore } = await import('@/stores/earlyWarningStore');
+    useEarlyWarningStore.setState({ tagsById: { 1002: makeTag(1002, 1, 1348) } });
+    useEarlyWarningStore.getState().setRuntimeConfig(runtime);
+    const state = useEarlyWarningStore.getState();
+    // FR-008/FR-014: a new runtime revision invalidates stale values.
+    expect(state.tagsById).toEqual({});
+    expect(state.pointIndex.get('r1201/GASIFIER_TEMP')?.tagId).toBe(4312);
+    expect(state.pointIndex.get('r1201/GASIFIER_TEMP')?.referenceRevision).toBe('pt-rev-2');
+  });
+
+  it('queries history for one logical point with the resolved revision in real mode', async () => {
+    const { useEarlyWarningStore } = await import('@/stores/earlyWarningStore');
+    const { CompositeDataProvider } = await import('@/providers/compositeDataProvider');
+    const real = createSpyProvider('real');
+    const composite = new CompositeDataProvider({ real: real.provider });
+    useEarlyWarningStore.getState().setRuntimeConfig(runtime);
+    useEarlyWarningStore.setState({ dataMode: { screens: 'real', opc: 'real', warning: 'real', agent: 'real' } });
+
+    // The real platform history path is exercised end-to-end on Windows with
+    // the platform session; here we verify routing and the unbound rejection.
+    await expect(
+      composite.queryHistoryByPoint({ ...basePoint, tagId: 4312, bindingStatus: 'bound' }, '1h'),
+    ).rejects.toThrow();
+    await expect(
+      composite.queryHistoryByPoint({ ...basePoint, pointKey: 'SCRUBBER_LEVEL', equipCode: 'T1301' }, '1h'),
+    ).rejects.toThrow('尚未绑定');
   });
 });

@@ -14,6 +14,7 @@ export default defineConfig({
     alias: [
       { find: /^@designer-common\//, replacement: `${path.resolve(__dirname, '../../designer-common/src')}/` },
       { find: /^@\//, replacement: `${path.resolve(__dirname, 'src')}/` },
+      { find: /^early-warning-mock$/, replacement: path.resolve(__dirname, '../mock/index.ts') },
     ],
   },
 });

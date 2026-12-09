@@ -32,6 +32,8 @@ const CLIP_RANGES: Record<InspectableEquipCode, { min: number; max: number; defa
 interface EquipmentOpcDrawerProps {
   equipCode: string | null;
   focusLevel: TwinFocusLevel;
+  /** Runtime-resolved point table; falls back to the static demo table. */
+  points?: KeyPointConfig[];
   onClose: () => void;
   onEnterUnitView: () => void;
   onSetInspection: (equipCode: InspectableEquipCode, mode: EquipmentInspectionMode, clipZ?: number) => void;
@@ -40,6 +42,7 @@ interface EquipmentOpcDrawerProps {
 export function EquipmentOpcDrawer({
   equipCode,
   focusLevel,
+  points,
   onClose,
   onEnterUnitView,
   onSetInspection,
@@ -58,15 +61,16 @@ export function EquipmentOpcDrawer({
 
   const equipMeta = equipCode ? EQUIP_TO_ASSET[equipCode] : undefined;
 
+  const source = points ?? KEY_POINTS;
   const equipPoints = useMemo<KeyPointConfig[]>(() => {
     if (!equipCode) return [];
-    const byEquip = KEY_POINTS.filter((pt) => pt.equipCode === equipCode);
+    const byEquip = source.filter((pt) => pt.equipCode === equipCode);
     if (byEquip.length > 0) return byEquip;
     if (equipMeta) {
-      return KEY_POINTS.filter((pt) => equipMeta.tagIds.includes(pt.tagId));
+      return source.filter((pt) => equipMeta.tagIds.includes(pt.tagId));
     }
-    return KEY_POINTS.filter((pt) => pt.equipCode === 'R1201').slice(0, 3);
-  }, [equipCode, equipMeta]);
+    return source.filter((pt) => pt.equipCode === 'R1201').slice(0, 3);
+  }, [equipCode, equipMeta, source]);
 
   const primaryPoint = equipPoints[0];
 
@@ -80,9 +84,16 @@ export function EquipmentOpcDrawer({
 
   useEffect(() => {
     if (!equipCode || !primaryPoint) return;
+    // Points that lost their binding (or were never configured) have no
+    // source to query; the trend area keeps its empty state instead.
+    if (primaryPoint.bindingStatus && primaryPoint.bindingStatus !== 'bound' && primaryPoint.bindingStatus !== 'demo') {
+      setTrendSeries([]);
+      setTrendSource('');
+      return;
+    }
     let cancelled = false;
     compositeDataProvider
-      .queryHistory([primaryPoint.tagId], rangePreset)
+      .queryHistoryByPoint(primaryPoint, rangePreset)
       .then((res) => {
         if (cancelled) return;
         const pts = res.series[0]?.points ?? [];
@@ -194,6 +205,21 @@ export function EquipmentOpcDrawer({
 
         <div className="equip-tag-list">
           {equipPoints.map((pt) => {
+            // Bound but not-yet-received points keep waiting; unbound rows show 未配置.
+            if (pt.bindingStatus && pt.bindingStatus !== 'bound' && pt.bindingStatus !== 'demo') {
+              return (
+                <div key={`unbound-${pt.pointKey}-${pt.equipCode}`} className="equip-tag-row" data-testid={`equip-unbound-${pt.pointKey}`}>
+                  <div className="equip-tag-top">
+                    <span>{pt.label}</span>
+                    <StatusPill tone="neutral">未配置</StatusPill>
+                  </div>
+                  <div className="equip-tag-val">
+                    <strong>—</strong>
+                    <span style={{ fontSize: 11, color: '#8aa5b5' }}>尚未绑定实际 OPC 点位</span>
+                  </div>
+                </div>
+              );
+            }
             const health = resolveTagHealth(pt.tagId);
             const rawVal = health.tag?.value;
             const formattedVal =

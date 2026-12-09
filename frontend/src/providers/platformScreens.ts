@@ -1,10 +1,43 @@
-import { ScreensClient, SwaggerException } from './generated/early-warning-api-client';
+import {
+  BindingsClient,
+  ScreensClient,
+  SwaggerException,
+  type BindingImportPreview,
+  type BindingImportReceipt,
+} from './generated/early-warning-api-client';
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { platformFetch } from './platformSession';
 import { getGatewayUrl } from './runtimeConfig';
 
 export function platformScreens() {
   return new ScreensClient(getGatewayUrl(), { fetch: platformFetch });
+}
+
+export function platformBindings() {
+  return new BindingsClient(getGatewayUrl(), { fetch: platformFetch });
+}
+
+/** Raw binary download of the OPC import workbook (the typed client returns text). */
+export function downloadBindingTemplate(screenId: string, signal?: AbortSignal): Promise<Response> {
+  const base = getGatewayUrl();
+  const url = `${base}/api/v1/early-warning/screens/${encodeURIComponent(screenId)}/bindings/opc-bindings/template`;
+  return platformFetch(url, { signal });
+}
+
+export function previewBindingImport(screenId: string, file: File): Promise<BindingImportPreview> {
+  return platformBindings().preview(screenId, { data: file, fileName: file.name });
+}
+
+export function applyBindingImport(screenId: string, batchId: string): Promise<BindingImportReceipt> {
+  return platformBindings().apply2(screenId, { batchId });
+}
+
+export function getBindingImport(screenId: string, batchId: string): Promise<BindingImportReceipt> {
+  return platformBindings().imports(screenId, batchId);
+}
+
+export function restoreBindingImport(screenId: string, batchId: string): Promise<BindingImportPreview> {
+  return platformBindings().restorePreview(screenId, batchId);
 }
 
 export async function listPlatformScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {

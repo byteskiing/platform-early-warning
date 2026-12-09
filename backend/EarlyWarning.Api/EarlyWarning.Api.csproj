@@ -21,4 +21,9 @@
     <Compile Include="../../../core/shared-config/WindowsServiceStartup.cs" Link="WindowsServiceStartup.cs" />
     <Compile Include="../../../core/shared-config/WindowsServiceHttpsHosting.cs" Link="WindowsServiceHttpsHosting.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The screen template ships with the API; runtime projection and workbook
+         export read the same packaged declaration. -->
+    <Content Include="../../templates/coal-to-olefins.json" CopyToOutputDirectory="PreserveNewest" Link="templates/coal-to-olefins.json" />
+  </ItemGroup>
 </Project>

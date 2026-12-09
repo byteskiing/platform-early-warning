@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "templateKey": "coal-to-olefins",
+  "scenes": [
+    "factory",
+    "R1201",
+    "T1301"
+  ],
+  "cards": [
+    {
+      "id": "factory-total-load",
+      "region": "factory-overview",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "factory", "parameterKey": "FACTORY_TOTAL_LOAD" }
+    },
+    {
+      "id": "factory-health-index",
+      "region": "factory-overview",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "factory", "parameterKey": "FACTORY_HEALTH_INDEX" }
+    },
+    {
+      "id": "r1201-oxygen-coal-ratio",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 2,
+      "source": { "sceneKey": "R1201", "parameterKey": "OXYGEN_COAL_RATIO" }
+    },
+    {
+      "id": "gasifier-temperature",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+    },
+    {
+      "id": "r1201-gasifier-pressure",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 2,
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_PRESSURE" }
+    },
+    {
+      "id": "r1201-quench-level",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R1201", "parameterKey": "QUENCH_LEVEL" }
+    },
+    {
+      "id": "r1201-burner-cooling-flow",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R1201", "parameterKey": "BURNER_COOLING_FLOW" }
+    },
+    {
+      "id": "r1201-carbon-conversion",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R1201", "parameterKey": "CARBON_CONVERSION" }
+    },
+    {
+      "id": "gasifier-temperature-trend",
+      "region": "equipment-details",
+      "kind": "trend",
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+    },
+    {
+      "id": "t1301-syngas-output",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "T1301", "parameterKey": "SYNGAS_OUTPUT" }
+    },
+    {
+      "id": "t1301-scrubber-level",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "T1301", "parameterKey": "SCRUBBER_LEVEL" }
+    }
+  ]
+}

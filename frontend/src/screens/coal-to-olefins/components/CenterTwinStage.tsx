@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentQaResponseDto } from '../../../contracts/data-source.contract';
+import type { KeyPointConfig } from '../../../contracts/data-source.contract';
 import type {
   EquipmentInspectionMode,
   GasificationUnitId,
@@ -25,6 +26,8 @@ declare global {
 }
 
 interface CenterTwinStageProps {
+  /** Runtime-resolved point table forwarded to the equipment drawer. */
+  points?: KeyPointConfig[];
   focusLevel: TwinFocusLevel;
   viewMode: TwinViewMode;
   selectedUnit: GasificationUnitId;
@@ -40,7 +43,7 @@ interface CenterTwinStageProps {
   onAskAgent?: (prompt: string, unitId: GasificationUnitId) => Promise<AgentQaResponseDto>;
 }
 
-export function CenterTwinStage({
+export function CenterTwinStage({  points,
   focusLevel,
   viewMode,
   selectedUnit,
@@ -202,6 +205,7 @@ export function CenterTwinStage({
             <EquipmentOpcDrawer
               equipCode={selectedEquipCode}
               focusLevel={focusLevel}
+              points={points}
               onClose={onCloseEquipment}
               onEnterUnitView={() => onChangeLevel('unit')}
               onSetInspection={handleInspection}

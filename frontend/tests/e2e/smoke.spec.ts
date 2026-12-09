@@ -1,7 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
 import * as THREE from 'three';
 
-const MOCK_API_BASE = 'http://127.0.0.1:8299';
+// The browser demo exposes fault injection on the window; the retired 8299
+// service is no longer started for tests.
+interface EwMockControls {
+  injectTagQuality(tagId: number, quality: 'Bad' | 'Uncertain' | 'Good', value?: number | null): void;
+  injectServerDisconnect(serverId: number, connected: boolean, errorMessage?: string): void;
+  resetFaults(): void;
+}
+
+async function injectFault(page: Page, action: 'resetFaults' | 'injectTagQuality' | 'injectServerDisconnect', payload?: Record<string, unknown>) {
+  await page.waitForFunction(() => Boolean((window as Window & { __ewMockControls__?: EwMockControls }).__ewMockControls__));
+  await page.evaluate(([actionName, args]) => {
+    const controls = (window as Window & { __ewMockControls__?: EwMockControls }).__ewMockControls__;
+    if (!controls) throw new Error('Demo fault controls unavailable');
+    if (actionName === 'resetFaults') controls.resetFaults();
+    else if (actionName === 'injectTagQuality') controls.injectTagQuality(args!.tagId as number, args!.quality as 'Bad' | 'Uncertain' | 'Good', args!.value as number | null | undefined);
+    else controls.injectServerDisconnect(args!.serverId as number, args!.connected as boolean, args!.errorMessage as string | undefined);
+  }, [action, payload] as [string, Record<string, unknown> | undefined]);
+}
 
 const UNIT_FRUSTUM = 108;
 const UNIT_TARGET = new THREE.Vector3(0, 9, 0);
@@ -84,7 +101,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       }
     });
 
-    await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/reset`);
+    await injectFault(page, 'resetFaults');
 
     // 1. ScreenListPage: seeded screen, search, view toggle, create/rename/delete
     await page.goto('/');
@@ -298,22 +315,17 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await drawer.getByRole('button', { name: '外观' }).click();
 
     // 7. Fault injection: single tag Bad (1002) + serverId 1 disconnect while serverId 2 (V1303 / 2001) remains Good
-    const tagFaultRes = await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/tag-quality`, {
-      data: { tagId: 1002, quality: 'Bad' },
-    });
-    expect(tagFaultRes.ok()).toBe(true);
+    await injectFault(page, 'injectTagQuality', { tagId: 1002, quality: 'Bad' });
 
     await expect(page.getByTestId('equip-tag-1002')).toHaveClass(/is-fault/);
     await expect(page.getByTestId('equip-tag-1002')).toContainText('Bad');
     await expect(page.getByTestId('equip-tag-1001')).toContainText('Good');
 
-    const srvFaultRes = await request.post(
-      `${MOCK_API_BASE}/api/v1/early-warning/faults/server-disconnect`,
-      {
-        data: { serverId: 1, connected: false, errorMessage: 'OPC Server 1 disconnected' },
-      },
-    );
-    expect(srvFaultRes.ok()).toBe(true);
+    await injectFault(page, 'injectServerDisconnect', {
+      serverId: 1,
+      connected: false,
+      errorMessage: 'OPC Server 1 disconnected',
+    });
 
     await expect(page.getByTestId('equip-tag-1001')).toHaveClass(/is-fault/);
     await expect(page.getByTestId('equip-tag-1001')).toContainText('离线');
@@ -334,8 +346,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-2001')).toContainText('在线');
 
     // Reset faults and verify R1201 recovers
-    const resetRes = await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/reset`);
-    expect(resetRes.ok()).toBe(true);
+    await injectFault(page, 'resetFaults');
 
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
     await page.getByRole('button', { name: '复位当前视角' }).click();

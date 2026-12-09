@@ -7,13 +7,14 @@ import type {
   TwinViewMode,
 } from '../../contracts/scene-controller.contract';
 import { compositeDataProvider } from '../../providers/compositeDataProvider';
+import type { ScreenRuntimeView } from '../../providers/screenRuntime';
 import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
 import { CenterTwinStage } from './components/CenterTwinStage';
 import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
 import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { EQUIP_TO_ASSET, KEY_POINTS, ZONE_TO_ASSET } from './points';
+import { KEY_POINTS } from './points';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEPS = [
@@ -50,7 +51,15 @@ const UNIT_PATROL_AGENTS = [
 ];
 const PATROL_INTERVAL_MS = 5000;
 
-export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) {
+export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
+  screenId?: string;
+  screenName?: string;
+  /** Resolved runtime configuration; demo sessions receive the mock runtime. */
+  runtime?: ScreenRuntimeView;
+  onBack: () => void;
+}) {
+  void screenId;
+  void screenName;
   const dataMode = useEarlyWarningStore((s) => s.dataMode);
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
   const warnings = useEarlyWarningStore((s) => s.warnings);
@@ -85,35 +94,13 @@ export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) 
 
   const alertActive = activeWarning !== null && activeWarning.status === 'active';
 
-  useEffect(() => {
-    const assetIds = Array.from(
-      new Set([
-        ...Object.values(ZONE_TO_ASSET).map((z) => z.assetId),
-        ...Object.values(EQUIP_TO_ASSET).map((e) => e.assetId),
-      ]),
-    );
-    const tagIds = KEY_POINTS.map((p) => p.tagId);
-    let stopFn: (() => Promise<void>) | null = null;
-    let mounted = true;
-
-    compositeDataProvider
-      .startOpcStream(assetIds, tagIds)
-      .then((stop) => {
-        if (mounted) {
-          stopFn = stop;
-        } else {
-          void stop();
-        }
-      })
-      .catch(() => undefined);
-
-    return () => {
-      mounted = false;
-      if (stopFn) {
-        void stopFn().catch(() => undefined);
-      }
-    };
-  }, []);
+  // One point table for every source: the runtime overlay swaps bound points
+  // onto their real tag ids; unbound rows keep their place with a status. The
+  // OPC subscription itself is owned by the runtime layer.
+  const keyPoints = useMemo(
+    () => (runtime ? runtime.applyToPoints(KEY_POINTS) : KEY_POINTS),
+    [runtime],
+  );
 
   useEffect(() => {
     void compositeDataProvider.refreshWarnings().catch(() => undefined);
@@ -169,7 +156,7 @@ export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) 
     setSelectedUnit('gas');
     setFocusLevel('plant');
     setViewMode('3d');
-  }, [setFocusLevel, setSelectedUnit, setViewMode]);
+  }, [setFocusLevel, setSelectedUnit]);
 
   const handleSelectUnit = useCallback(
     (unitId: GasificationUnitId) => {
@@ -177,7 +164,7 @@ export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) 
       setFocusLevel('unit');
       setViewMode('3d');
     },
-    [setFocusLevel, setSelectedUnit, setViewMode],
+    [setFocusLevel, setSelectedUnit],
   );
 
   const handlePickEquipment = useCallback(
@@ -277,6 +264,7 @@ export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) 
       data-scene-paused={String(sceneStats.paused)}
       data-scene-disposed={String(sceneStats.disposed)}
       data-draw-calls={String(sceneStats.drawCalls)}
+      data-source-mode={dataMode.opc}
     >
       <main className="app-shell">
         <CockpitTopbar
@@ -304,6 +292,7 @@ export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) 
             selectedUnit={selectedUnit}
             selectedEquipCode={selectedEquipCode}
             alertActive={alertActive}
+            points={keyPoints}
             onChangeLevel={handleChangeLevel}
             onChangeViewMode={handleChangeViewMode}
             onSelectPlant={handleSelectPlant}

@@ -99,6 +99,13 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock) : 
         return row is null ? null : new(MapVersion(row), ReadBindings(row.BindingsJson));
     }
 
+    public async Task<IReadOnlyList<StoredBindingVersion>> ListRawVersionsAsync(Guid id, CancellationToken ct) =>
+        await db.BindingRevisions.AsNoTracking().Where(row => row.ScreenId == id)
+            .OrderByDescending(row => row.Version)
+            .Select(row => new StoredBindingVersion(
+                new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt), row.BindingsJson))
+            .ToListAsync(ct);
+
     private async Task<ScreenRow> LoadAsync(Guid id, CancellationToken ct) =>
         await db.Screens.FirstOrDefaultAsync(row => row.Id == id, ct) ?? throw EarlyWarningException.Missing("Screen not found.");
 

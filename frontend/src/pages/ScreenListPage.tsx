@@ -39,8 +39,7 @@ import {
   OpenInNewOutlined,
   SearchOutlined,
   ViewListOutlined,
-  WarningAmberOutlined,
-} from '@mui/icons-material';
+  WarningAmberOutlined, TuneOutlined } from '@mui/icons-material';
 import type { DomainSourceMode, ScreenSummaryDto } from '../contracts/data-source.contract';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { screenRequestError } from '../providers/platformScreens';
@@ -284,6 +283,17 @@ export default function ScreenListPage() {
                         <OpenInNewOutlined fontSize="small" />
                       </IconButton>
                     </Tooltip>
+                    {!isMock && (
+                      <Tooltip title="OPC 点位绑定">
+                        <IconButton
+                          size="small"
+                          onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`)}
+                          aria-label="OPC 点位绑定"
+                        >
+                          <TuneOutlined fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {isMock && <Tooltip title="更多操作">
                       <IconButton
                         size="small"

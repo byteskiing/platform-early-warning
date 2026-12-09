@@ -4,6 +4,8 @@ interface ImportMetaEnv {
   readonly MODE: string;
   readonly EW_STANDALONE?: 'true' | 'false';
   readonly EW_DEFAULT_MODE?: 'mock' | 'real';
+  readonly EW_BUNDLE_MOCK?: 'true' | 'false';
+  readonly ENABLE_DEMO_MODE?: 'true' | 'false';
   readonly EARLY_WARNING_MOCK_URL?: string;
   readonly AUTH_AUTHORITY?: string;
   readonly API_GATEWAY_URL?: string;

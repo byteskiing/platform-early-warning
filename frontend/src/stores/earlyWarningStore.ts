@@ -6,7 +6,10 @@ import type {
   EarlyWarningDataMode,
   OpcBatchUpdate,
   OpcConnectionStateDto,
+  RuntimeCardView,
+  RuntimePointView,
   ScreenSummaryDto,
+  SourceIssueView,
   TagValueDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
@@ -29,9 +32,23 @@ export interface TagHealthResolution {
   reason?: string;
 }
 
+/** Mirrors EarlyWarning.Application.RuntimeConfiguration as consumed by the cockpit. */
+export interface ScreenRuntimeState {
+  screenId: string;
+  name: string;
+  activeVersion?: number;
+  templateRevision: string;
+  bindingRevision?: string;
+  cards: RuntimeCardView[];
+  points: RuntimePointView[];
+  issues: SourceIssueView[];
+}
+
 export interface EarlyWarningState {
   dataMode: EarlyWarningDataMode;
   screens: ScreenSummaryDto[];
+  runtimeConfig: ScreenRuntimeState | null;
+  pointIndex: Map<string, RuntimePointView>;
   tagsById: Record<number, TagValueDto>;
   serverStatesById: Record<number, OpcConnectionStateDto>;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
@@ -53,6 +70,7 @@ export interface EarlyWarningState {
   setWarnings: (warnings: WarningEventDto[]) => void;
   setAgentRun: (run: AgentRunDto | null) => void;
   setScreens: (screens: ScreenSummaryDto[]) => void;
+  setRuntimeConfig: (runtime: ScreenRuntimeState | null) => void;
   upsertScreen: (screen: ScreenSummaryDto) => void;
   removeScreen: (id: string) => void;
   resolveTagHealth: (tagId: number, configuredServerId?: number) => TagHealthResolution;
@@ -62,11 +80,14 @@ export { resolveTagServerId };
 
 export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   dataMode: {
+    screens: DEFAULT_MODE,
     opc: DEFAULT_MODE,
     warning: DEFAULT_MODE,
     agent: DEFAULT_MODE,
   },
   screens: [],
+  runtimeConfig: null,
+  pointIndex: new Map<string, RuntimePointView>(),
   tagsById: {},
   serverStatesById: {},
   transportStatus: 'disconnected',
@@ -126,6 +147,21 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   setAgentRun: (agentRun) => set({ agentRun }),
 
   setScreens: (screens) => set({ screens }),
+
+  setRuntimeConfig: (runtime) =>
+    set({
+      runtimeConfig: runtime,
+      // A new runtime version invalidates stale per-point values and history
+      // caches; the runtime hook restarts the OPC subscription afterwards.
+      pointIndex: new Map(
+        (runtime?.points ?? []).map((point) => [
+          `${point.sceneKey.toLowerCase()}/${point.parameterKey}`,
+          point,
+        ]),
+      ),
+      tagsById: {},
+      serverStatesById: {},
+    }),
 
   upsertScreen: (screen) =>
     set((state) => {

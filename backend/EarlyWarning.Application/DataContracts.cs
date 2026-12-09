@@ -34,14 +34,28 @@ public sealed record HazardStatus(Guid Id, string SceneKey, int AssetId, string 
 public sealed record SourceIssue(string Key, string Code);
 public sealed record HazardStatusResult(int Version, IReadOnlyList<HazardStatus> Items, IReadOnlyList<SourceIssue> Issues);
 public sealed record HazardEventsResult(int Version, IReadOnlyList<HazardEvent> Items, string? NextCursor);
-public sealed record RuntimePoint(string PointKey, string SceneKey, int AssetId, int TagId, int? ServerId,
-    string? Unit, double? LowLimit, double? HighLimit);
+
+/// <summary>One resolved logical point of the running screen.</summary>
+public sealed record RuntimePoint(string SceneKey, string ParameterKey, string Label, string? Unit,
+    int? TagId, int? ServerId, string BindingStatus, string ReferenceRevision);
+
+/// <summary>A card of the packed screen declaration, carried to the frontend with the runtime.</summary>
+public sealed record RuntimeCard(string Id, string Region, string Kind, int? FractionDigits,
+    string SceneKey, string ParameterKey);
+
+/// <summary>
+/// The runtime picture of a screen: packed template cards plus the published
+/// scenes and the Equipment-resolved points. Points and issues are keyed by
+/// (sceneKey, parameterKey); only authorized, bound points carry a tag id.
+/// </summary>
 public sealed record RuntimeConfiguration(
-    ScreenSummary Screen, IReadOnlyList<SceneBinding> Scenes, IReadOnlyList<RuntimePoint> Points,
-    IReadOnlyList<SourceIssue> Issues);
-public sealed record HistoryQuery(int Version, string PointKey, DateTimeOffset From, DateTimeOffset To,
-    string SourcePreference = TelemetrySourcePreferences.LivePreferred);
-public sealed record HistoryResult(int Version, string PointKey,
+    ScreenSummary Screen, string TemplateRevision, string? BindingRevision,
+    IReadOnlyList<RuntimeCard> Cards, IReadOnlyList<SceneBinding> Scenes,
+    IReadOnlyList<RuntimePoint> Points, IReadOnlyList<SourceIssue> Issues);
+
+public sealed record HistoryQuery(int Version, string SceneKey, string ParameterKey, string ReferenceRevision,
+    DateTimeOffset From, DateTimeOffset To, string SourcePreference = TelemetrySourcePreferences.LivePreferred);
+public sealed record HistoryResult(int Version, string SceneKey, string ParameterKey, string ReferenceRevision,
     UnifiedTelemetryQueryResponse Data);
 
 public sealed class EarlyWarningException(string code, int statusCode, string message, IReadOnlyList<BindingIssue>? issues = null) : Exception(message)
@@ -55,3 +69,34 @@ public sealed class EarlyWarningException(string code, int statusCode, string me
     public static EarlyWarningException Conflict(string message) => new("binding_conflict", 409, message);
     public static EarlyWarningException Denied() => new("access_denied", 403, "Access to this resource is denied.");
 }
+
+// ---- Equipment parameter catalog mirror records (batch surface) ----
+
+/// <summary>Resolved parameter of one asset; Status is bound, unbound, template_item_missing, tag_missing or tag_inactive.</summary>
+public sealed record EquipmentResolvedParameter(int TemplateItemId, string Key, string? NameZh, string? NameEn,
+    string? EngineeringUnit, bool IsRequired, string Status,
+    int? TagId, string? TagName, int? TagServerId, string? TagDataType, string? TagEngineeringUnits, bool? TagIsActive);
+
+public sealed record EquipmentBatchAsset(int AssetNodeId, string? AssetCode, string? Error,
+    IReadOnlyList<EquipmentResolvedParameter> Parameters);
+
+public sealed record EquipmentBatchResolveResult(int TemplateId, string TemplateName, IReadOnlyList<EquipmentBatchAsset> Assets);
+
+public sealed record EquipmentBatchRowRequest(int AssetNodeId, int TemplateItemId, int? NewTagId);
+
+public sealed record EquipmentBatchPreviewRequest(int TemplateId, string? SourceContext, Guid? RestoresBatchId,
+    IReadOnlyList<EquipmentBatchRowRequest> Rows);
+
+public sealed record EquipmentBatchRow(int AssetNodeId, string? AssetCode, int TemplateItemId, string ParameterKey,
+    int? OldTagId, string? OldTagName, int? NewTagId, string? NewTagName, string? IssueCode);
+
+public sealed record EquipmentBatchIssue(string Code, string Message, int? TemplateItemId);
+
+/// <summary>BatchId is null when any row failed validation; only fully valid previews stage an applicable batch.</summary>
+public sealed record EquipmentBatchPreview(Guid? BatchId, int TemplateId, string Status,
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<EquipmentBatchRow> Rows,
+    IReadOnlyList<EquipmentBatchIssue> Issues);
+
+public sealed record EquipmentBatch(Guid BatchId, int TemplateId, string Status,
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? SourceContext, Guid? RestoresBatchId,
+    int CreatedBy, int? AppliedBy, DateTimeOffset? AppliedAt, IReadOnlyList<EquipmentBatchRow> Rows);

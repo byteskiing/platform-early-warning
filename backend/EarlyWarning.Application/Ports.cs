@@ -13,7 +13,11 @@ public interface IScreenStore
     Task<BindingVersion?> FindAppliedDraftAsync(Guid id, Guid draftId, CancellationToken ct);
     Task<IReadOnlyList<BindingVersion>> ListVersionsAsync(Guid id, CancellationToken ct);
     Task<PublishedBindings?> FindVersionAsync(Guid id, int version, CancellationToken ct);
+    /// <summary>Raw stored JSON of every applied version, newest first; used by the migration checklist.</summary>
+    Task<IReadOnlyList<StoredBindingVersion>> ListRawVersionsAsync(Guid id, CancellationToken ct);
 }
+
+public sealed record StoredBindingVersion(BindingVersion Version, string BindingsJson);
 
 public interface IScreenAccess
 {
@@ -39,4 +43,19 @@ public interface IHazardSource
 public interface IOpcHistorySource
 {
     Task<UnifiedTelemetryQueryResponse> QueryAsync(UnifiedTelemetryQueryRequest request, CancellationToken ct);
+}
+
+/// <summary>
+/// Batch binding surface of the Equipment parameter catalog — the only writer
+/// of real OPC tag bindings. The Early Warning import drives it with concrete
+/// resolved ids so a stale workbook cannot redirect onto other entities.
+/// </summary>
+public interface IEquipmentBindings
+{
+    Task<EquipmentBatchResolveResult> ResolveBatchAsync(int templateId, IReadOnlyList<int> assetIds,
+        IReadOnlyList<string> keys, CancellationToken ct);
+    Task<EquipmentBatchPreview> PreviewBatchAsync(EquipmentBatchPreviewRequest request, CancellationToken ct);
+    Task<EquipmentBatch> ApplyBatchAsync(Guid batchId, CancellationToken ct);
+    Task<EquipmentBatch?> FindBatchAsync(Guid batchId, CancellationToken ct);
+    Task<EquipmentBatchPreview> RestoreBatchPreviewAsync(Guid batchId, string? sourceContext, CancellationToken ct);
 }

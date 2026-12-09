@@ -42,3 +42,5 @@
 | [04-3d-engine-and-performance.md](docs/04-3d-engine-and-performance.md) | 原生 Three.js 场景拆解地图、`ITwinSceneController` 双向联动、P0 性能优化策略与显存生命周期管理 |
 | [05-platform-infra-and-module-integration.md](docs/05-platform-infra-and-module-integration.md) | Shell 入口、IIS 部署、静默会话与数据源切换 |
 | [06-data-source-inventory-and-platform-api-extension.md](docs/06-data-source-inventory-and-platform-api-extension.md) | 当前数据源清单、未接入的平台数据，以及接入平台 API 的契约扩展预案（待落地） |
+| [07-unified-opc-parameter-bindings.md](docs/07-unified-opc-parameter-bindings.md) | 统一 OPC 参数绑定方案，涵盖前端声明、自动导表、Equipment 绑定和验收 |
+| [SDD 规格目录](specs/README.md) | 按功能记录需求、实施计划、契约、任务和验收 |

@@ -1,7 +1,8 @@
-export type DataDomain = 'opc' | 'warning' | 'agent';
+export type DataDomain = 'screens' | 'opc' | 'warning' | 'agent';
 export type DomainSourceMode = 'real' | 'mock';
 
 export interface EarlyWarningDataMode {
+  screens: DomainSourceMode;
   opc: DomainSourceMode;
   warning: DomainSourceMode;
   agent: DomainSourceMode;
@@ -93,8 +94,46 @@ export interface UnifiedTelemetryQueryResponseDto {
   series: UnifiedTelemetrySeriesDto[];
 }
 
+export type RuntimePointStatus =
+  | 'bound'
+  | 'unbound'
+  | 'scene_unbound'
+  | 'parameter_missing'
+  | 'tag_missing'
+  | 'tag_inactive'
+  | 'unavailable';
+
+/** Mirrors EarlyWarning.Application.RuntimeCard. */
+export interface RuntimeCardView {
+  id: string;
+  region: string;
+  kind: string;
+  fractionDigits?: number | null;
+  sceneKey: string;
+  parameterKey: string;
+}
+
+/** Mirrors EarlyWarning.Application.RuntimePoint. */
+export interface RuntimePointView {
+  sceneKey: string;
+  parameterKey: string;
+  label: string;
+  unit?: string | null;
+  tagId?: number | null;
+  serverId?: number | null;
+  bindingStatus: RuntimePointStatus;
+  referenceRevision: string;
+}
+
+export interface SourceIssueView {
+  key: string;
+  code: string;
+}
+
 export interface KeyPointConfig {
   tagId: number;
+  /** Logical identity of the point: sceneKey/parameterKey drive the unified data entry. */
+  bindingStatus?: RuntimePointStatus | 'demo' | 'unconfigured';
   pointKey: string;       // e.g. 'OXYGEN_COAL_RATIO', 'GASIFIER_TEMP', 'SLURRY_CONC'
   address: string;        // OPC UA NodeId or DA ItemId
   label: string;          // Display name e.g. '氧煤比'
@@ -173,8 +212,36 @@ export interface OpcBatchUpdate {
   receivedAt: number;
 }
 
+export interface ScreenCrudPort {
+  listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]>;
+  createScreen(input: {
+    name: string;
+    description?: string;
+    plantName?: string;
+    templateKey?: string;
+  }): Promise<ScreenSummaryDto>;
+  updateScreen(
+    id: string,
+    patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
+  ): Promise<ScreenSummaryDto>;
+  deleteScreen(id: string): Promise<void>;
+}
+
 export interface IDataSourceProvider {
   readonly kind: DomainSourceMode;
+  /** Demo providers manage the cockpit catalog; real screens come from the platform API. */
+  listScreens?(signal?: AbortSignal): Promise<ScreenSummaryDto[]>;
+  createScreen?(input: {
+    name: string;
+    description?: string;
+    plantName?: string;
+    templateKey?: string;
+  }): Promise<ScreenSummaryDto>;
+  updateScreen?(
+    id: string,
+    patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
+  ): Promise<ScreenSummaryDto>;
+  deleteScreen?(id: string): Promise<void>;
   subscribeOpc(
     assetIds: number[],
     tagIds: number[],

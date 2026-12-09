@@ -71,6 +71,26 @@ internal static class Upstream
         return await SendAsync<T>(http, request, source, serviceIdentity: false, ct);
     }
 
+    /// <summary>GET that maps an upstream 404 onto a null result instead of a missing error.</summary>
+    public static async Task<T?> GetOptionalAsync<T>(HttpClient http, string path, string source, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        try
+        {
+            return await SendAsync<T>(http, request, source, serviceIdentity: false, ct);
+        }
+        catch (EarlyWarningException error) when (error.StatusCode == 404)
+        {
+            return default;
+        }
+    }
+
+    public static async Task<T> PostAsync<T>(HttpClient http, string path, object payload, string source, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
+        return await SendAsync<T>(http, request, source, serviceIdentity: false, ct);
+    }
+
     public static async Task<T> SendAsync<T>(HttpClient http, HttpRequestMessage request, string source, bool serviceIdentity, CancellationToken ct)
     {
         try
@@ -114,4 +134,34 @@ internal static class Upstream
 
     private static EarlyWarningException Unavailable(string source) =>
         new("upstream_unavailable", 503, $"{source} is unavailable for this request.");
+}
+
+/// <summary>
+/// Equipment parameter catalog batch surface. Calls carry the user's forwarded
+/// token, so Equipment enforces the caller's asset scope on every operation.
+/// </summary>
+public sealed class EquipmentBindingClient(HttpClient http) : IEquipmentBindings
+{
+    public Task<EquipmentBatchResolveResult> ResolveBatchAsync(int templateId, IReadOnlyList<int> assetIds,
+        IReadOnlyList<string> keys, CancellationToken ct) =>
+        Upstream.PostAsync<EquipmentBatchResolveResult>(http, "api/v1/equipment/parameter-catalog/resolve-batch",
+            new ParameterCatalogBatchResolvePayload(templateId, assetIds, keys), "Equipment", ct);
+
+    public Task<EquipmentBatchPreview> PreviewBatchAsync(EquipmentBatchPreviewRequest request, CancellationToken ct) =>
+        Upstream.PostAsync<EquipmentBatchPreview>(http, "api/v1/equipment/parameter-catalog/bindings/batch/preview", request, "Equipment", ct);
+
+    public Task<EquipmentBatch> ApplyBatchAsync(Guid batchId, CancellationToken ct) =>
+        Upstream.PostAsync<EquipmentBatch>(http, "api/v1/equipment/parameter-catalog/bindings/batch/apply",
+            new BatchReference(batchId), "Equipment", ct);
+
+    public Task<EquipmentBatch?> FindBatchAsync(Guid batchId, CancellationToken ct) =>
+        Upstream.GetOptionalAsync<EquipmentBatch>(http, $"api/v1/equipment/parameter-catalog/bindings/batch/{batchId:D}", "Equipment", ct);
+
+    public Task<EquipmentBatchPreview> RestoreBatchPreviewAsync(Guid batchId, string? sourceContext, CancellationToken ct) =>
+        Upstream.PostAsync<EquipmentBatchPreview>(http, $"api/v1/equipment/parameter-catalog/bindings/batch/{batchId:D}/restore-preview",
+            new RestorePayload(sourceContext), "Equipment", ct);
+
+    private sealed record ParameterCatalogBatchResolvePayload(int TemplateId, IReadOnlyList<int> AssetNodeIds, IReadOnlyList<string> Keys);
+    private sealed record BatchReference(Guid BatchId);
+    private sealed record RestorePayload(string? SourceContext);
 }

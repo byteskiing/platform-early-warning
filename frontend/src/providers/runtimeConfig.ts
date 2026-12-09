@@ -16,6 +16,16 @@ function runtimeConfig(): EarlyWarningRuntimeConfig | undefined {
 export const isStandaloneMock = import.meta.env.EW_STANDALONE === 'true';
 const modeKey = 'early-warning.data-source';
 
+/**
+ * Build-time mock inclusion: `EW_BUNDLE_MOCK=false` production bundles drop
+ * the demo package and its entry entirely; the standalone and IIS demo
+ * builds keep it. The runtime flag only governs whether the demo entry is
+ * selectable in non-production environments.
+ */
+export const hasMockBundle = import.meta.env.EW_BUNDLE_MOCK !== 'false';
+export const demoEntryEnabled =
+  isStandaloneMock || (hasMockBundle && import.meta.env.ENABLE_DEMO_MODE !== 'false');
+
 export function getGatewayUrl(): string {
   return (runtimeConfig()?.API_GATEWAY_URL || import.meta.env.API_GATEWAY_URL || '').replace(/\/$/, '');
 }
@@ -33,6 +43,7 @@ export function getMockUrl(): string | undefined {
   return url?.trim().replace(/\/$/, '') || undefined;
 }
 
+/** Standalone demo always starts fully mocked; platform builds default per build mode. */
 export function initialSourceMode(): DomainSourceMode {
   if (isStandaloneMock || import.meta.env.EW_DEFAULT_MODE !== 'real') return 'mock';
   try {

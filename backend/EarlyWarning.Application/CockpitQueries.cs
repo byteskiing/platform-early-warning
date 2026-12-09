@@ -1,40 +1,141 @@
+using System.Security.Cryptography;
+using System.Text;
 using EarlyWarning.Domain;
 using OPC.Shared.Models;
 
 namespace EarlyWarning.Application;
 
-public sealed class CockpitQueries(ScreenService screens, IEquipmentCatalog equipment, IHazardSource hazards, IOpcHistorySource history)
+/// <summary>
+/// Projects a cockpit's runtime picture: packed template cards, published
+/// scenes, and per-(scene, parameter) points resolved through the Equipment
+/// parameter catalog. History queries re-verify the exact point revision they
+/// were authorized against.
+/// </summary>
+public sealed class CockpitQueries(
+    ScreenService screens, ScreenTemplateCatalog template, IEquipmentCatalog equipmentCatalog,
+    IEquipmentBindings equipmentBindings, IHazardSource hazards, IOpcHistorySource history)
 {
+    public const string StatusBound = "bound";
+    public const string StatusUnbound = "unbound";
+    public const string StatusSceneUnbound = "scene_unbound";
+    public const string StatusParameterMissing = "parameter_missing";
+    public const string StatusTagMissing = "tag_missing";
+    public const string StatusTagInactive = "tag_inactive";
+    public const string StatusUnavailable = "unavailable";
+
     public async Task<RuntimeConfiguration> RuntimeAsync(Guid id, CancellationToken ct)
     {
         var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        var cards = template.Cards
+            .Select(card => new RuntimeCard(card.Id, card.Region, card.Kind, card.FractionDigits,
+                card.Source.SceneKey, card.Source.ParameterKey))
+            .ToArray();
         if (screen.ActiveVersion is null)
-            return new(screen, [], [], []);
+            return new(screen, template.Revision, null, cards, [], [], []);
 
         var published = await screens.RequirePublishedAsync(screen, null, ct);
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
-        var scenes = published.Bindings.Scenes.Where(scene => assets.Contains(scene.AssetId)).ToArray();
-        var eligible = published.Bindings.Points
-            .Where(point => InBoundScene(point.SceneKey, point.AssetId, scenes, assets)).ToArray();
-        var groups = await SourceReads.ByAssetAsync(eligible.Select(point => point.AssetId), equipment.GetTagsAsync, ct);
+        var scenes = published.Bindings.Scenes
+            .Where(scene => scene.ParameterTemplateId is > 0 && assets.Contains(scene.AssetId))
+            .ToArray();
+
+        // One resolve call per scene keeps per-asset failures isolated; an
+        // unavailable asset only degrades its own points.
+        var resolved = new Dictionary<string, EquipmentBatchAsset>(StringComparer.Ordinal);
+        foreach (var scene in scenes)
+        {
+            var keys = template.ParameterKeysForScene(scene.SceneKey);
+            var result = await equipmentBindings.ResolveBatchAsync(scene.ParameterTemplateId!.Value, [scene.AssetId], keys, ct);
+            var asset = result.Assets.FirstOrDefault(item => item.AssetNodeId == scene.AssetId);
+            if (asset is not null)
+                resolved[scene.SceneKey] = asset;
+        }
+
         var points = new List<RuntimePoint>();
         var issues = new List<SourceIssue>();
-        foreach (var point in published.Bindings.Points)
+        foreach (var source in template.DistinctSources())
         {
-            if (!InBoundScene(point.SceneKey, point.AssetId, scenes, assets))
+            var key = $"{source.SceneKey}/{source.ParameterKey}";
+            var scene = scenes.FirstOrDefault(item => item.SceneKey == source.SceneKey);
+            if (scene is null)
             {
-                issues.Add(new(point.PointKey, "point_unavailable"));
+                issues.Add(new(key, StatusSceneUnbound));
                 continue;
             }
-            var group = groups[point.AssetId];
-            var tag = group.Items.FirstOrDefault(item => BindingValidator.Matches(item, point));
-            if (tag is null)
-                issues.Add(new(point.PointKey, group.Error ?? "point_unavailable_or_incompatible"));
-            else
-                points.Add(new(point.PointKey, point.SceneKey, point.AssetId, point.TagId, tag.OpcServerId,
-                    tag.EngineeringUnits, point.LowLimit, point.HighLimit));
+            if (!resolved.TryGetValue(source.SceneKey, out var asset) || asset.Error is not null)
+            {
+                issues.Add(new(key, StatusUnavailable));
+                continue;
+            }
+            var parameter = asset.Parameters.FirstOrDefault(item => item.Key == source.ParameterKey);
+            if (parameter is null)
+            {
+                issues.Add(new(key, StatusParameterMissing));
+                continue;
+            }
+            if (parameter.Status != StatusBound || parameter.TagId is not { } tagId)
+            {
+                issues.Add(new(key, parameter.Status switch
+                {
+                    "unbound" => StatusUnbound,
+                    "tag_missing" => StatusTagMissing,
+                    "tag_inactive" => StatusTagInactive,
+                    "template_item_missing" => StatusParameterMissing,
+                    _ => StatusUnavailable,
+                }));
+                continue;
+            }
+            points.Add(new(source.SceneKey, source.ParameterKey,
+                parameter.NameZh ?? parameter.Key, parameter.TagEngineeringUnits ?? parameter.EngineeringUnit,
+                tagId, parameter.TagServerId, StatusBound, PointRevision(screen, source.SceneKey, source.ParameterKey, tagId, parameter.TagServerId)));
         }
-        return new(screen, scenes, points, issues);
+
+        // The binding revision covers the resolved set; each point revision only
+        // moves when its own binding identity moves, so history checks survive
+        // unrelated rebinding elsewhere on the screen.
+        var bindingRevision = ComputeHash([
+            screen.Id.ToString("N"), screen.ActiveVersion.Value.ToString(),
+            .. points.OrderBy(point => point.SceneKey, StringComparer.Ordinal)
+                .ThenBy(point => point.ParameterKey, StringComparer.Ordinal)
+                .Select(point => point.ReferenceRevision),
+        ]);
+        return new(screen, template.Revision, bindingRevision, cards, scenes, points, issues.Distinct().ToArray());
+    }
+
+    public async Task<HistoryResult> HistoryAsync(Guid id, HistoryQuery query, CancellationToken ct)
+    {
+        if (query.From == default || query.To <= query.From || query.Version <= 0 ||
+            string.IsNullOrWhiteSpace(query.SceneKey) || string.IsNullOrWhiteSpace(query.ParameterKey) ||
+            string.IsNullOrWhiteSpace(query.ReferenceRevision) ||
+            query.SourcePreference is not (TelemetrySourcePreferences.LivePreferred or TelemetrySourcePreferences.ArchiveOnly))
+            throw EarlyWarningException.Invalid("Supply an active version, scene and parameter keys, a point revision and a valid time range.");
+
+        var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        var published = await screens.RequirePublishedAsync(screen, query.Version, ct);
+        var resolved = await ResolvePointAsync(screen, published, query.SceneKey, query.ParameterKey, ct)
+            ?? throw EarlyWarningException.Missing("The point is unavailable for this screen.");
+        if (resolved.Point.ReferenceRevision != query.ReferenceRevision)
+            throw EarlyWarningException.Conflict("The point binding changed. Refresh the runtime configuration.");
+        var tagId = resolved.Point.TagId!.Value;
+
+        var result = await history.QueryAsync(new()
+        {
+            TagIds = [tagId],
+            StartTimeUtc = query.From.UtcDateTime,
+            EndTimeUtc = query.To.UtcDateTime,
+            SourcePreference = query.SourcePreference
+        }, ct);
+
+        // Re-verify the same reference after the read so a rebinding during
+        // the query cannot mix old samples into the new view.
+        var current = await ResolvePointAsync(screen, published, query.SceneKey, query.ParameterKey, ct);
+        if (current is null || current.Value.Point.ReferenceRevision != query.ReferenceRevision ||
+            current.Value.Point.TagId != tagId ||
+            current.Value.Tag.OpcServerId != resolved.Tag.OpcServerId || current.Value.Tag.Address != resolved.Tag.Address)
+            throw EarlyWarningException.Conflict("The Equipment tag changed during the history query.");
+        if (result.Series.Any(series => series.TagId != tagId))
+            throw new EarlyWarningException("invalid_opc_history", 502, "OPC Gateway returned results outside the requested point.");
+        return new(published.Version.Version, query.SceneKey, query.ParameterKey, resolved.Point.ReferenceRevision, result);
     }
 
     public async Task<HazardStatusResult> HazardsAsync(Guid id, int? version, string? sceneKey, CancellationToken ct)
@@ -82,40 +183,39 @@ public sealed class CockpitQueries(ScreenService screens, IEquipmentCatalog equi
         return new(published.Version.Version, result.Items, result.NextCursor);
     }
 
-    public async Task<HistoryResult> HistoryAsync(Guid id, HistoryQuery query, CancellationToken ct)
+    /// <summary>Resolved point plus its Equipment tag; the (scene, parameter) must sit in an authorized bound scene.</summary>
+    public async Task<(RuntimePoint Point, EquipmentTag Tag)?> ResolvePointAsync(
+        ScreenSummary screen, PublishedBindings published, string sceneKey, string parameterKey, CancellationToken ct)
     {
-        if (query.From == default || query.To <= query.From || query.Version <= 0 ||
-            string.IsNullOrWhiteSpace(query.PointKey) ||
-            query.SourcePreference is not (TelemetrySourcePreferences.LivePreferred or TelemetrySourcePreferences.ArchiveOnly))
-            throw EarlyWarningException.Invalid("Supply an active version, point key, valid time range and source preference.");
-
-        var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
-        var published = await screens.RequirePublishedAsync(screen, query.Version, ct);
-        var point = published.Bindings.Points.FirstOrDefault(binding => binding.PointKey == query.PointKey);
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
-        if (point is null || !InBoundScene(point.SceneKey, point.AssetId, published.Bindings.Scenes, assets))
-            throw EarlyWarningException.Missing("The point is unavailable for this screen.");
+        var scene = published.Bindings.Scenes.FirstOrDefault(item => item.SceneKey == sceneKey);
+        if (scene is null || scene.ParameterTemplateId is not > 0 || !assets.Contains(scene.AssetId))
+            return null;
 
-        var tag = await RequireTagAsync(point, ct);
-        var result = await history.QueryAsync(new()
-        {
-            TagIds = [tag.Id],
-            StartTimeUtc = query.From.UtcDateTime,
-            EndTimeUtc = query.To.UtcDateTime,
-            SourcePreference = query.SourcePreference
-        }, ct);
-        var currentTag = await RequireTagAsync(point, ct);
-        if (currentTag.OpcServerId != tag.OpcServerId || currentTag.Address != tag.Address)
-            throw EarlyWarningException.Conflict("The Equipment tag changed during the history query.");
-        if (result.Series.Any(series => series.TagId != tag.Id))
-            throw new EarlyWarningException("invalid_opc_history", 502, "OPC Gateway returned results outside the requested point.");
-        return new(published.Version.Version, point.PointKey, result);
+        var result = await equipmentBindings.ResolveBatchAsync(scene.ParameterTemplateId!.Value, [scene.AssetId], [parameterKey], ct);
+        var asset = result.Assets.FirstOrDefault(item => item.AssetNodeId == scene.AssetId && item.Error is null);
+        var parameter = asset?.Parameters.FirstOrDefault(item => item.Key == parameterKey);
+        if (parameter is null || parameter.Status != StatusBound || parameter.TagId is not { } tagId)
+            return null;
+
+        var tag = await RequireTagAsync(scene.AssetId, tagId, ct);
+        var revision = PointRevision(screen, sceneKey, parameterKey, tagId, parameter.TagServerId);
+        var unit = parameter.TagEngineeringUnits ?? parameter.EngineeringUnit;
+        return (new(sceneKey, parameterKey, parameter.NameZh ?? parameter.Key, unit, tagId,
+            parameter.TagServerId, StatusBound, revision), tag);
     }
 
-    private async Task<EquipmentTag> RequireTagAsync(PointBinding point, CancellationToken ct) =>
-        (await equipment.GetTagsAsync(point.AssetId, ct)).FirstOrDefault(tag => BindingValidator.Matches(tag, point))
+    private async Task<EquipmentTag> RequireTagAsync(int assetId, int tagId, CancellationToken ct) =>
+        (await equipmentCatalog.GetTagsAsync(assetId, ct)).FirstOrDefault(tag => tag.Id == tagId)
         ?? throw EarlyWarningException.Missing("The configured OPC point is unavailable.");
 
     private static bool InBoundScene(string sceneKey, int assetId, IEnumerable<SceneBinding> scenes, AssetCatalog assets) =>
         assets.Contains(assetId) && scenes.Any(scene => scene.SceneKey == sceneKey && assets.IsWithin(assetId, scene.AssetId));
+
+    /// <summary>Single-point revision; only moves when this point's binding identity moves.</summary>
+    private static string PointRevision(ScreenSummary screen, string sceneKey, string parameterKey, int tagId, int? serverId) =>
+        ComputeHash([$"{screen.ActiveVersion}", sceneKey, parameterKey, tagId.ToString(), serverId?.ToString() ?? ""]);
+
+    public static string ComputeHash(IEnumerable<string> parts) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', parts)))).ToLowerInvariant()[..16];
 }

@@ -6,14 +6,16 @@ import type {
   EarlyWarningDataMode,
   HistoryRangePreset,
   IDataSourceProvider,
+  KeyPointConfig,
   ScreenSummaryDto,
+  UnifiedTelemetryQueryRequestDto,
   UnifiedTelemetryQueryResponseDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
-import { mockDataProvider } from '@/providers/mockDataProvider';
 import { realOpcProvider } from '@/providers/realOpcProvider';
-import { listPlatformScreens } from '@/providers/platformScreens';
-import { rememberSourceMode } from '@/providers/runtimeConfig';
+import { listPlatformScreens, platformScreens, screenRequestError } from '@/providers/platformScreens';
+import { hasMockBundle, rememberSourceMode } from '@/providers/runtimeConfig';
+import { loadMockProvider, type MockProvider } from '@/providers/mockBridge';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
 const PRESET_MS: Record<HistoryRangePreset, number> = {
@@ -22,6 +24,17 @@ const PRESET_MS: Record<HistoryRangePreset, number> = {
   '1h': 1 * 3600_000,
 };
 
+/** Logical identity used across the runtime point index and the point table. */
+export function pointKeyIdentity(point: Pick<KeyPointConfig, 'equipCode' | 'pointKey'>): string {
+  return `${point.equipCode.toLowerCase()}/${point.pointKey}`;
+}
+
+/**
+ * Routes every data domain (screens catalog, OPC telemetry, hazards, agents)
+ * to its configured source. Real domains use the real cockpit context; the
+ * demo package is loaded lazily through the mock bridge and stays isolated
+ * per screen session — same-numbered mock and real points never share cache.
+ */
 export class CompositeDataProvider {
   private activeStreamParams: { assetIds: number[]; tagIds: number[] } | null = null;
   private activeStopFn: (() => Promise<void>) | null = null;
@@ -31,16 +44,31 @@ export class CompositeDataProvider {
   private warningGeneration = 0;
   private agentGeneration = 0;
   private screenGeneration = 0;
+  private mockProvider: Promise<MockProvider> | null = null;
 
   constructor(
-    private readonly providers: Record<DomainSourceMode, IDataSourceProvider> = {
-      mock: mockDataProvider,
-      real: realOpcProvider,
-    },
+    private readonly providers: { real?: IDataSourceProvider; mock?: IDataSourceProvider } = {},
   ) {}
+
+  private async providerFor(domain: DataDomain): Promise<IDataSourceProvider> {
+    const mode = this.modeFor(domain);
+    if (mode === 'real') return this.providers.real ?? realOpcProvider;
+    if (!hasMockBundle) throw new Error('演示数据未包含在此产物中');
+    return this.providers.mock ?? (this.mockProvider ??= loadMockProvider());
+  }
+
+  modeFor(domain: DataDomain): DomainSourceMode {
+    return useEarlyWarningStore.getState().dataMode[domain];
+  }
 
   getMode(): EarlyWarningDataMode {
     return { ...useEarlyWarningStore.getState().dataMode };
+  }
+
+  async mockControls(): Promise<MockProvider> {
+    if (this.providers.mock) return this.providers.mock as MockProvider;
+    if (!hasMockBundle) throw new Error('演示数据未包含在此产物中');
+    return this.mockProvider ??= loadMockProvider();
   }
 
   setSourceMode(mode: DomainSourceMode): void {
@@ -57,7 +85,7 @@ export class CompositeDataProvider {
     this.warningGeneration += 1;
     this.agentGeneration += 1;
     useEarlyWarningStore.setState({
-      dataMode: { opc: mode, warning: mode, agent: mode },
+      dataMode: { screens: mode, opc: mode, warning: mode, agent: mode },
       screens: [],
       selectedEquipCode: null,
       tagsById: {},
@@ -74,7 +102,7 @@ export class CompositeDataProvider {
     const store = useEarlyWarningStore.getState();
     const prevOpc = store.dataMode.opc;
 
-    for (const domain of ['opc', 'warning', 'agent'] as DataDomain[]) {
+    for (const domain of ['screens', 'opc', 'warning', 'agent'] as DataDomain[]) {
       const next = partial[domain];
       if (next && next !== store.dataMode[domain]) {
         if (domain === 'opc') {
@@ -97,11 +125,6 @@ export class CompositeDataProvider {
     }
   }
 
-  private getProviderFor(domain: DataDomain): IDataSourceProvider {
-    const mode = useEarlyWarningStore.getState().dataMode[domain];
-    return this.providers[mode];
-  }
-
   private async restartOpcStream(
     mode: DomainSourceMode,
     params: { assetIds: number[]; tagIds: number[] },
@@ -117,7 +140,7 @@ export class CompositeDataProvider {
       return;
     }
 
-    const provider = this.providers[mode];
+    const provider = await this.providerFor('opc');
     const store = useEarlyWarningStore.getState();
 
     const stopFn = await provider.subscribeOpc(
@@ -151,7 +174,7 @@ export class CompositeDataProvider {
     const params = { assetIds: [...assetIds], tagIds: [...tagIds] };
     this.activeStreamParams = params;
 
-    const mode = useEarlyWarningStore.getState().dataMode.opc;
+    const mode = this.modeFor('opc');
     await this.restartOpcStream(mode, params, opGen);
 
     return async () => {
@@ -175,20 +198,52 @@ export class CompositeDataProvider {
   ): Promise<UnifiedTelemetryQueryResponseDto> {
     const endTime = new Date();
     const startTime = new Date(endTime.getTime() - PRESET_MS[preset]);
-    return this.getProviderFor('opc').queryHistory({
+    const request: UnifiedTelemetryQueryRequestDto = {
       tagIds,
       startTimeUtc: startTime.toISOString(),
       endTimeUtc: endTime.toISOString(),
       sourcePreference: 'LivePreferred',
       samplingMode: 'Raw',
-    });
+    };
+    const provider = await this.providerFor('opc');
+    return provider.queryHistory(request);
+  }
+
+  /**
+   * History for one logical point. Real mode resolves the scene/parameter
+   * through the Early Warning runtime (server-side authorization and point
+   * revision verification); demo mode queries the in-memory simulator.
+   */
+  async queryHistoryByPoint(point: KeyPointConfig, preset: HistoryRangePreset): Promise<UnifiedTelemetryQueryResponseDto> {
+    const endTime = new Date();
+    const from = new Date(endTime.getTime() - PRESET_MS[preset]);
+    if (this.modeFor('opc') === 'real') {
+      const state = useEarlyWarningStore.getState();
+      const screenId = state.runtimeConfig?.screenId;
+      const reference = state.pointIndex.get(pointKeyIdentity(point));
+      const version = state.runtimeConfig?.activeVersion;
+      if (!screenId || !version || reference?.bindingStatus !== 'bound' || !reference.referenceRevision) {
+        throw new Error('该点位尚未绑定真实 OPC 点');
+      }
+      const result = await platformScreens().history(screenId, {
+        sceneKey: reference.sceneKey,
+        parameterKey: reference.parameterKey,
+        version,
+        referenceRevision: reference.referenceRevision,
+        from: from.toISOString(),
+        to: endTime.toISOString(),
+        sourcePreference: 'LivePreferred',
+      });
+      return result as UnifiedTelemetryQueryResponseDto;
+    }
+    return this.queryHistory([point.tagId], preset);
   }
 
   async listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {
     const generation = this.screenGeneration;
-    const screens = this.getMode().opc === 'mock'
-      ? await mockDataProvider.listScreens(signal)
-      : await listPlatformScreens(signal);
+    const screens = this.modeFor('screens') === 'real'
+      ? await listPlatformScreens(signal)
+      : await (await this.providerFor('screens')).listScreens(signal);
     if (!signal?.aborted && generation === this.screenGeneration) {
       useEarlyWarningStore.getState().setScreens(screens);
     }
@@ -202,36 +257,65 @@ export class CompositeDataProvider {
     templateKey?: string;
   }): Promise<ScreenSummaryDto> {
     const generation = this.screenGeneration;
-    const created = await mockDataProvider.createScreen(input);
+    let created: ScreenSummaryDto;
+    if (this.modeFor('screens') === 'real') {
+      const screen = await platformScreens().screens({
+        name: input.name,
+        description: input.description,
+        rootAssetId: 0,
+      });
+      created = {
+        id: screen.screen?.id ?? '',
+        templateKey: screen.screen?.templateKey ?? input.templateKey ?? 'coal-to-olefins',
+        name: screen.screen?.name ?? input.name,
+        description: screen.screen?.description ?? '',
+        plantName: input.plantName ?? '',
+        zoneCount: 0,
+        unitCount: 0,
+        status: screen.screen?.activeVersion != null ? 'active' : 'standby',
+        updatedAt: screen.screen?.updatedAt ?? new Date().toISOString(),
+      };
+    } else {
+      created = await (await this.providerFor('screens')).createScreen(input);
+    }
     if (generation === this.screenGeneration) useEarlyWarningStore.getState().upsertScreen(created);
     return created;
   }
 
+  /** Screen edits remain a demo capability; the platform surface is read + create only. */
   async updateScreen(
     id: string,
     patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
   ): Promise<ScreenSummaryDto> {
+    if (this.modeFor('screens') === 'real') {
+      throw new Error(screenRequestError(new Error('conflict'), '平台驾驶舱信息请在平台端维护'));
+    }
     const generation = this.screenGeneration;
-    const updated = await mockDataProvider.updateScreen(id, patch);
+    const updated = await (await this.providerFor('screens')).updateScreen(id, patch);
     if (generation === this.screenGeneration) useEarlyWarningStore.getState().upsertScreen(updated);
     return updated;
   }
 
   async deleteScreen(id: string): Promise<void> {
+    if (this.modeFor('screens') === 'real') {
+      throw new Error(screenRequestError(new Error('conflict'), '平台驾驶舱请在平台端维护'));
+    }
     const generation = this.screenGeneration;
-    await mockDataProvider.deleteScreen(id);
+    await (await this.providerFor('screens')).deleteScreen(id);
     if (generation === this.screenGeneration) useEarlyWarningStore.getState().removeScreen(id);
   }
 
   async refreshWarnings(unitId?: string): Promise<WarningEventDto[]> {
     const generation = this.warningGeneration;
-    const warnings = await this.getProviderFor('warning').fetchWarnings(unitId);
+    const provider = await this.providerFor('warning');
+    const warnings = await provider.fetchWarnings(unitId);
     if (this.warningGeneration === generation) useEarlyWarningStore.getState().setWarnings(warnings);
     return warnings;
   }
 
   async triggerHazard(equipCode?: string): Promise<WarningEventDto> {
-    const triggered = await this.getProviderFor('warning').triggerWarning(equipCode);
+    const provider = await this.providerFor('warning');
+    const triggered = await provider.triggerWarning(equipCode);
     const current = useEarlyWarningStore
       .getState()
       .warnings.filter((w) => w.id !== triggered.id);
@@ -240,7 +324,8 @@ export class CompositeDataProvider {
   }
 
   async recoverHazard(): Promise<void> {
-    await this.getProviderFor('warning').recoverWarnings();
+    const provider = await this.providerFor('warning');
+    await provider.recoverWarnings();
     const updated = useEarlyWarningStore.getState().warnings.map((w) =>
       w.status === 'active' ? { ...w, status: 'recovered' as const } : w,
     );
@@ -253,13 +338,15 @@ export class CompositeDataProvider {
     warningActive: boolean,
   ): Promise<AgentRunDto> {
     const generation = this.agentGeneration;
-    const run = await this.getProviderFor('agent').fetchAgentRun(level, unitId, warningActive);
+    const provider = await this.providerFor('agent');
+    const run = await provider.fetchAgentRun(level, unitId, warningActive);
     if (this.agentGeneration === generation) useEarlyWarningStore.getState().setAgentRun(run);
     return run;
   }
 
   async askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto> {
-    return this.getProviderFor('agent').askAgent(prompt, unitId);
+    const provider = await this.providerFor('agent');
+    return provider.askAgent(prompt, unitId);
   }
 }
 
