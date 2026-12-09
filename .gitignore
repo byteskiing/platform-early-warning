@@ -19,3 +19,6 @@ coverage/
 openapi.json
 logs/
 *.log
+bin/
+obj/
+TestResults/

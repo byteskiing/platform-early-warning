@@ -10,10 +10,12 @@ import type {
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { subscribeSignalROpc } from '@/providers/realOpcProvider';
+import { getMockUrl } from '@/providers/runtimeConfig';
 
 function resolveMockBaseUrl(): string {
-  const configured = import.meta.env.EW_MOCK_BASE_URL || '';
-  return configured.replace(/\/$/, '');
+  const configured = getMockUrl();
+  if (configured === undefined) throw new Error('Mock 服务地址尚未配置');
+  return configured;
 }
 
 async function mockFetchJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -22,7 +24,7 @@ async function mockFetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (!headers.has('Content-Type') && init?.body) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${base}${path}`, { ...init, headers });
+  const response = await fetch(`${base}${path}`, { ...init, headers, credentials: 'omit' });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(text || `Mock server HTTP ${response.status} ${response.statusText}`);
@@ -97,8 +99,8 @@ export class MockDataProvider implements IDataSourceProvider {
     });
   }
 
-  async listScreens(): Promise<ScreenSummaryDto[]> {
-    return mockFetchJson<ScreenSummaryDto[]>('/api/v1/early-warning/screens');
+  async listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {
+    return mockFetchJson<ScreenSummaryDto[]>('/api/v1/early-warning/screens', { signal });
   }
 
   async createScreen(input: {

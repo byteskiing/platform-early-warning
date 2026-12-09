@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>EarlyWarning.Api</UserSecretsId>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EarlyWarning.Infrastructure/EarlyWarning.Infrastructure.csproj" />
+    <ProjectReference Include="../../../core/Platform.Core.Authorization/Platform.Core.Authorization.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../core/shared-config/DatabaseMigrationPolicy.cs" Link="DatabaseMigrationPolicy.cs" />
+    <Compile Include="../../../core/shared-config/OpenApiDocumentExporter.Swashbuckle.cs" Link="OpenApiDocumentExporter.Swashbuckle.cs" />
+    <Compile Include="../../../core/shared-config/WindowsServiceStartup.cs" Link="WindowsServiceStartup.cs" />
+    <Compile Include="../../../core/shared-config/WindowsServiceHttpsHosting.cs" Link="WindowsServiceHttpsHosting.cs" />
+  </ItemGroup>
+</Project>

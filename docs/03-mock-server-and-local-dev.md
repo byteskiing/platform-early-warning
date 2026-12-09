@@ -34,12 +34,12 @@
 
 ## 3. Rsbuild 代理与模式
 
-[rsbuild.config.mjs](../frontend/rsbuild.config.mjs) 按 `--env-mode standalone` 区分：
+本机通过 BAT 启动独立演示。IIS 可连接已配置的 Mock 服务。
 
 | 模式 | 命令 | 默认数据模式 | 代理 |
 | --- | --- | --- | --- |
-| 独立 | `npm run dev:standalone`（`:5199`） | `EW_DEFAULT_MODE=mock` | Mock 请求代理至 `:8299`（`EARLY_WARNING_MOCK_URL` 可覆盖）；真实请求通过 `/__ew-real` 代理至平台 API Gateway |
-| 联邦 | `npm run dev` | `EW_DEFAULT_MODE=real` | `/api`、`/hubs`(ws) → API Gateway |
+| 独立 | 双击 `start-mock-demo.bat` | 固定 Mock | 前端 `:5199` 将请求代理至本机 `:8299` |
+| IIS | 从 Shell 或直接打开 `/early-warning/` | 现场 | 现场请求使用 API Gateway。配置 `appSettingsValues.EarlyWarningMockUrl` 后，Mock 模式请求该地址。 |
 
 ## 4. 故障注入示例
 

@@ -11,6 +11,7 @@ import type {
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { CompositeDataProvider } from '@/providers/compositeDataProvider';
+import { mockDataProvider } from '@/providers/mockDataProvider';
 import { DoubleBufferedOpcDispatcher } from '@/providers/realOpcProvider';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
@@ -213,6 +214,34 @@ describe('EarlyWarningStore OPC fault isolation', () => {
 });
 
 describe('CompositeDataProvider independent domain routing', () => {
+  it('stops the old stream and discards a late mock directory result on a full source switch', async () => {
+    const mock = createSpyProvider('mock');
+    const real = createSpyProvider('real');
+    const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider });
+    composite.setSourceMode('mock');
+    await composite.startOpcStream([], [42]);
+
+    let release!: () => void;
+    const mockList = vi.spyOn(mockDataProvider, 'listScreens').mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve([{
+        id: 'demo', templateKey: 'coal-to-olefins', name: '演示', description: '', plantName: '',
+        status: 'active', zoneCount: 0, unitCount: 0, updatedAt: '',
+      }]);
+    }));
+    try {
+      const pending = composite.listScreens();
+      composite.setSourceMode('real');
+      release();
+      await pending;
+      expect(composite.getMode()).toEqual({ opc: 'real', warning: 'real', agent: 'real' });
+      expect(useEarlyWarningStore.getState().screens).toEqual([]);
+      expect(mock.stopFns[0]).toHaveBeenCalledOnce();
+      expect(real.provider.subscribeOpc).not.toHaveBeenCalled();
+    } finally {
+      mockList.mockRestore();
+    }
+  });
+
   beforeEach(() => {
     useEarlyWarningStore.setState({
       dataMode: { opc: 'mock', warning: 'mock', agent: 'mock' },

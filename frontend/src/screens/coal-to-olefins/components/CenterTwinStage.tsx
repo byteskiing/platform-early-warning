@@ -37,7 +37,7 @@ interface CenterTwinStageProps {
   onPickEquipment: (equipCode: string, unitId: GasificationUnitId) => void;
   onCloseEquipment: () => void;
   onStatsChange: (stats: SceneTelemetryStats) => void;
-  onAskAgent: (prompt: string, unitId: GasificationUnitId) => Promise<AgentQaResponseDto>;
+  onAskAgent?: (prompt: string, unitId: GasificationUnitId) => Promise<AgentQaResponseDto>;
 }
 
 export function CenterTwinStage({
@@ -167,6 +167,7 @@ export function CenterTwinStage({
             focusLevel={focusLevel}
             selectedUnit={selectedUnit}
             alertActive={alertActive}
+            showDemoIndicators={Boolean(onAskAgent)}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
           />
@@ -176,6 +177,7 @@ export function CenterTwinStage({
             level={focusLevel}
             selectedUnit={selectedUnit}
             alertActive={alertActive}
+            showDemoIndicators={Boolean(onAskAgent)}
             onRegisterProjector={registerProjector}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
@@ -195,15 +197,18 @@ export function CenterTwinStage({
           onFocusGasifier={() => controllerRef.current?.focusCameraPreset('gasifier')}
         />
 
-        <EquipmentOpcDrawer
-          equipCode={selectedEquipCode}
-          focusLevel={focusLevel}
-          onClose={onCloseEquipment}
-          onEnterUnitView={() => onChangeLevel('unit')}
-          onSetInspection={handleInspection}
-        />
-
-        <QaFloatingPanel selectedUnit={selectedUnit} onAskAgent={onAskAgent} />
+        {onAskAgent && (
+          <>
+            <EquipmentOpcDrawer
+              equipCode={selectedEquipCode}
+              focusLevel={focusLevel}
+              onClose={onCloseEquipment}
+              onEnterUnitView={() => onChangeLevel('unit')}
+              onSetInspection={handleInspection}
+            />
+            <QaFloatingPanel selectedUnit={selectedUnit} onAskAgent={onAskAgent} />
+          </>
+        )}
       </div>
     </section>
   );

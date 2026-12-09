@@ -22,6 +22,7 @@ interface ModelAgentMarkersProps {
   level: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
+  showDemoIndicators: boolean;
   onRegisterProjector: (fn: MarkerProjectorFn) => void;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
@@ -58,6 +59,7 @@ export function ModelAgentMarkers({
   level,
   selectedUnit,
   alertActive,
+  showDemoIndicators,
   onRegisterProjector,
   onSelectPlant,
   onSelectUnit,
@@ -174,13 +176,13 @@ export function ModelAgentMarkers({
                   {plant.name}
                   {hazardCount > 0 && <b>{hazardCount}</b>}
                 </span>
-                <span className="agent-mini">
+                {showDemoIndicators && <span className="agent-mini">
                   <AgentAvatar
                     name={`${plant.name}预警智能体`}
                     size="sm"
                     status={isWarning ? 'warning' : 'working'}
                   />
-                </span>
+                </span>}
               </button>
             </div>
           );
@@ -209,7 +211,7 @@ export function ModelAgentMarkers({
               type="button"
               className={`model-agent-beacon ${isWarning ? 'is-warning' : ''}`}
               onClick={() => onSelectUnit(unit.id)}
-              aria-label={`${unit.name}单元智能体，点击聚焦`}
+              aria-label={`${unit.name}单元，点击聚焦`}
             >
               <MarkerBeaconSvg warning={isWarning} uid={`${uid}-${unit.id}`} />
             </button>
@@ -223,13 +225,13 @@ export function ModelAgentMarkers({
                   {unit.name}
                   {hazardCount > 0 && <b>{hazardCount}</b>}
                 </span>
-                <span className="agent-mini">
+                {showDemoIndicators && <span className="agent-mini">
                   <AgentAvatar
                     name={`${unit.name}预警智能体`}
                     size="sm"
                     status={isWarning ? 'warning' : 'working'}
                   />
-                </span>
+                </span>}
               </button>
             )}
           </div>

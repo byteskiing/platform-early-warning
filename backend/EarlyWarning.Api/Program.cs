@@ -1,0 +1,113 @@
+using System.Text.Json.Serialization;
+using EarlyWarning.Api;
+using EarlyWarning.Application;
+using EarlyWarning.Infrastructure.Import;
+using EarlyWarning.Infrastructure.Persistence;
+using EarlyWarning.Infrastructure.Sources;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Http.Resilience;
+using Platform.Core.Authorization;
+using Platform.Core.SharedConfig;
+
+var isWindowsService = OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = isWindowsService ? AppContext.BaseDirectory : null
+});
+using var certificate = isWindowsService
+    ? WindowsServiceHttpsHosting.Configure(builder, "EarlyWarning.Api.Service", "EarlyWarning:HttpsCertificateThumbprint")
+    : null;
+
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<EarlyWarningProblems>();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddHealthChecks().AddDbContextCheck<EarlyWarningDbContext>("early-warning-database");
+builder.Services.AddDbContext<EarlyWarningDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("EarlyWarning")));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IScreenStore, ScreenStore>();
+builder.Services.AddScoped<IScreenAccess, ScreenAccess>();
+builder.Services.AddScoped<ScreenService>();
+builder.Services.AddScoped<BindingManagement>();
+builder.Services.AddScoped<BindingValidator>();
+builder.Services.AddScoped<BindingWorkbook>();
+builder.Services.AddScoped<CockpitQueries>();
+builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
+
+builder.Services.AddPlatformJwtAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddPlatformAuthorizationGatewayFromConfiguration(builder.Configuration);
+builder.Services.AddPlatformServiceAuthentication(builder.Configuration);
+builder.Services.AddAuthorization(options => options.AddPolicy(ScreenAccess.UserPolicy, policy =>
+    policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.User.TryGetPlatformUserId().HasValue && !context.User.HasClaim("service_principal", "true"))));
+
+AddSource("Equipment", TimeSpan.FromSeconds(3))
+    .AddHttpMessageHandler<JwtForwardingHandler>()
+    .AddTypedClient<IEquipmentCatalog, EquipmentCatalogClient>();
+AddSource("FloatAssistant", TimeSpan.FromSeconds(4))
+    .AddHttpMessageHandler<JwtForwardingHandler>()
+    .AddTypedClient<IHazardSource, FloatAssistantHazardClient>();
+AddSource("OpcGateway", TimeSpan.FromSeconds(12))
+    .UsePlatformServiceAuthentication();
+
+var app = builder.Build();
+if (await OpenApiDocumentExporter.TryExportAsync(args, app))
+{
+    await app.DisposeAsync();
+    return;
+}
+var startup = new WindowsServiceStartup();
+startup.Configure(app);
+app.UseExceptionHandler();
+app.UseAuthorizationDependencyFailures();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
+app.MapGet("/health/identity", () => Results.Ok(new { service = "early-warning" })).AllowAnonymous();
+await startup.RunAsync(app, isWindowsService, async ct =>
+{
+    if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("EarlyWarning")))
+        throw new InvalidOperationException("ConnectionStrings:EarlyWarning must be configured.");
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<EarlyWarningDbContext>();
+    await db.Database.ApplyAtStartupAsync(scope.ServiceProvider, app.Environment.EnvironmentName, "EarlyWarning.Api", ct);
+});
+
+IHttpClientBuilder AddSource(string name, TimeSpan attemptTimeout)
+{
+    var address = builder.Configuration[$"Upstreams:{name}"];
+    if (!Uri.TryCreate(address?.TrimEnd('/') + "/", UriKind.Absolute, out var uri) ||
+        uri.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(uri.UserInfo) ||
+        !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        throw new InvalidOperationException($"Upstreams:{name} must be an HTTP service base URL.");
+
+    var client = builder.Services.AddHttpClient(name, options =>
+    {
+        options.BaseAddress = uri;
+        options.Timeout = TimeSpan.FromSeconds(30);
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    client.AddStandardResilienceHandler(options =>
+    {
+        options.AttemptTimeout.Timeout = attemptTimeout;
+        options.TotalRequestTimeout.Timeout = attemptTimeout + attemptTimeout + TimeSpan.FromSeconds(1);
+        options.Retry.MaxRetryAttempts = 1;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(150);
+        options.Retry.DisableForUnsafeHttpMethods();
+    });
+    return client;
+}
+
+public partial class Program;

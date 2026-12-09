@@ -8,18 +8,17 @@
 ## 驾驶舱和平台集成
 
 - 新驾驶舱放在 `frontend/src/screens/<screen-key>/`，实现 `RegisteredScreenProps`，在 `frontend/src/screens/registry.ts` 中以 `templateKey` 懒加载注册。保留 `/early-warning` 列表入口和 `/early-warning/screens/:screenId` 详情入口。参见 [模块架构](docs/01-architecture-overview.md)。
-- 保持 `earlyWarning` 联邦名及 `./Routes`、`./Navigation` 导出契约。平台模式通过 `frontend/rsbuild.config.mjs` 使用共享配置和单例依赖，独立演示通过 `frontend/rsbuild.standalone.config.mjs` 运行。模块代码通过公开的共享入口集成，避免直接引用 Shell 源码。参见 [平台集成](docs/05-platform-infra-and-module-integration.md)。
+- 平台模式构建为独立 IIS 应用，由 Shell 通过链接打开。保留 `/early-warning/auth/silent-renew` 回调。独立 Mock 演示由 `start-mock-demo.bat` 启动，不依赖平台仓库或服务。参见 [平台集成](docs/05-platform-infra-and-module-integration.md)。
 - 空间层级使用 `factory`、`plant`、`unit`。维持原生 Three.js 场景和本地资产，3D 与 React 通过 `ITwinSceneController` 交互。切到 2D 时暂停渲染，离开页面时停止渲染循环并释放 WebGL 资源，保持 `dispose()` 幂等。参见 [3D 引擎与性能](docs/04-3d-engine-and-performance.md)。
 - 煤制烯烃驾驶舱的 `cockpit.css` 样式限定在 `.ew-cockpit-root`，避免全局样式和 `backdrop-filter`。该驾驶舱的 `scene/` 文件最多 450 行，`components/` 下的 TSX 文件最多 350 行。具体规则以 [静态不变量测试](frontend/tests/unit/static-invariants.test.ts) 为准。
 
 ## 数据源与 OPC
 
-- 数据契约位于 `frontend/src/contracts/`。通过 `CompositeDataProvider` 独立切换 `opc`、`warning`、`agent` 三域，每个域只清理自己的状态，并防止切换前的回调或响应写入切换后的状态。新增或修改接口时核对 Mock 与真实 Provider 的契约。参见 [数据契约与 OPC 集成](docs/02-data-contracts-and-opc-integration.md)。
-- 驾驶舱的资产和点位映射由各自的 `points.ts` 维护。煤制烯烃现场点表通过现有运行时覆盖机制配置，演示点表变更时同步核对 `mock-server/seedData.mjs`。
+- 配置了 IIS Mock 服务的站点可从驾驶舱目录切换整套数据源。切换时停止旧订阅、清除旧数据并丢弃旧回调。现场模式按 API 返回的生效配置订阅点位，`points.ts` 中的模拟点表用于 Mock 演示。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
 - OPC 断线按服务器隔离，点位质量异常按点位隔离。其他服务器、健康点位和 3D 交互继续运行。保留实时更新的按点合并和断线状态的即时提交。故障注入在本地 Mock 服务中验证。
 
 ## 本地验证
 
 - 在 `frontend/` 运行 `npm run typecheck` 和 `npm test`，覆盖类型、Provider、Store 与静态不变量。行为变更应补充对应的回归用例。
 - 需要浏览器调试或用户明确要求时，在平台工作区内从 `frontend/` 运行 `npm run test:e2e`。现有 Playwright 配置会启动 Mock 服务和前端开发服务器，需预留 `8299` 和 `5199` 端口。
-- 独立 Mock 演示由 `mock-server/` 的 `npm run dev` 和 `frontend/` 的 `npm run dev:standalone` 启动。依赖安装、Windows 启停和故障注入步骤见 [本地开发说明](docs/03-mock-server-and-local-dev.md)及 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。
+- 双击 `start-mock-demo.bat` 启动独立 Mock 演示，双击 `stop-mock-demo.bat` 停止。故障注入步骤见 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。

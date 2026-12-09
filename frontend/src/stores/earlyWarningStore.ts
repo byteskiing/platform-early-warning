@@ -16,31 +16,11 @@ import type {
   TwinViewMode,
 } from '@/contracts/scene-controller.contract';
 import { resolveTagServerId } from '@/screens/coal-to-olefins/points';
+import { initialSourceMode } from '@/providers/runtimeConfig';
 
 const OPC_BAD_UNCERTAIN_MASK = 0xc0000000;
 
-function resolveDefaultSourceMode(): DomainSourceMode {
-  if (typeof import.meta !== 'undefined' && import.meta.env?.EW_DEFAULT_MODE === 'real') {
-    return 'real';
-  }
-  return 'mock';
-}
-
-const DEFAULT_MODE: DomainSourceMode = resolveDefaultSourceMode();
-
-const INITIAL_SCREENS: ScreenSummaryDto[] = [
-  {
-    id: 'coal-to-olefins',
-    templateKey: 'coal-to-olefins',
-    name: '煤制烯烃全厂工艺智能预警驾驶舱',
-    description: '煤制烯烃全厂及水煤浆气化装置工艺数字孪生与智能预警协同驾驶舱',
-    plantName: '煤制烯烃示范基地',
-    status: 'active',
-    zoneCount: 25,
-    unitCount: 6,
-    updatedAt: '2025-06-18T14:32:08.000Z',
-  },
-];
+const DEFAULT_MODE = initialSourceMode();
 
 export interface TagHealthResolution {
   tag?: TagValueDto;
@@ -75,7 +55,7 @@ export interface EarlyWarningState {
   setScreens: (screens: ScreenSummaryDto[]) => void;
   upsertScreen: (screen: ScreenSummaryDto) => void;
   removeScreen: (id: string) => void;
-  resolveTagHealth: (tagId: number) => TagHealthResolution;
+  resolveTagHealth: (tagId: number, configuredServerId?: number) => TagHealthResolution;
 }
 
 export { resolveTagServerId };
@@ -86,7 +66,7 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
     warning: DEFAULT_MODE,
     agent: DEFAULT_MODE,
   },
-  screens: INITIAL_SCREENS,
+  screens: [],
   tagsById: {},
   serverStatesById: {},
   transportStatus: 'disconnected',
@@ -162,14 +142,14 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       screens: state.screens.filter((item) => item.id !== id),
     })),
 
-  resolveTagHealth: (tagId) => {
+  resolveTagHealth: (tagId, configuredServerId) => {
     const { tagsById, serverStatesById } = get();
     const tag = tagsById[tagId];
     if (!tag) {
       return { isHealthy: false, reason: 'No telemetry received' };
     }
 
-    const serverId = resolveTagServerId(tag);
+    const serverId = tag.source?.serverId ?? configuredServerId ?? resolveTagServerId(tag);
     const serverState = serverStatesById[serverId];
     if (serverState && serverState.isConnected === false) {
       return {

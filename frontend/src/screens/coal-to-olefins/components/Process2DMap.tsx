@@ -5,6 +5,7 @@ interface Process2DMapProps {
   focusLevel: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
+  showDemoIndicators: boolean;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
 }
@@ -21,6 +22,7 @@ export function Process2DMap({
   focusLevel,
   selectedUnit,
   alertActive,
+  showDemoIndicators,
   onSelectPlant,
   onSelectUnit,
 }: Process2DMapProps) {
@@ -54,9 +56,9 @@ export function Process2DMap({
               </span>
               <span className="map-copy">
                 <b>{plant.name}</b>
-                <small>{showWarn ? '气化氧煤比预警' : `健康指数 ${plant.health}%`}</small>
+                {showDemoIndicators && <small>{showWarn ? '气化氧煤比预警' : `健康指数 ${plant.health}%`}</small>}
               </span>
-              <em>{showWarn ? '预警' : plant.status}</em>
+              {showDemoIndicators && <em>{showWarn ? '预警' : plant.status}</em>}
             </button>
           );
         })}
@@ -105,11 +107,11 @@ export function Process2DMap({
             </span>
             <span className="map-copy">
               <b>{unit.name}单元</b>
-              <small>
+              {showDemoIndicators && <small>
                 {isWarn ? '氧煤比偏高' : `健康指数 ${unit.health}`} · 智能体 {unit.agents}
-              </small>
+              </small>}
             </span>
-            <em>{isWarn ? '预警' : unit.state}</em>
+            {showDemoIndicators && <em>{isWarn ? '预警' : unit.state}</em>}
           </button>
         );
       })}

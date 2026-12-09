@@ -112,7 +112,7 @@ try {
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
     Ensure-Dependencies (Join-Path $PSScriptRoot 'mock-server') @('ws') 'if (!/^8\./.test(require("ws/package.json").version)) process.exit(1)'
-    Ensure-Dependencies (Join-Path $PSScriptRoot 'frontend') @('@rsbuild/core', '@rsbuild/plugin-react', '@fontsource/noto-sans-sc/400.css', 'react', 'three')
+    Ensure-Dependencies (Join-Path $PSScriptRoot 'frontend') @('@rsbuild/core', '@rsbuild/plugin-react', '@fontsource/noto-sans-sc/400.css', 'oidc-client-ts', 'react', 'three')
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     $script:entries = @()
     $env:EARLY_WARNING_MOCK_PORT = "$MockPort"

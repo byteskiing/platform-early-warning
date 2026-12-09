@@ -160,6 +160,7 @@ export interface ScreenSummaryDto {
   name: string;
   description: string;
   plantName: string;
+  rootAssetId?: number;
   status: 'active' | 'standby';
   zoneCount: number;
   unitCount: number;

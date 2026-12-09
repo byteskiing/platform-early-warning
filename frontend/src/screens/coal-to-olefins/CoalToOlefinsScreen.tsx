@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  AgentRunDto,
-  DataDomain,
-  DomainSourceMode,
-} from '../../contracts/data-source.contract';
+import type { AgentRunDto } from '../../contracts/data-source.contract';
 import type {
   GasificationUnitId,
   SceneTelemetryStats,
@@ -54,7 +50,7 @@ const UNIT_PATROL_AGENTS = [
 ];
 const PATROL_INTERVAL_MS = 5000;
 
-export default function CoalToOlefinsScreen() {
+export default function CoalToOlefinsScreen({ onBack }: { onBack: () => void }) {
   const dataMode = useEarlyWarningStore((s) => s.dataMode);
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
   const warnings = useEarlyWarningStore((s) => s.warnings);
@@ -144,13 +140,6 @@ export default function CoalToOlefinsScreen() {
   useEffect(
     () => () => {
       diagnosisTimers.current.forEach(clearTimeout);
-    },
-    [],
-  );
-
-  const handleDomainModeChange = useCallback(
-    (domain: DataDomain, mode: DomainSourceMode) => {
-      compositeDataProvider.setMode({ [domain]: mode });
     },
     [],
   );
@@ -293,8 +282,7 @@ export default function CoalToOlefinsScreen() {
         <CockpitTopbar
           alertActive={alertActive}
           transportStatus={transportStatus}
-          dataMode={dataMode}
-          onModeChange={handleDomainModeChange}
+          onBack={onBack}
           onToggleAlert={handleReportHazard}
         />
 

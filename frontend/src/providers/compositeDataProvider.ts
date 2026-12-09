@@ -12,6 +12,8 @@ import type {
 } from '@/contracts/data-source.contract';
 import { mockDataProvider } from '@/providers/mockDataProvider';
 import { realOpcProvider } from '@/providers/realOpcProvider';
+import { listPlatformScreens } from '@/providers/platformScreens';
+import { rememberSourceMode } from '@/providers/runtimeConfig';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
 const PRESET_MS: Record<HistoryRangePreset, number> = {
@@ -28,6 +30,7 @@ export class CompositeDataProvider {
   private opGeneration = 0;
   private warningGeneration = 0;
   private agentGeneration = 0;
+  private screenGeneration = 0;
 
   constructor(
     private readonly providers: Record<DomainSourceMode, IDataSourceProvider> = {
@@ -38,6 +41,33 @@ export class CompositeDataProvider {
 
   getMode(): EarlyWarningDataMode {
     return { ...useEarlyWarningStore.getState().dataMode };
+  }
+
+  setSourceMode(mode: DomainSourceMode): void {
+    if (Object.values(this.getMode()).every((value) => value === mode)) return;
+    rememberSourceMode(mode);
+
+    const stop = this.activeStopFn;
+    this.activeStopFn = null;
+    this.activeStreamParams = null;
+    this.activeOpcMode = null;
+    this.opGeneration += 1;
+    this.sessionGeneration += 1;
+    this.screenGeneration += 1;
+    this.warningGeneration += 1;
+    this.agentGeneration += 1;
+    useEarlyWarningStore.setState({
+      dataMode: { opc: mode, warning: mode, agent: mode },
+      screens: [],
+      selectedEquipCode: null,
+      tagsById: {},
+      serverStatesById: {},
+      transportStatus: 'disconnected',
+      warnings: [],
+      activeWarning: null,
+      agentRun: null,
+    });
+    if (stop) void stop().catch(() => undefined);
   }
 
   setMode(partial: Partial<EarlyWarningDataMode>): void {
@@ -154,9 +184,14 @@ export class CompositeDataProvider {
     });
   }
 
-  async listScreens(): Promise<ScreenSummaryDto[]> {
-    const screens = await mockDataProvider.listScreens();
-    useEarlyWarningStore.getState().setScreens(screens);
+  async listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {
+    const generation = this.screenGeneration;
+    const screens = this.getMode().opc === 'mock'
+      ? await mockDataProvider.listScreens(signal)
+      : await listPlatformScreens(signal);
+    if (!signal?.aborted && generation === this.screenGeneration) {
+      useEarlyWarningStore.getState().setScreens(screens);
+    }
     return screens;
   }
 
@@ -166,8 +201,9 @@ export class CompositeDataProvider {
     plantName?: string;
     templateKey?: string;
   }): Promise<ScreenSummaryDto> {
+    const generation = this.screenGeneration;
     const created = await mockDataProvider.createScreen(input);
-    useEarlyWarningStore.getState().upsertScreen(created);
+    if (generation === this.screenGeneration) useEarlyWarningStore.getState().upsertScreen(created);
     return created;
   }
 
@@ -175,14 +211,16 @@ export class CompositeDataProvider {
     id: string,
     patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
   ): Promise<ScreenSummaryDto> {
+    const generation = this.screenGeneration;
     const updated = await mockDataProvider.updateScreen(id, patch);
-    useEarlyWarningStore.getState().upsertScreen(updated);
+    if (generation === this.screenGeneration) useEarlyWarningStore.getState().upsertScreen(updated);
     return updated;
   }
 
   async deleteScreen(id: string): Promise<void> {
+    const generation = this.screenGeneration;
     await mockDataProvider.deleteScreen(id);
-    useEarlyWarningStore.getState().removeScreen(id);
+    if (generation === this.screenGeneration) useEarlyWarningStore.getState().removeScreen(id);
   }
 
   async refreshWarnings(unitId?: string): Promise<WarningEventDto[]> {

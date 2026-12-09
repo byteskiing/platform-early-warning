@@ -16,6 +16,8 @@ import type {
   UnifiedTelemetryQueryResponseDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
+import { platformFetch, requirePlatformAccessToken } from './platformSession';
+import { getGatewayUrl } from './runtimeConfig';
 
 export class DoubleBufferedOpcDispatcher {
   private writeTags = new Map<number, TagValueDto>();
@@ -100,37 +102,12 @@ export class DoubleBufferedOpcDispatcher {
   }
 }
 
-function resolveRealApiBaseUrl(): string {
-  const configured =
-    import.meta.env.API_GATEWAY_URL ||
-    import.meta.env.API_URL ||
-    '';
-  return configured.replace(/\/$/, '');
-}
-
-function getStoredAccessToken(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return (
-      window.localStorage?.getItem('access_token') ||
-      window.sessionStorage?.getItem('access_token') ||
-      ''
-    );
-  } catch {
-    return '';
-  }
-}
-
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getStoredAccessToken();
   const headers = new Headers(init?.headers);
   if (!headers.has('Content-Type') && init?.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  const response = await fetch(url, { ...init, headers });
+  const response = await platformFetch(url, { ...init, headers });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(text || `HTTP ${response.status} ${response.statusText}`);
@@ -154,7 +131,7 @@ export async function subscribeSignalROpc(
       hubUrl,
       accessTokenFactory
         ? { accessTokenFactory }
-        : {},
+        : { withCredentials: false },
     )
     .withAutomaticReconnect()
     .configureLogging(LogLevel.Warning)
@@ -219,6 +196,8 @@ export async function subscribeSignalROpc(
     const msg = err instanceof Error ? err.message : String(err);
     onTransportStatus?.('disconnected', msg);
     dispatcher.dispose();
+    stopped = true;
+    await connection.stop().catch(() => undefined);
     throw err;
   }
 
@@ -241,7 +220,7 @@ export class RealOpcProvider implements IDataSourceProvider {
     onBatch: (update: OpcBatchUpdate) => void,
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
   ): Promise<() => Promise<void>> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const hubUrl = base ? `${base}/hubs/opc` : '/hubs/opc';
     return subscribeSignalROpc(
       hubUrl,
@@ -249,14 +228,14 @@ export class RealOpcProvider implements IDataSourceProvider {
       tagIds,
       onBatch,
       onTransportStatus,
-      () => getStoredAccessToken(),
+      requirePlatformAccessToken,
     );
   }
 
   async queryHistory(
     request: UnifiedTelemetryQueryRequestDto,
   ): Promise<UnifiedTelemetryQueryResponseDto> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const url = base ? `${base}/api/v1/opc/history/query` : '/api/v1/opc/history/query';
     return fetchJson<UnifiedTelemetryQueryResponseDto>(url, {
       method: 'POST',
@@ -271,14 +250,14 @@ export class RealOpcProvider implements IDataSourceProvider {
   }
 
   async fetchWarnings(unitId?: string): Promise<WarningEventDto[]> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const query = unitId ? `?unitId=${encodeURIComponent(unitId)}` : '';
     const url = `${base}/api/v1/early-warning/warnings${query}`;
     return fetchJson<WarningEventDto[]>(url);
   }
 
   async triggerWarning(equipCode?: string): Promise<WarningEventDto> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     return fetchJson<WarningEventDto>(`${base}/api/v1/early-warning/warnings/trigger`, {
       method: 'POST',
       body: JSON.stringify({ equipCode }),
@@ -286,7 +265,7 @@ export class RealOpcProvider implements IDataSourceProvider {
   }
 
   async recoverWarnings(): Promise<void> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     await fetchJson<{ ok: boolean }>(`${base}/api/v1/early-warning/warnings/recover`, {
       method: 'POST',
     });
@@ -297,7 +276,7 @@ export class RealOpcProvider implements IDataSourceProvider {
     unitId: string,
     warningActive: boolean,
   ): Promise<AgentRunDto> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const params = new URLSearchParams({
       level,
       unitId,
@@ -307,7 +286,7 @@ export class RealOpcProvider implements IDataSourceProvider {
   }
 
   async askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     return fetchJson<AgentQaResponseDto>(`${base}/api/v1/early-warning/agent/qa`, {
       method: 'POST',
       body: JSON.stringify({ prompt, unitId }),

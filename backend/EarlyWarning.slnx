@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="EarlyWarning.Domain/EarlyWarning.Domain.csproj" />
+  <Project Path="EarlyWarning.Application/EarlyWarning.Application.csproj" />
+  <Project Path="EarlyWarning.Infrastructure/EarlyWarning.Infrastructure.csproj" />
+  <Project Path="EarlyWarning.Api/EarlyWarning.Api.csproj" />
+  <Project Path="EarlyWarning.Tests/EarlyWarning.Tests.csproj" />
+</Solution>

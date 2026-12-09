@@ -17,12 +17,12 @@
 flowchart LR
   subgraph ShellHost["平台 Shell / 独立入口 (App.tsx)"]
     Router["EarlyWarningModule.tsx\n(列表页: WorkspaceLayout | 大屏页: 全视口)"]
-    List["ScreenListPage.tsx\n(大屏卡片/列表 CRUD)"]
-    Viewer["ScreenViewerPage.tsx\n(按 screenId 匹配 registry.ts)"]
+    List["ScreenListPage.tsx\n(现场目录 / Mock 列表管理)"]
+    Viewer["ScreenViewerPage.tsx\n(按数据源读取驾驶舱)"]
   end
 
   subgraph Screen["CoalToOlefinsScreen (煤制烯烃驾驶舱)"]
-    Top["CockpitTopbar\n(状态 / 节拍 / 域切换 / 告警)"]
+    Top["CockpitTopbar\n(Mock 状态 / 演示预警)"]
     Left["LeftOperationsPanel\n(工厂/装置/单元运行指标)"]
     Center["CenterTwinStage\n(WebGL 宿主 / 2D 拓扑 / 标牌 / 抽屉 / QA)"]
     Right["RightAnalysisPanel\n(智能体 / 混合模型 / 诊断报告)"]
@@ -31,19 +31,22 @@ flowchart LR
 
   subgraph DataLayer["契约、提供者与状态隔离层"]
     Store["useEarlyWarningStore\n(Zustand + resolveTagHealth)"]
-    Comp["CompositeDataProvider\n(opc / warning / agent 独立切换)"]
+    Comp["CompositeDataProvider\n(数据源切换与订阅清理)"]
     MockP["MockDataProvider"]
     RealP["RealOpcProvider"]
   end
 
   subgraph Backends["后端与仿真数据源"]
     MockSrv["mock-server (:8299)\nSignalR WS + REST + 故障注入"]
-    OpcGw["OPC.Gateway & 平台服务\n(/hubs/opc + /api/v1/opc/history/query)"]
+    OpcGw["OPC.Gateway\n(/hubs/opc)"]
+    EarlyWarningApi["EarlyWarning.Api\n(目录 / 运行配置 / 历史 / 隐患)"]
   end
 
   Router --> List
   Router --> Viewer
   Viewer --> Screen
+  Viewer --> EarlyWarningApi
+  List --> EarlyWarningApi
   Center <-->|"ITwinSceneController / Callbacks"| Scene
   Top --> Comp
   Left --> Store
@@ -72,7 +75,8 @@ Platform.Modules/early-warning/
 │   ├── faultInjector.mjs                     # 点位质量异常与服务端断线故障状态机
 │   └── seedData.mjs                          # 驾驶舱列表、关键点位、预警与智能体种子数据
 └── frontend/
-    ├── rsbuild.config.mjs                    # Rsbuild 2 + MF 2.0 远程与独立双模式配置
+    ├── rsbuild.config.mjs                    # IIS 独立 SPA 构建配置
+    ├── rsbuild.standalone.config.mjs          # BAT 独立 Mock 开发配置
     ├── playwright.config.ts                  # E2E 浏览器冒烟测试配置
     ├── vitest.config.mts                     # 单元测试配置
     ├── tests/
@@ -82,8 +86,7 @@ Platform.Modules/early-warning/
     │   │   └── challenger-probes.test.ts     # 对抗边界条件探针测试
     │   └── e2e/smoke.spec.ts                 # 启动 :8299 + :5199 的全生命周期无头浏览器验证
     └── src/
-        ├── EarlyWarningModule.tsx            # MF 2.0 './Routes' 暴露入口
-        ├── navigation.tsx                    # MF 2.0 './Navigation' 暴露入口
+        ├── EarlyWarningModule.tsx            # 驾驶舱目录与详情路由
         ├── contracts/
         │   ├── data-source.contract.ts       # 统一 DTO 与 IDataSourceProvider 接口
         │   └── scene-controller.contract.ts  # ITwinSceneController 与 TwinSceneCallbacks 契约

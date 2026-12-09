@@ -29,7 +29,7 @@
 
 ## 3. 分域独立数据源切换（`CompositeDataProvider`）
 
-系统支持按三个业务域独立指定数据源模式，满足“工艺图表优先对接真实 OPC，未确认的预警/智能体模块暂走 Mock”的并行开发要求：
+数据契约按 OPC、预警和 Agent 分域。IIS 目录切换整个驾驶舱的数据源，独立 BAT 演示固定使用 Mock：
 
 ```ts
 export type DataDomain = 'opc' | 'warning' | 'agent';
@@ -42,14 +42,14 @@ export interface EarlyWarningDataMode {
 }
 ```
 
-- **默认模式**：在 `dev:standalone` 下 `EW_DEFAULT_MODE` 为 `'mock'`，三域均指向 `mock-server`；在非 standalone（平台集成态）下 `EW_DEFAULT_MODE` 为 `'real'`。
-- **运行时热切换竞态保护**：[compositeDataProvider.ts](../frontend/src/providers/compositeDataProvider.ts) 维护单调递增的 `sessionGeneration` 与 `opGeneration`。当用户在顶栏「数据源域模式切换」气泡中切换 `opc` 域时，`restartOpcStream` 会先安全关闭旧 SignalR 连接，再校验代数是否过期，杜绝并发切换导致重复连接或旧回调污染 Store。
+- IIS 默认读现场数据。用户选择 Mock 时，目录、实时数据、历史和预警一起切换到演示来源。
+- [CompositeDataProvider](../frontend/src/providers/compositeDataProvider.ts) 在切换时关闭旧 SignalR 连接、清除旧状态并丢弃旧回调。现场配置与历史通过 [EarlyWarning.Api](06-data-source-inventory-and-platform-api-extension.md) 获取。
 
 ---
 
-## 4. 原生点位绑定模型（`points.ts`）
+## 4. 演示点位映射（`points.ts`）
 
-放弃复杂的低代码 `placeholder` 模板引擎，采用 **资产绑定为主 + 少量关键点位为辅 + 运行时 JSON 覆盖** 的原生方案（见 [points.ts](../frontend/src/screens/coal-to-olefins/points.ts)）：
+以下映射用于 Mock 演示。现场模式读取 API 返回的生效配置，并用逻辑点位键展示对应的实际 Tag。
 
 1. **`ZONE_TO_ASSET`（全厂 25 个分区映射）**：将 `P1-铁路装卸` ～ `P4-消防` 等 25 个三维分区直接绑定到平台 `Equipment` 资产编码（`assetId` 101–407，`assetCode` 如 `CTO-P3-GASIFICATION`），并关联全厂级 `plantAnchorId`。
 2. **`EQUIP_TO_ASSET`（14 组核心设备映射）**：绑定 `R1201`、`T1301`、`X1301`、`V1207A`/`V1207B`、`V-01`、`V1303`/`V1305`、`V1403`/`V1309`、`V1210`、`M-01`、`R-02`/`R-03` 到对应 `assetId`（3021–3029）与 `unitId`。打开大屏时统一按资产向 `OpcHub.SubscribeToAssets` 订阅，点击 3D 设备时直接按设备归属筛选展示实时测点。
@@ -91,4 +91,4 @@ sequenceDiagram
 2. **单点质量戳隔离**：校验 `tag.quality !== 'Good'` 或 `((tag.statusCode >>> 0) & 0xC0000000) !== 0`。坏点/不确定点仅在对应指标卡与 `EquipmentOpcDrawer` 单行标红（显示 `Bad` / `Uncertain` 与十六进制状态码），不污染健康点位聚合，也不阻塞 3D 交互。
 
 ### 5.3 历史趋势查询
-`compositeDataProvider.queryHistory(tagIds, preset)` 根据 `'24h'` / `'2h'` / `'1h'` 计算时间窗口，向 `POST /api/v1/opc/history/query` 发起 `UnifiedTelemetryQueryRequestDto` 请求（`sourcePreference: 'LivePreferred'`），自动穿透平台 `OPC.Gateway` 的 `RingBuffer` 热缓存与 `EtLogger` 归档存储。
+Mock 历史通过 `/api/v1/opc/history/query` 读取。现场历史使用驾驶舱生效版本和逻辑点位键调用 EarlyWarning.Api，由后端校验映射和权限后查询 OPC Gateway。
