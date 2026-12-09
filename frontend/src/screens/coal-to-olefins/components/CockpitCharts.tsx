@@ -1,0 +1,199 @@
+import { useId, type ReactNode } from 'react';
+
+type Point = [number, number];
+
+function smoothPath(points: Point[]): string {
+  return points.reduce((d, [x, y], i) => {
+    if (i === 0) return `M${x} ${y}`;
+    const [px, py] = points[i - 1];
+    const cx = (px + x) / 2;
+    return `${d} C${cx} ${py} ${cx} ${y} ${x} ${y}`;
+  }, '');
+}
+
+const VIEW_W = 100;
+const VIEW_H = 40;
+const PAD_Y = 4;
+
+export function TrendChart({
+  data,
+  target,
+  grid = false,
+  showPoints = false,
+  className = '',
+}: {
+  data: number[];
+  target?: number;
+  grid?: boolean;
+  showPoints?: boolean;
+  className?: string;
+}) {
+  const id = useId().replace(/:/g, '');
+  const safeData = data.length >= 2 ? data : [data[0] ?? 0, data[0] ?? 0];
+  const values = target === undefined ? safeData : [...safeData, target];
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const low = lo - span * 0.12;
+  const high = hi + span * 0.12;
+  const y = (v: number) => VIEW_H - PAD_Y - ((v - low) / (high - low)) * (VIEW_H - PAD_Y * 2);
+  const points: Point[] = safeData.map((v, i) => [(i / (safeData.length - 1)) * VIEW_W, y(v)]);
+  const line = smoothPath(points);
+  const lastY = points[points.length - 1]?.[1] ?? VIEW_H / 2;
+
+  return (
+    <div className={`trend-chart ${className}`.trim()}>
+      <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity=".3" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {grid &&
+          [0.25, 0.5, 0.75].map((r) => (
+            <line
+              className="trend-grid"
+              key={r}
+              x1="0"
+              x2={VIEW_W}
+              y1={VIEW_H * r}
+              y2={VIEW_H * r}
+            />
+          ))}
+        <path d={`${line} L${VIEW_W} ${VIEW_H} L0 ${VIEW_H} Z`} fill={`url(#${id})`} />
+        {target !== undefined && (
+          <line className="trend-target" x1="0" x2={VIEW_W} y1={y(target)} y2={y(target)} />
+        )}
+        <path className="trend-line" d={line} />
+        {showPoints &&
+          points.map(([px, py], index) => (
+            <circle className="trend-point" cx={px} cy={py} r="1.15" key={`${px}-${index}`} />
+          ))}
+      </svg>
+      <span className="trend-dot" style={{ top: `${(lastY / VIEW_H) * 100}%` }} />
+    </div>
+  );
+}
+
+function polar(cx: number, cy: number, r: number, ratio: number): Point {
+  const angle = Math.PI * (1 - ratio);
+  return [cx + r * Math.cos(angle), cy - r * Math.sin(angle)];
+}
+
+function arc(r: number, from: number, to: number): string {
+  const [x0, y0] = polar(60, 62, r, from);
+  const [x1, y1] = polar(60, 62, r, to);
+  return `M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`;
+}
+
+export function NeedleGauge({
+  value,
+  min = 0,
+  max = 100,
+  className = '',
+  children,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  const [nx, ny] = polar(60, 62, 32, ratio);
+
+  return (
+    <div className={`needle-gauge ${className}`.trim()}>
+      <svg viewBox="0 0 120 78" aria-hidden="true">
+        <path className="needle-gauge-track" d={arc(46, 0, 1)} />
+        <path className="needle-gauge-zone is-low" d={arc(46, 0, 0.6)} />
+        <path className="needle-gauge-zone is-good" d={arc(46, 0.6, 0.9)} />
+        <path className="needle-gauge-zone is-high" d={arc(46, 0.9, 1)} />
+        {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
+          const [x1, y1] = polar(60, 62, 39, tick);
+          const [x2, y2] = polar(60, 62, 43, tick);
+          return <line className="needle-gauge-tick" key={tick} x1={x1} y1={y1} x2={x2} y2={y2} />;
+        })}
+        <line className="needle-gauge-needle" x1="60" y1="62" x2={nx} y2={ny} />
+        <circle className="needle-gauge-hub" cx="60" cy="62" r="4" />
+      </svg>
+      <div className="needle-gauge-center">{children}</div>
+    </div>
+  );
+}
+
+export function RingProgress({
+  value,
+  className = '',
+  children,
+}: {
+  value: number;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.min(100, Math.max(0, value));
+  return (
+    <div className={`ring-progress ${className}`.trim()}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle className="ring-track" cx="50" cy="50" r={radius} />
+        <circle className="ring-guide" cx="50" cy="50" r="34" />
+        <circle
+          className="ring-value"
+          cx="50"
+          cy="50"
+          r={radius}
+          strokeDasharray={`${(clamped / 100) * circumference} ${circumference}`}
+        />
+      </svg>
+      <div className="ring-progress-center">{children}</div>
+    </div>
+  );
+}
+
+const DIGITS = '0123456789';
+
+export function RollingNumber({
+  value,
+  stagger = 24,
+  className = '',
+}: {
+  value: number | string;
+  stagger?: number;
+  className?: string;
+}) {
+  const text = typeof value === 'number' ? value.toLocaleString('en-US') : value;
+  const chars = Array.from(text);
+
+  return (
+    <span dir="ltr" className={`ew-rolling ${className}`.trim()}>
+      <span aria-hidden="true" className="ew-rolling-track">
+        {chars.map((char, i) => {
+          const fromRight = chars.length - 1 - i;
+          return DIGITS.includes(char) ? (
+            <span key={fromRight} className="ew-rolling-digit">
+              <span className="ew-rolling-ghost">0</span>
+              <span
+                className="ew-rolling-wheel"
+                style={{
+                  transform: `translateY(${-Number(char) * 10}%)`,
+                  transitionDelay: `${fromRight * stagger}ms`,
+                }}
+              >
+                {Array.from(DIGITS, (d) => (
+                  <span key={d} className="ew-rolling-cell">
+                    {d}
+                  </span>
+                ))}
+              </span>
+            </span>
+          ) : (
+            <span key={`${fromRight}${char}`}>{char}</span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}

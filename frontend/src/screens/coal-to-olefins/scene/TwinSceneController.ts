@@ -1,0 +1,433 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  EquipmentInspectionMode,
+  GasificationUnitId,
+  ITwinSceneController,
+  SceneLayerVisibility,
+  SceneTelemetryStats,
+  TwinFocusLevel,
+  TwinSceneCallbacks,
+} from '../../../contracts/scene-controller.contract';
+import { PlantHighlightManager } from './core/plantHighlight';
+import {
+  HOME_DIST,
+  HOME_TARGET,
+  PLANT_FOCUS_DIST,
+  PLANT_FOCUS_TARGET,
+  UNIT_FRUSTUM,
+  applyCameraForFocus,
+  applyUnitCameraPreset,
+  createSceneCamerasAndControls,
+  createSceneRenderer,
+  stepPlantSceneFrame,
+  stepUnitSceneFrame,
+} from './core/sceneLoopAndCameras';
+import { computeProjectedMarkers } from './core/sceneMarkers';
+import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
+import { applySubSceneVisibility, disposeTwinResources, syncCamerasViewport } from './core/sceneStateSync';
+import { PlantSubScene, buildPlantSubScene } from './plant/plantZoneRegistry';
+import {
+  UnitCameraPreset,
+  UnitSubScene,
+  buildUnitSubScene,
+} from './units/gasification/gasificationPipesAndParticles';
+
+const IDLE_FRAME_INTERVAL_MS = 34;
+
+export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinSceneController {
+  let container: HTMLElement | null = null;
+  let renderer: THREE.WebGLRenderer | null = null;
+  let controls: OrbitControls | null = null;
+  let plantCamera: THREE.PerspectiveCamera | null = null;
+  let unitCamera: THREE.OrthographicCamera | null = null;
+  let plant: PlantSubScene | null = null;
+  let unit: UnitSubScene | null = null;
+  const plantHighlight = new PlantHighlightManager();
+
+  let resizeObserver: ResizeObserver | null = null;
+  let rafId: number | null = null;
+
+  let focusLevel: TwinFocusLevel = 'factory';
+  let selectedUnit: GasificationUnitId = 'gas';
+  let hazardActive = false;
+  let userPaused = false;
+  let disposed = false;
+  let unitDetailLod = false;
+
+  const layers: SceneLayerVisibility = {
+    equipment: true,
+    pipeline: true,
+    pads: false,
+    flow: true,
+    hazard: true,
+  };
+
+  let focusing = false;
+  const goalTarget = HOME_TARGET.clone();
+  let goalDist = HOME_DIST;
+
+  let lastInteractionAt = 0;
+  let lastRenderAt = 0;
+  let lastStatsEmitAt = 0;
+  let fpsFrameCount = 0;
+  let fpsWindowStart = 0;
+  let currentFps = 0;
+  let elapsed = 0;
+
+  let hoveredTarget: string | null = null;
+  let hoverDirty = false;
+  let anchorsDirty = true;
+  let lastMarkerSig = '';
+  let pointerDownXY: [number, number] | null = null;
+  const mouseNDC = new THREE.Vector2(-2, -2);
+  const raycaster = new THREE.Raycaster();
+
+  const stats: SceneTelemetryStats = {
+    drawCalls: 0,
+    triangles: 0,
+    geometries: 0,
+    textures: 0,
+    fps: 0,
+    paused: false,
+    disposed: false,
+  };
+
+  const emitStats = () => {
+    if (renderer) {
+      stats.drawCalls = renderer.info.render.calls;
+      stats.triangles = renderer.info.render.triangles;
+      stats.geometries = renderer.info.memory.geometries;
+      stats.textures = renderer.info.memory.textures;
+    }
+    stats.fps = currentFps;
+    stats.paused = userPaused || document.hidden;
+    stats.disposed = disposed;
+    callbacks.onStatsUpdate?.({ ...stats });
+  };
+
+  const syncVisibility = () => {
+    applySubSceneVisibility(plant, unit, layers, hazardActive, unitDetailLod, renderer);
+  };
+
+  const applyEmphasisForLevel = () => {
+    if (!plant) return;
+    if (focusLevel === 'plant') {
+      plantHighlight.emphasize(plant, (hoveredTarget as GasificationUnitId) || 'plant');
+    } else if (focusLevel === 'factory') {
+      plantHighlight.clear(plant);
+    }
+  };
+
+  const projectMarkers = () => {
+    if (!callbacks.onMarkersProjected) return;
+    const activeCam = focusLevel === 'unit' ? unitCamera : plantCamera;
+    if (!activeCam) return;
+    const coords = computeProjectedMarkers(focusLevel, activeCam);
+    const sig = JSON.stringify(coords);
+    if (anchorsDirty || sig !== lastMarkerSig) {
+      lastMarkerSig = sig;
+      anchorsDirty = false;
+      callbacks.onMarkersProjected(coords);
+    }
+  };
+
+  const renderFrame = (now: number) => {
+    if (disposed || userPaused || document.hidden) {
+      rafId = null;
+      return;
+    }
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    const isActive = focusing || now - lastInteractionAt < 400;
+    if (!isActive && now - lastRenderAt < IDLE_FRAME_INTERVAL_MS) return;
+
+    const dt = lastRenderAt > 0 ? Math.min((now - lastRenderAt) / 1000, 0.1) : 0.016;
+    lastRenderAt = now;
+    elapsed += dt;
+
+    if (hoverDirty && renderer) {
+      hoverDirty = false;
+      const res = resolveSceneHover(
+        focusLevel, mouseNDC, raycaster, renderer, plant, unit, plantCamera, unitCamera, hoveredTarget,
+      );
+      if (res.hoveredTarget !== hoveredTarget) {
+        hoveredTarget = res.hoveredTarget;
+        if (res.emphasisChanged) applyEmphasisForLevel();
+        callbacks.onHoverTarget?.(hoveredTarget);
+      }
+    }
+
+    if (focusLevel !== 'unit' && plant && plantCamera && controls && renderer) {
+      focusing = stepPlantSceneFrame(plant, plantCamera, controls, goalTarget, goalDist, focusing, layers.flow, elapsed);
+      projectMarkers();
+      renderer.render(plant.scene, plantCamera);
+    } else if (focusLevel === 'unit' && unit && unitCamera && controls && renderer) {
+      unitDetailLod = stepUnitSceneFrame(unit, unitCamera, controls, dt, elapsed, layers.flow, layers.equipment, unitDetailLod);
+      projectMarkers();
+      renderer.render(unit.scene, unitCamera);
+    }
+
+    fpsFrameCount++;
+    if (fpsWindowStart === 0) fpsWindowStart = now;
+    const fpsElapsed = now - fpsWindowStart;
+    if (fpsElapsed >= 500) {
+      currentFps = Math.round((fpsFrameCount * 1000) / fpsElapsed);
+      fpsFrameCount = 0;
+      fpsWindowStart = now;
+    }
+    if (now - lastStatsEmitAt >= 500) {
+      lastStatsEmitAt = now;
+      emitStats();
+    }
+  };
+
+  const ensureLoop = () => {
+    if (disposed || userPaused || document.hidden || rafId !== null) return;
+    lastRenderAt = 0;
+    fpsWindowStart = performance.now();
+    fpsFrameCount = 0;
+    rafId = window.requestAnimationFrame(renderFrame);
+  };
+
+  const stopLoop = () => {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopLoop();
+      emitStats();
+    } else {
+      anchorsDirty = true;
+      lastMarkerSig = '';
+      lastInteractionAt = performance.now();
+      ensureLoop();
+    }
+  };
+
+  const updateMouseNDC = (e: PointerEvent) => {
+    if (!renderer) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouseNDC.set(
+      ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+      -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
+    );
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    lastInteractionAt = performance.now();
+    if (e.button === 0) pointerDownXY = [e.clientX, e.clientY];
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    lastInteractionAt = performance.now();
+    updateMouseNDC(e);
+    hoverDirty = true;
+  };
+
+  const onPointerLeave = () => {
+    hoveredTarget = null;
+    if (plant) plant.hoverBox.visible = false;
+    if (renderer) renderer.domElement.style.cursor = '';
+    if (focusLevel === 'plant') applyEmphasisForLevel();
+    callbacks.onHoverTarget?.(null);
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    lastInteractionAt = performance.now();
+    if (!pointerDownXY || e.button !== 0 || !renderer) return;
+    const dx = e.clientX - pointerDownXY[0];
+    const dy = e.clientY - pointerDownXY[1];
+    pointerDownXY = null;
+    if (dx * dx + dy * dy > 25) return;
+
+    updateMouseNDC(e);
+    const action = resolveSceneClick(
+      e.clientX, e.clientY, focusLevel, mouseNDC, raycaster, plant, unit, plantCamera, unitCamera,
+    );
+    if (action.kind === 'enter-plant') {
+      controller.setFocus('plant');
+      callbacks.onSelectPlant?.('gasification');
+    } else if (action.kind === 'focus-zone' && action.zoneName && plant) {
+      const box = plant.zoneBoxes.get(action.zoneName);
+      if (box) {
+        const c = box.getCenter(new THREE.Vector3());
+        goalTarget.set(c.x, Math.max(c.y * 0.5, 8), c.z);
+        goalDist = 170;
+        focusing = true;
+      }
+      callbacks.onSelectPlant?.(action.zoneName);
+    } else if (action.kind === 'enter-unit' && action.unitId) {
+      controller.setFocus('unit', action.unitId);
+      callbacks.onSelectUnit?.(action.unitId);
+    } else if (action.kind === 'pick-equipment' && action.equipment) {
+      callbacks.onPickEquipment?.(action.equipment);
+    } else if (action.kind === 'reset') {
+      controller.resetView();
+    }
+  };
+
+  const onControlsChange = () => {
+    lastInteractionAt = performance.now();
+    anchorsDirty = true;
+  };
+
+  const controller: ITwinSceneController = {
+    mount(host: HTMLElement) {
+      if (disposed || container === host) return;
+      container = host;
+      const w = Math.max(host.clientWidth, 1);
+      const h = Math.max(host.clientHeight, 1);
+
+      renderer = createSceneRenderer(host);
+      const setup = createSceneCamerasAndControls(w, h, renderer.domElement);
+      plantCamera = setup.plantCamera;
+      unitCamera = setup.unitCamera;
+      controls = setup.controls;
+      controls.addEventListener('change', onControlsChange);
+
+      plant = buildPlantSubScene();
+      unit = buildUnitSubScene();
+
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      resizeObserver = new ResizeObserver(() => controller.resize());
+      resizeObserver.observe(host);
+
+      syncVisibility();
+      applyEmphasisForLevel();
+      lastInteractionAt = performance.now();
+      ensureLoop();
+      emitStats();
+    },
+
+    setFocus(level: TwinFocusLevel, unitId?: GasificationUnitId) {
+      if (disposed) return;
+      focusLevel = level;
+      if (unitId) selectedUnit = unitId;
+      hoveredTarget = null;
+      anchorsDirty = true;
+      lastInteractionAt = performance.now();
+
+      const camState = applyCameraForFocus(level, controls, plantCamera, unitCamera, goalTarget);
+      goalDist = camState.goalDist;
+      focusing = camState.focusing;
+
+      if (plant) plant.hoverBox.visible = false;
+      applyEmphasisForLevel();
+      syncVisibility();
+      emitStats();
+    },
+
+    setHoveredTarget(targetId: string | null) {
+      if (disposed) return;
+      hoveredTarget = targetId;
+      if (focusLevel === 'plant') applyEmphasisForLevel();
+      lastInteractionAt = performance.now();
+    },
+
+    setHazardActive(active: boolean) {
+      if (disposed) return;
+      hazardActive = active;
+      syncVisibility();
+      lastInteractionAt = performance.now();
+    },
+
+    setPaused(paused: boolean) {
+      if (disposed) return;
+      userPaused = paused;
+      if (paused) stopLoop();
+      else {
+        anchorsDirty = true;
+        lastMarkerSig = '';
+        lastInteractionAt = performance.now();
+        ensureLoop();
+      }
+      emitStats();
+    },
+
+    setLayerVisibility(layer: keyof SceneLayerVisibility, visible: boolean) {
+      if (disposed) return;
+      layers[layer] = visible;
+      syncVisibility();
+      lastInteractionAt = performance.now();
+    },
+
+    setEquipmentInspection(equipCode: 'R1201' | 'T1301' | 'X1301', mode: EquipmentInspectionMode, clipZ?: number) {
+      if (disposed || !unit) return;
+      const d = unit.devs[equipCode];
+      d.state = mode;
+      if (typeof clipZ === 'number') d.clip = clipZ;
+      unit.refreshInspection(unitDetailLod, layers.equipment);
+      unit.intPtsGroup.visible = unit.devs.R1201.state === 'interior' && layers.flow;
+      if (renderer) renderer.shadowMap.needsUpdate = true;
+      lastInteractionAt = performance.now();
+    },
+
+    focusCameraPreset(preset: UnitCameraPreset) {
+      if (disposed || !unit || !unitCamera || !controls) return;
+      if (focusLevel !== 'unit') controller.setFocus('unit', selectedUnit);
+      applyUnitCameraPreset(preset, unit, unitCamera, controls, unitDetailLod, layers.equipment, layers.flow);
+      anchorsDirty = true;
+      lastInteractionAt = performance.now();
+    },
+
+    resetView() {
+      if (disposed) return;
+      if (focusLevel === 'unit') controller.focusCameraPreset('overview');
+      else {
+        goalTarget.copy(focusLevel === 'plant' ? PLANT_FOCUS_TARGET : HOME_TARGET);
+        goalDist = focusLevel === 'plant' ? PLANT_FOCUS_DIST : HOME_DIST;
+        focusing = true;
+      }
+      lastInteractionAt = performance.now();
+    },
+
+    resize() {
+      if (disposed) return;
+      syncCamerasViewport(container, renderer, plantCamera, unitCamera, UNIT_FRUSTUM);
+      anchorsDirty = true;
+    },
+
+    getStats(): SceneTelemetryStats {
+      return { ...stats };
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      userPaused = true;
+      stopLoop();
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (renderer) {
+        renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+        renderer.domElement.removeEventListener('pointermove', onPointerMove);
+        renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+        renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      }
+      controls?.removeEventListener('change', onControlsChange);
+      disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
+      controls = null;
+      plant = null;
+      unit = null;
+      renderer = null;
+      container = null;
+      plantCamera = null;
+      unitCamera = null;
+      Object.assign(stats, { drawCalls: 0, triangles: 0, geometries: 0, textures: 0, fps: 0, paused: true, disposed: true });
+      callbacks.onStatsUpdate?.({ ...stats });
+    },
+  };
+
+  return controller;
+}

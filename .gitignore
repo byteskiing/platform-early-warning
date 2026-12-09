@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-standalone/
+dist-federation/
+*.tsbuildinfo
+
+# Test & Playwright outputs
+test-results/
+playwright-report/
+.vitest/
+coverage/
+
+# Local environment & generated OpenAPI artifacts
+.env.local
+.env.*.local
+openapi.json
+logs/
+*.log
