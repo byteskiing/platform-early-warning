@@ -30,8 +30,8 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     },
     defineEnv: {
       EW_STANDALONE: 'false',
-      EW_DEFAULT_MODE: 'real',
-      EARLY_WARNING_MOCK_URL: process.env.EARLY_WARNING_MOCK_URL || '',
+      EW_DEFAULT_MODE: isDev ? 'mock' : 'real',
+      EARLY_WARNING_MOCK_URL: process.env.EARLY_WARNING_MOCK_URL || (isDev ? 'http://127.0.0.1:8299' : ''),
       API_GATEWAY_URL: isDev ? '' : (process.env.API_GATEWAY_URL || ''),
       AUTH_AUTHORITY: process.env.AUTH_AUTHORITY || (isDev ? gatewayUrl : ''),
     },

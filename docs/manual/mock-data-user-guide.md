@@ -22,6 +22,8 @@ pwsh --version
 
 独立模式固定使用 Mock，前端请求代理至本机 `8299` 端口。可访问 [健康检查](http://127.0.0.1:8299/health) 确认 Mock 服务已启动。
 
+平台开发模式只需启动 Mock 服务：双击 `start-mock-server.bat`，结束时双击 `stop-mock-server.bat`。首次使用会安装缺失的 Mock 服务依赖。这两个脚本不会启动或停止前端，日志保存在 `logs/mock-server/`。
+
 ## 操作演示
 
 1. 在驾驶舱列表中打开 **煤制烯烃全厂工艺智能预警驾驶舱**。

@@ -44,6 +44,13 @@ EarlyWarning.Api 将驾驶舱的逻辑场景和指标绑定到 Equipment 与 Flo
 ## 开发与接入
 
 - 配置 `ConnectionStrings:EarlyWarning`，以及 `Authentication:Authority`、`Upstreams:Equipment`、`Upstreams:FloatAssistant` 和 `Upstreams:OpcGateway`。数据库连接与服务凭据使用用户机密或环境变量。默认本地监听地址为 `https://localhost:8202`，API Gateway 登记了同前缀路由。
+- 在平台使用的 SQL Server 上创建空数据库 `EarlyWarningDb`。设置 `EARLY_WARNING_SQL_CONNECTION_STRING` 为该数据库的连接字符串，在模块根目录执行：
+
+  ```powershell
+  dotnet user-secrets set "ConnectionStrings:EarlyWarning" $env:EARLY_WARNING_SQL_CONNECTION_STRING --project backend/EarlyWarning.Api/EarlyWarning.Api.csproj
+  ```
+
+  启动时会应用 schema 迁移。
 - Auth 的权限目录包含 `early-warning/screen/read` 和 `early-warning/screen/write`。通过平台安全管理给调用用户授权，并按 Equipment 根资产的规范 scope 分配数据范围。调用方同时需要相应 Equipment、OPC 或 Float Assistant 读取权限。调用 OPC 历史时，在 Auth 的 `OpenIddict:ServiceClients:early-warning` 为服务主体声明 `opc:read`，并向 EarlyWarning.Api 提供匹配的 `ServiceAuthentication` 凭据。
 - 开发启动按平台迁移策略应用模块自己的 schema 迁移。生产由部署阶段执行迁移。初始数据库为空，由调用者通过 API 建立驾驶舱和绑定。
 - 在模块根目录执行以下 Debug 命令。本地 OpenAPI 文件提供路由、DTO 和导入参数，导出过程不启动监听或访问数据库。
