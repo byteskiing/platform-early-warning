@@ -26,6 +26,7 @@
   color: var(--ew-text);
   font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
   font-feature-settings: "tnum";
+  line-height: 1.5;
   box-sizing: border-box;
 }
 
@@ -53,7 +54,7 @@
 
 /* Topbar */
 .ew-cockpit-root .topbar {
-  height: 62px;
+  height: 70px;
   flex: none;
   display: flex;
   align-items: center;
@@ -293,7 +294,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(228px, 19.5%) minmax(0, 1fr) minmax(285px, 23.5%);
+  grid-template-columns: minmax(228px, 302px) minmax(0, 1fr) minmax(285px, 370px);
   gap: 8px;
   padding: 8px;
   background: var(--ew-bg-deep);
@@ -353,30 +354,30 @@
 /* Surface primitives */
 .ew-cockpit-root .ew-shell {
   width: 100%;
-  border-radius: 18px;
+  border-radius: 22px;
   background: var(--ew-surface);
   padding: 6px;
 }
 
 .ew-cockpit-root .ew-panel {
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--ew-surface-inset);
 }
 
 .ew-cockpit-root .ew-inset {
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(243, 247, 250, 0.04);
 }
 
 .ew-cockpit-root .ew-icon-tile {
   --icon-tone: var(--ew-blue-bright);
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--icon-tone);
   background: linear-gradient(
     145deg,
@@ -399,8 +400,8 @@
 .ew-cockpit-root .ew-shell-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 10px 8px 4px;
+  gap: 12px;
+  padding: 6px 14px 12px 6px;
 }
 
 .ew-cockpit-root .ew-shell-header-text {
@@ -410,7 +411,7 @@
 
 .ew-cockpit-root .ew-shell-header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -608,21 +609,21 @@
 }
 
 .ew-cockpit-root .factory-load-primary {
-  min-height: 108px;
-  padding: 10px 18px;
+  min-height: 116px;
+  padding: 10px clamp(18px, 8%, 30px);
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  gap: 16px;
+  gap: clamp(18px, 9%, 34px);
   background:
-    radial-gradient(circle at 23% 50%, rgba(50, 200, 237, 0.08), transparent 40%),
+    radial-gradient(circle at 23% 50%, rgba(50, 200, 237, 0.08), transparent 38%),
     var(--ew-surface-inset);
 }
 
 .ew-cockpit-root .factory-load-ring {
-  flex: none;
-  width: 96px;
-  height: 96px;
+  flex: 0 0 auto;
+  width: 100px;
+  height: 100px;
   color: var(--ew-cyan);
 }
 
@@ -649,13 +650,18 @@
 }
 
 .ew-cockpit-root .chart-panel {
-  padding: 10px 12px;
+  padding: 10px 12px 12px;
+}
+
+.ew-cockpit-root .chart-panel .factory-section-title {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .ew-cockpit-root .factory-section-title {
   display: flex;
   justify-content: space-between;
-  padding: 2px 2px 6px;
+  padding: 2px 4px 8px;
   font-size: 12px;
 }
 
@@ -712,7 +718,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 4px;
+  padding: 7px 4px 6px;
   font-size: 12px;
   font-weight: 500;
 }
@@ -720,14 +726,15 @@
 .ew-cockpit-root .factory-history-heading small {
   color: var(--ew-muted);
   font-size: 10px;
+  font-weight: 400;
 }
 
 .ew-cockpit-root .factory-hazard-list {
   min-height: 0;
   flex: 1;
   display: grid;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
   gap: 5px;
-  overflow-y: auto;
 }
 
 .ew-cockpit-root .factory-hazard-row {
@@ -758,22 +765,22 @@
 }
 
 .ew-cockpit-root .factory-hazard-row > em {
-  padding: 1px 5px;
-  border: 1px solid rgba(255, 122, 50, 0.45);
+  padding: 1px 4px;
+  border: 1px solid rgba(255, 122, 50, 0.4);
   border-radius: 3px;
   color: var(--ew-amber);
-  font-size: 10px;
+  font-size: 9px;
   font-style: normal;
 }
 
 .ew-cockpit-root .factory-hazard-row > em.is-recovered {
-  border-color: rgba(22, 199, 165, 0.45);
+  border-color: rgba(22, 199, 165, 0.42);
   color: var(--ew-green);
 }
 
 .ew-cockpit-root .factory-hazard-row > time {
   color: var(--ew-muted);
-  font: 10px ui-monospace, monospace;
+  font: 9px ui-monospace, monospace;
 }
 
 .ew-cockpit-root .risk-dot {
@@ -837,6 +844,60 @@
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--ew-blue-bright), var(--ew-cyan));
+}
+
+.ew-cockpit-root .plant-health-panel {
+  padding: 12px 14px;
+}
+
+.ew-cockpit-root .plant-health-panel > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ew-muted);
+  font-size: 12px;
+}
+
+.ew-cockpit-root .plant-health-panel > strong {
+  margin-top: 8px;
+  display: flex;
+  align-items: baseline;
+  color: var(--ew-cyan);
+  font: 500 26px/1 ui-monospace, monospace;
+}
+
+.ew-cockpit-root .plant-health-panel > strong small {
+  margin-left: 3px;
+  color: var(--ew-muted);
+  font: 11px sans-serif;
+}
+
+.ew-cockpit-root .plant-health-track {
+  height: 4px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(243, 247, 250, 0.08);
+}
+
+.ew-cockpit-root .plant-health-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ew-blue-bright), var(--ew-cyan));
+  box-shadow: 0 0 8px rgba(50, 200, 237, 0.52);
+}
+
+.ew-cockpit-root .plant-unit-health-panel {
+  padding: 9px;
+}
+
+.ew-cockpit-root .plant-unit-health-panel .process-section-title {
+  margin-bottom: 7px;
+}
+
+.ew-cockpit-root .plant-unit-health-panel .plant-ov-tab {
+  padding: 7px 8px;
 }
 
 .ew-cockpit-root .plant-operation-list {
@@ -990,15 +1051,31 @@
   color: var(--ew-muted);
 }
 
+.ew-cockpit-root .unit-process-dashboard {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.ew-cockpit-root .unit-parameter-section {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .ew-cockpit-root .unit-parameter-list {
+  min-height: 0;
+  flex: 1;
   display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
 .ew-cockpit-root .unit-parameter-row {
-  min-height: 58px;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
   gap: 3px 10px;
   padding: 8px 10px;
@@ -1073,11 +1150,11 @@
 .ew-cockpit-root .trend-chart {
   position: relative;
   width: 100%;
-  height: 44px;
+  height: 40px;
 }
 
 .ew-cockpit-root .load-trend {
-  height: 82px;
+  height: 84px;
 }
 
 .ew-cockpit-root .process-primary-chart {
@@ -1141,7 +1218,7 @@
 .ew-cockpit-root .chart-axis {
   display: flex;
   justify-content: space-between;
-  margin-top: 5px;
+  margin-top: 6px;
   color: var(--ew-muted);
   font: 10px ui-monospace, monospace;
 }
@@ -1151,6 +1228,11 @@
   width: 96px;
   height: 96px;
   flex: none;
+}
+
+.ew-cockpit-root .ring-progress.factory-load-ring {
+  width: 100px;
+  height: 100px;
 }
 
 .ew-cockpit-root .ring-progress svg {
@@ -1528,61 +1610,6 @@
 .ew-cockpit-root .model-controls button:hover {
   border-color: var(--ew-cyan);
   color: #ffffff;
-}
-
-.ew-cockpit-root .stage-summary {
-  position: absolute;
-  z-index: 10;
-  top: 20px;
-  left: 50%;
-  display: flex;
-  gap: clamp(14px, 5cqi, 72px);
-  margin: 0;
-  transform: translateX(-50%);
-  text-align: center;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.ew-cockpit-root .stage-summary dt {
-  margin-bottom: 6px;
-  color: #a4b8c5;
-  font-size: 12px;
-}
-
-.ew-cockpit-root .stage-summary dd {
-  margin: 0;
-  color: #9eb6c9;
-  font-size: 12px;
-}
-
-.ew-cockpit-root .stage-summary b {
-  display: inline-block;
-  padding: 3px 5px;
-  border: 1px solid #355065;
-  border-radius: 3px;
-  background: #14283b;
-  color: #f3f7fa;
-  font: 600 16px/1.2 ui-monospace, monospace;
-}
-
-@container (max-width: 1250px) {
-  .ew-cockpit-root .stage-summary {
-    top: auto;
-    bottom: 16px;
-    left: 12px;
-    transform: none;
-    gap: 12px;
-    padding: 6px 8px;
-    border-radius: 6px;
-    background: #0a1b2a;
-  }
-}
-
-@container (max-width: 460px) {
-  .ew-cockpit-root .stage-summary {
-    bottom: 66px;
-  }
 }
 
 .ew-cockpit-root .model-anchor-layer {
@@ -2213,7 +2240,7 @@
 }
 
 .ew-cockpit-root .agent-hero {
-  height: 74px;
+  height: 76px;
   flex: none;
   display: flex;
   gap: 10px;
@@ -2296,19 +2323,34 @@
 
 /* Hybrid Model Panel */
 .ew-cockpit-root .hybrid-model-panel {
-  min-height: 184px;
-  flex: none;
-  padding: 10px 12px;
+  min-height: 190px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(50, 200, 237, 0.1), transparent 35%),
+    var(--ew-surface-inset);
+}
+
+.ew-cockpit-root .hybrid-model-panel > header {
+  display: flex;
+  align-items: center;
+  min-height: 18px;
 }
 
 .ew-cockpit-root .hybrid-model-panel > header span {
+  color: var(--ew-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .ew-cockpit-root .hybrid-model-graph {
   position: relative;
-  height: 136px;
+  height: 150px;
+  margin-top: 0;
 }
 
 .ew-cockpit-root .hybrid-model-graph > svg {
@@ -2316,49 +2358,64 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
 .ew-cockpit-root .hybrid-model-graph > svg path {
   fill: none;
-  stroke: rgba(50, 200, 237, 0.55);
+  stroke: rgba(50, 200, 237, 0.58);
   stroke-width: 1.2;
   stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
   animation: ew-flow-dash 2.4s linear infinite;
+}
+
+.ew-cockpit-root .hybrid-model-graph > svg path:nth-child(2),
+.ew-cockpit-root .hybrid-model-graph > svg path:nth-child(4) {
+  animation-delay: -1.2s;
 }
 
 .ew-cockpit-root .hybrid-node {
   position: absolute;
-  min-width: 78px;
-  padding: 4px 7px;
+  z-index: 2;
+  min-width: 82px;
+  padding: 5px 7px;
   border: 1px solid rgba(50, 200, 237, 0.24);
   border-radius: 7px;
-  background: rgba(13, 35, 53, 0.92);
+  background: color-mix(in srgb, var(--ew-blue) 16%, var(--ew-surface));
+  box-shadow: 0 0 12px rgba(50, 200, 237, 0.08);
+}
+
+.ew-cockpit-root .hybrid-node b,
+.ew-cockpit-root .hybrid-node small {
+  display: block;
+  white-space: nowrap;
 }
 
 .ew-cockpit-root .hybrid-node b {
-  display: block;
   color: #d9f7ff;
   font-size: 10px;
   font-weight: 500;
 }
 
 .ew-cockpit-root .hybrid-node small {
-  display: block;
+  margin-top: 2px;
   color: var(--ew-muted);
   font-size: 9px;
 }
 
-.ew-cockpit-root .node-data { top: 6px; left: 0; }
-.ew-cockpit-root .node-mechanism { top: 6px; right: 0; }
-.ew-cockpit-root .node-knowledge { bottom: 6px; left: 0; }
-.ew-cockpit-root .node-output { bottom: 6px; right: 0; }
+.ew-cockpit-root .node-data { top: 8px; left: 0; }
+.ew-cockpit-root .node-mechanism { top: 8px; right: 0; }
+.ew-cockpit-root .node-knowledge { bottom: 7px; left: 0; }
+.ew-cockpit-root .node-output { bottom: 7px; right: 0; }
 
 .ew-cockpit-root .hybrid-model-core {
   position: absolute;
+  z-index: 3;
   top: 50%;
   left: 50%;
-  width: 74px;
-  height: 74px;
+  width: 82px;
+  height: 82px;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
@@ -2366,25 +2423,54 @@
 
 .ew-cockpit-root .hybrid-model-core > i {
   position: absolute;
-  inset: 2px;
-  border: 1px solid rgba(50, 200, 237, 0.52);
+  inset: 4px;
+  border: 1px solid rgba(50, 200, 237, 0.58);
   border-radius: 50%;
   animation: ew-orbit 5s linear infinite;
 }
 
+.ew-cockpit-root .hybrid-model-core > i::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ew-cyan);
+  box-shadow: 0 0 8px var(--ew-cyan);
+}
+
+.ew-cockpit-root .hybrid-model-core > i:nth-child(2) {
+  inset: 11px;
+  border-style: dashed;
+  animation-direction: reverse;
+  animation-duration: 3.8s;
+}
+
 .ew-cockpit-root .hybrid-model-core > span {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   display: grid;
   place-content: center;
   text-align: center;
   border-radius: 50%;
-  background: var(--ew-surface);
+  background: radial-gradient(circle, color-mix(in srgb, var(--ew-cyan) 22%, var(--ew-surface)), var(--ew-surface-inset));
+  box-shadow: 0 0 20px rgba(50, 200, 237, 0.24);
+}
+
+.ew-cockpit-root .hybrid-model-core b,
+.ew-cockpit-root .hybrid-model-core small {
+  display: block;
+}
+
+.ew-cockpit-root .hybrid-model-core b {
+  color: var(--ew-text);
   font-size: 10px;
 }
 
 .ew-cockpit-root .hybrid-model-core small {
-  display: block;
+  margin-top: 2px;
   color: var(--ew-cyan);
   font-size: 9px;
 }
@@ -2393,44 +2479,84 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .ew-cockpit-root .hybrid-model-flow span {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   color: var(--ew-muted);
   font-size: 9px;
+  text-align: center;
 }
 
 .ew-cockpit-root .hybrid-model-flow i {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(50, 200, 237, 0.36);
+  border: 1px solid rgba(50, 200, 237, 0.34);
   border-radius: 50%;
   color: var(--ew-cyan);
+  background: rgba(50, 200, 237, 0.08);
   font: normal 9px ui-monospace, monospace;
+  animation: ew-step-pulse 3.2s ease-in-out infinite;
+}
+
+.ew-cockpit-root .hybrid-model-flow span:nth-child(2) i { animation-delay: 0.8s; }
+.ew-cockpit-root .hybrid-model-flow span:nth-child(3) i { animation-delay: 1.6s; }
+.ew-cockpit-root .hybrid-model-flow span:nth-child(4) i { animation-delay: 2.4s; }
+
+@keyframes ew-step-pulse {
+  0%,
+  100% {
+    border-color: rgba(50, 200, 237, 0.28);
+    box-shadow: none;
+  }
+
+  25% {
+    border-color: var(--ew-cyan);
+    box-shadow: 0 0 9px rgba(50, 200, 237, 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ew-cockpit-root .hybrid-model-graph > svg path,
+  .ew-cockpit-root .hybrid-model-core > i,
+  .ew-cockpit-root .hybrid-model-flow i,
+  .ew-cockpit-root .ew-agent-step-dot {
+    animation: none;
+  }
 }
 
 /* Agent Status Wrap */
 .ew-cockpit-root .tuff-status-wrap {
+  flex: 0 0 auto;
+  margin: 0;
   padding: 7px;
+  border: 0;
+  border-radius: 16px;
 }
 
 .ew-cockpit-root .tuff-label {
   display: flex;
   justify-content: space-between;
-  padding: 1px 4px 6px;
-  font-size: 11px;
+  padding: 1px 4px 7px;
+  font: 10px ui-monospace, monospace;
+  letter-spacing: 0.12em;
   color: var(--ew-muted);
 }
 
 .ew-cockpit-root .tuff-label span {
   color: var(--ew-cyan);
+}
+
+.ew-cockpit-root .tuff-label em {
+  font-style: normal;
+  letter-spacing: 0;
 }
 
 .ew-cockpit-root .ew-agent-status {
@@ -2450,9 +2576,11 @@
 .ew-cockpit-root .ew-agent-steps li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 22px;
-  font-size: 11px;
+  gap: 12px;
+  min-height: 26px;
+  padding: 3px 5px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--ew-muted);
 }
 
@@ -2461,18 +2589,28 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ew-green);
+  box-shadow: 0 0 8px rgba(22, 199, 165, 0.72);
+  animation: ew-agent-running 1.6s ease-in-out infinite;
   flex: none;
+}
+
+@keyframes ew-agent-running {
+  50% {
+    opacity: 0.42;
+    transform: scale(0.72);
+  }
 }
 
 .ew-cockpit-root .ew-agent-step-label {
   flex: 1;
   min-width: 0;
+  line-height: 1.4;
 }
 
 .ew-cockpit-root .ew-agent-current {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 7px 10px;
   border-radius: 10px;
   background: var(--ew-surface-inset);
@@ -2486,6 +2624,7 @@
 .ew-cockpit-root .ew-agent-current-copy p {
   margin: 0;
   font-size: 12px;
+  line-height: 17px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2493,15 +2632,17 @@
 
 .ew-cockpit-root .ew-agent-current-copy small {
   display: block;
+  margin-top: 4px;
   color: var(--ew-muted);
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 17px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ew-cockpit-root .ew-agent-elapsed {
-  font: 11px ui-monospace, monospace;
+  font: 12px ui-monospace, monospace;
   color: var(--ew-muted);
 }
 
@@ -2567,34 +2708,158 @@
   font: 500 12px ui-monospace, monospace;
 }
 
-.ew-cockpit-root .plant-ov-empty,
-.ew-cockpit-root .plant-ov-hazard,
-.ew-cockpit-root .plant-ov-entry,
-.ew-cockpit-root .plant-ov-load {
-  padding: 10px 12px;
+.ew-cockpit-root .plant-ov-active-hazards {
+  display: grid;
+  gap: 6px;
 }
 
-.ew-cockpit-root .plant-ov-entry {
+.ew-cockpit-root .factory-risks {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+
+.ew-cockpit-root .safety-duration-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border: 0;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 82% 20%, rgba(22, 199, 165, 0.12), transparent 38%),
+    var(--ew-surface-inset);
+}
+
+.ew-cockpit-root .safety-duration-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
 }
 
-.ew-cockpit-root .plant-ov-entry div {
-  flex: 1;
-}
-
-.ew-cockpit-root .plant-ov-entry button {
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(243, 247, 250, 0.1);
+.ew-cockpit-root .safety-duration-head span {
   color: var(--ew-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ew-cockpit-root .safety-duration-head small {
+  color: var(--ew-muted);
+  font-size: 11px;
+}
+
+.ew-cockpit-root .safety-duration-value {
+  margin-top: 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ew-cockpit-root .safety-duration-value strong {
+  color: var(--ew-green);
+  font: 500 30px/1 ui-monospace, monospace;
+  text-shadow: 0 0 12px rgba(22, 199, 165, 0.32);
+}
+
+.ew-cockpit-root .safety-duration-value span {
+  margin-right: 8px;
+  color: var(--ew-muted);
   font-size: 12px;
 }
 
-.ew-cockpit-root .plant-ov-load strong {
-  font: 300 32px ui-monospace, monospace;
+.ew-cockpit-root .monitor-points-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ew-surface-inset);
+}
+
+.ew-cockpit-root .monitor-points-panel .safety-duration-value strong {
+  color: var(--ew-cyan);
+  text-shadow: 0 0 12px rgba(50, 200, 237, 0.32);
+}
+
+.ew-cockpit-root .plant-ov-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--ew-muted);
+}
+
+.ew-cockpit-root .plant-ov-hazard {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 122, 50, 0.3);
+  background: linear-gradient(110deg, rgba(255, 122, 50, 0.12), var(--ew-surface-inset));
+}
+
+.ew-cockpit-root .plant-ov-hazard header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ew-cockpit-root .plant-ov-hazard header b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ew-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ew-cockpit-root .plant-ov-hazard header b i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ew-amber);
+  box-shadow: 0 0 8px var(--ew-amber);
+}
+
+.ew-cockpit-root .plant-ov-hazard header em {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ew-amber);
+  color: #1b1008;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.ew-cockpit-root .plant-ov-hazard small {
+  color: var(--ew-muted);
+  font-size: 11px;
+}
+
+.ew-cockpit-root .plant-ov-hazard p {
+  margin: 0;
+  color: #bcd2dc;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ew-cockpit-root .plant-ov-tab em {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ew-amber);
+  color: #1b1008;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
 }
 
 .ew-cockpit-root .warning-head {

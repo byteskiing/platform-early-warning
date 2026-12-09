@@ -27,6 +27,33 @@ const DIAGNOSIS_STEPS = [
   { id: 'action', label: '行动建议生成完成', detail: '生成 6 项处置建议', durationMs: 1000 },
 ];
 
+const FACTORY_PATROL_AGENTS = [
+  '气化单元智能体正在验证氧煤比分析路径',
+  '空气压缩智能体正在获取异常分析路径',
+  '深冷分离智能体已进入工况诊断过程',
+  '原料气预处理智能体正在调取专家分析链路',
+  '酸性气体吸收智能体正在验证风险推演依据',
+  '硫磺回收智能体正在核验跨装置关联证据',
+  '甲醇合成智能体正在验证诊断推理依据',
+  'MTO反应智能体正在生成协同处置策略',
+  '乙烯分离智能体正在验证最终决策依据',
+];
+const PLANT_PATROL_AGENTS = [
+  '气化智能体已进入氧煤比异常诊断过程',
+  '磨煤智能体正在获取关联分析路径',
+  '制浆智能体正在调取工艺专家分析链路',
+  '闪蒸智能体正在验证风险推演依据',
+  '灰水智能体正在核验跨单元关联证据',
+  '变换智能体正在验证处置决策依据',
+];
+const UNIT_PATROL_AGENTS = [
+  '数据感知智能体正在轮巡实时变量',
+  '趋势诊断智能体正在获取关联分析路径',
+  '机理推演智能体正在核验诊断推理依据',
+  '决策验证智能体正在验证处置决策依据',
+];
+const PATROL_INTERVAL_MS = 5000;
+
 export default function CoalToOlefinsScreen() {
   const dataMode = useEarlyWarningStore((s) => s.dataMode);
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
@@ -56,7 +83,9 @@ export default function CoalToOlefinsScreen() {
   const [diagnosisStartedAt, setDiagnosisStartedAt] = useState<number | null>(null);
   const [diagnosisStep, setDiagnosisStep] = useState(0);
   const [showRecoveredAnalysis, setShowRecoveredAnalysis] = useState(false);
+  const [agentCycle, setAgentCycle] = useState(0);
   const diagnosisTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const agentPatrolStartedAt = useRef(Date.now());
 
   const alertActive = activeWarning !== null && activeWarning.status === 'active';
 
@@ -101,6 +130,16 @@ export default function CoalToOlefinsScreen() {
   useEffect(() => {
     setShowRecoveredAnalysis(false);
   }, [alertActive]);
+
+  useEffect(() => {
+    if (alertActive) return;
+    const timer = setInterval(() => setAgentCycle((cycle) => cycle + 1), PATROL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [alertActive]);
+
+  useEffect(() => {
+    setAgentCycle(0);
+  }, [focusLevel]);
 
   useEffect(
     () => () => {
@@ -185,6 +224,24 @@ export default function CoalToOlefinsScreen() {
   );
 
   const effectiveAgentRun = useMemo<AgentRunDto>(() => {
+    if (!alertActive) {
+      const [agents, scope] =
+        focusLevel === 'factory'
+          ? [FACTORY_PATROL_AGENTS, '工厂全流程']
+          : focusLevel === 'plant'
+            ? [PLANT_PATROL_AGENTS, '气化装置']
+            : [UNIT_PATROL_AGENTS, `${activeUnitMeta.name}单元`];
+      const indexed = agents.map((label, index) => ({ id: `patrol-${scope}-${index}`, label }));
+      const start = agentCycle % indexed.length;
+      const rotated = [...indexed.slice(start), ...indexed.slice(0, start)];
+      return {
+        label: rotated[0].label,
+        detail: `${scope} · ${PATROL_INTERVAL_MS / 1000} 秒自动轮巡`,
+        startedAt: agentPatrolStartedAt.current,
+        steps: rotated.slice(1, 5),
+        status: 'working',
+      };
+    }
     if (focusLevel === 'unit' && diagnosisStartedAt !== null) {
       const current = DIAGNOSIS_STEPS[Math.min(diagnosisStep, DIAGNOSIS_STEPS.length - 1)];
       return {
@@ -211,7 +268,7 @@ export default function CoalToOlefinsScreen() {
       startedAt: Date.now() - 180_000,
       steps: [],
     };
-  }, [activeUnitMeta.name, agentRunFromStore, diagnosisStartedAt, diagnosisStep, focusLevel]);
+  }, [activeUnitMeta.name, agentCycle, agentRunFromStore, alertActive, diagnosisStartedAt, diagnosisStep, focusLevel]);
 
   const visibleAnalysisStep = alertActive
     ? diagnosisStartedAt === null
@@ -246,6 +303,8 @@ export default function CoalToOlefinsScreen() {
             <LeftOperationsPanel
               level={focusLevel}
               unitTitle={`${activeUnitMeta.name}单元总览`}
+              selectedUnit={selectedUnit}
+              onSelectUnit={setSelectedUnit}
               alertActive={alertActive}
               warnings={warnings}
             />
@@ -274,12 +333,11 @@ export default function CoalToOlefinsScreen() {
               alertActive={alertActive}
               activeWarning={activeWarning}
               agentRun={effectiveAgentRun}
+              diagnosisActive={diagnosisStartedAt !== null && alertActive}
               visibleAnalysisStep={visibleAnalysisStep}
               showRecoveredAnalysis={showRecoveredAnalysis}
               onReportHazard={handleReportHazard}
               onStartDiagnosis={handleStartDiagnosis}
-              onSelectPlantTab={(unitId) => setSelectedUnit(unitId)}
-              onEnterUnit={handleSelectUnit}
               onToggleRecovered={() => setShowRecoveredAnalysis((v) => !v)}
             />
           </aside>

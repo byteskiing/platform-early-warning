@@ -1,38 +1,29 @@
 import { Factory, Scale, TrendingUp } from 'lucide-react';
-import type { TwinFocusLevel } from '../../../contracts/scene-controller.contract';
+import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { WarningEventDto } from '../../../contracts/data-source.contract';
 import { useEarlyWarningStore } from '../../../stores/earlyWarningStore';
 import { NeedleGauge, RingProgress, RollingNumber, TrendChart } from './CockpitCharts';
 import { StatusPill } from './AgentAvatar';
+import { PlantOperationsPanel } from './PlantOperationsPanel';
+import { readNumericTag } from './readNumericTag';
 
 const FACTORY_LOAD_SERIES = [
   71, 72, 70, 73, 75, 74, 76, 78, 77, 79, 78, 80, 79, 81, 80, 78, 79, 77, 78, 79, 78, 80, 79, 78.6,
 ];
-const OXYGEN_NORMAL_SERIES = [411.6, 411.7, 411.7, 411.8, 411.7, 411.8, 411.8, 411.7, 411.8, 411.9, 411.8, 411.8];
-const OXYGEN_ALERT_SERIES = [411.6, 411.7, 411.7, 411.8, 411.8, 411.9, 412, 414, 416.5, 418.5, 420.5, 422];
-
-function readNumericTag(
-  resolveTagHealth: ReturnType<typeof useEarlyWarningStore.getState>['resolveTagHealth'],
-  tagId: number,
-  fallback: number,
-) {
-  const { tag, isHealthy, reason } = resolveTagHealth(tagId);
-  const num = typeof tag?.value === 'number' ? tag.value : Number(tag?.value);
-  return {
-    value: Number.isFinite(num) ? num : fallback,
-    isHealthy,
-    reason,
-  };
-}
+const ACTIVE_WARNING_TITLE = '氧煤比偏高';
 
 export function LeftOperationsPanel({
   level,
   unitTitle,
+  selectedUnit,
+  onSelectUnit,
   alertActive,
   warnings,
 }: {
   level: TwinFocusLevel;
   unitTitle: string;
+  selectedUnit: GasificationUnitId;
+  onSelectUnit: (unitId: GasificationUnitId) => void;
   alertActive: boolean;
   warnings: WarningEventDto[];
 }) {
@@ -49,9 +40,11 @@ export function LeftOperationsPanel({
       warnings.length > 0
         ? warnings.slice(0, 5)
         : [
-            { id: 'h-1', severity: 'P2' as const, title: '尾气 H₂S/SO₂ 比值偏离', status: 'recovered' as const, time: '09:15' },
-            { id: 'h-2', severity: 'P1' as const, title: '酸气烃类含量超标', status: 'recovered' as const, time: '08:58' },
-            { id: 'h-3', severity: 'P2' as const, title: '气化炉渣口压差持续上升', status: 'recovered' as const, time: '08:20' },
+            { id: 'h-1', severity: 'P2' as const, title: '洗气塔塔板堵塞', status: 'recovered' as const, time: '09:15' },
+            { id: 'h-2', severity: 'P1' as const, title: '洗气塔顶水气量过高', status: 'recovered' as const, time: '08:58' },
+            { id: 'h-3', severity: 'P2' as const, title: '洗气塔顶干板、漏液', status: 'recovered' as const, time: '08:20' },
+            { id: 'h-4', severity: 'P3' as const, title: '高压煤浆泵性能退化', status: 'recovered' as const, time: '07:48' },
+            { id: 'h-5', severity: 'P2' as const, title: '碳转化率异常', status: 'recovered' as const, time: '07:16' },
           ];
 
     return (
@@ -124,7 +117,7 @@ export function LeftOperationsPanel({
                 <strong>{String(index + 1).padStart(2, '0')}</strong>
                 <span>
                   <i className={`risk-dot risk-${hazard.severity.toLowerCase()}`} />
-                  {hazard.title}
+                  {hazard.title === ACTIVE_WARNING_TITLE ? `气化炉${hazard.title}` : hazard.title}
                 </span>
                 <em className={hazard.status === 'recovered' ? 'is-recovered' : ''}>
                   {hazard.status === 'recovered' ? '已恢复' : '处理中'}
@@ -139,70 +132,12 @@ export function LeftOperationsPanel({
   }
 
   if (level === 'plant') {
-    const tempTag = readNumericTag(resolveTagHealth, 1002, 1348);
-    const syngasTag = readNumericTag(resolveTagHealth, 1008, 159800);
-    const carbonTag = readNumericTag(resolveTagHealth, 1007, 98.3);
-    const millTag = readNumericTag(resolveTagHealth, 2004, 284);
-
-    const plantRows = [
-      { label: '气化炉运行状态', value: '2#炉停车检修', unit: '', tone: 'attention' as const, healthy: true },
-      { label: 'R1201 炉膛温度', value: tempTag.value.toFixed(0), unit: '°C', healthy: tempTag.isHealthy },
-      { label: '有效气产量', value: syngasTag.value.toLocaleString('en-US', { maximumFractionDigits: 0 }), unit: 'Nm³/h', healthy: syngasTag.isHealthy },
-      { label: '碳转化率', value: carbonTag.value.toFixed(1), unit: '%', meter: carbonTag.value, healthy: carbonTag.isHealthy },
-      { label: '磨煤机电流 (S2)', value: millTag.value.toFixed(1), unit: 'A', healthy: millTag.isHealthy },
-    ];
-
     return (
-      <section className="ew-shell process-dashboard plant-operations">
-        <div className="ew-shell-header">
-          <div className="ew-icon-tile">
-            <Factory size={16} />
-          </div>
-          <div className="ew-shell-header-text">
-            <h3>气化装置运行数据</h3>
-          </div>
-          <div className="ew-shell-header-aside">
-            <span className="process-live">
-              <i />
-              实时
-            </span>
-          </div>
-        </div>
-
-        <div className="ew-panel plant-operation-summary">
-          <div>
-            <span>当前装置负荷</span>
-            <strong>
-              <RollingNumber value="80" />
-              <small>%</small>
-            </strong>
-          </div>
-          <StatusPill tone="positive">运行中</StatusPill>
-          <div className="plant-load-track">
-            <i style={{ width: '80%' }} />
-          </div>
-        </div>
-
-        <div className="ew-panel plant-operation-list">
-          {plantRows.map((item) => (
-            <div
-              className={`plant-operation-row ${item.tone ? `is-${item.tone}` : ''} ${!item.healthy ? 'is-fault' : ''}`}
-              key={item.label}
-            >
-              <span>{item.label}</span>
-              <strong>
-                {item.healthy ? item.value : 'Bad'}
-                {item.unit && item.healthy && <small>{item.unit}</small>}
-              </strong>
-              {item.meter !== undefined && (
-                <div className="plant-operation-meter" aria-hidden="true">
-                  <i style={{ width: `${Math.min(100, item.meter)}%` }} />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
+      <PlantOperationsPanel
+        selectedUnit={selectedUnit}
+        onSelectUnit={onSelectUnit}
+        alertActive={alertActive}
+      />
     );
   }
 
@@ -214,7 +149,7 @@ export function LeftOperationsPanel({
   const isOxyHigh = alertActive || oxyRatio.value > 412;
 
   return (
-    <section className="ew-shell process-dashboard">
+    <section className="ew-shell process-dashboard unit-process-dashboard">
       <div className="ew-shell-header">
         <div className="ew-icon-tile">
           <TrendingUp size={16} />
@@ -249,24 +184,9 @@ export function LeftOperationsPanel({
           </strong>
           <em className={isOxyHigh ? '' : 'is-stable'}>{isOxyHigh ? '↑ 2.48%' : '稳定'}</em>
         </div>
-        <TrendChart
-          data={isOxyHigh ? OXYGEN_ALERT_SERIES : OXYGEN_NORMAL_SERIES}
-          target={412}
-          grid
-          className={`process-primary-chart ${isOxyHigh ? 'text-warning' : 'text-brand'}`}
-        />
-        <div className="chart-axis">
-          <span>-2h</span>
-          <span>-1h</span>
-          <span>现在</span>
-        </div>
-        <div className="process-primary-foot">
-          <span className="process-target-label">正常值</span>
-          <b>411.8</b>
-        </div>
       </div>
 
-      <div className="ew-panel process-section">
+      <div className="ew-panel process-section unit-parameter-section">
         <div className="process-section-title">
           <span>关键运行参数</span>
           <small>实时值 / 参考值</small>
