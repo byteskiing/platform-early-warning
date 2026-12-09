@@ -49,3 +49,4 @@ npm run dev:standalone
 | [03-mock-server-and-local-dev.md](docs/03-mock-server-and-local-dev.md) | Node ESM `mock-server` 架构、HTTP 与 SignalR WebSocket 接口表、Rsbuild 代理及故障注入测试指南 |
 | [04-3d-engine-and-performance.md](docs/04-3d-engine-and-performance.md) | 原生 Three.js 场景拆解地图、`ITwinSceneController` 双向联动、P0 性能优化策略与显存生命周期管理 |
 | [05-platform-infra-and-module-integration.md](docs/05-platform-infra-and-module-integration.md) | Rsbuild 2 + MF 2.0 构建集成、双 Chrome 策略、以及后续接入 `shell` / Gateway / 部署清单一览 |
+| [06-data-source-inventory-and-platform-api-extension.md](docs/06-data-source-inventory-and-platform-api-extension.md) | 当前数据源清单、未接入的平台数据，以及接入平台 API 的契约扩展预案（待落地） |
