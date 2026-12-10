@@ -28,6 +28,15 @@ import { buildUnitSubScene } from '@/screens/coal-to-olefins/scene/units/gasific
 import { UNIT_ZONE_CAMERAS } from '@/screens/coal-to-olefins/scene/units/gasification/unitZoneIsolation';
 import { UNIT_ISO_DIR } from '@/screens/coal-to-olefins/scene/core/sceneLoopAndCameras';
 import { applySubSceneVisibility } from '@/screens/coal-to-olefins/scene/core/sceneStateSync';
+import {
+  UnitHighlightManager,
+  makeEquipPredicate,
+  makeZonePredicate,
+  zoneOfObject,
+} from '@/screens/coal-to-olefins/scene/core/sceneEmphasis';
+import { resolveUnitPickInfo } from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
+import { resolveSceneHover } from '@/screens/coal-to-olefins/scene/core/scenePicking';
+import type { UnitSubScene } from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
 import { disposeObject3D } from '@/screens/coal-to-olefins/scene/core/geometryHelpers';
 import type { SceneLayerVisibility } from '@/contracts/scene-controller.contract';
 
@@ -223,5 +232,172 @@ describe('Gasification unit zone isolation', () => {
       expect(Math.abs(p.x), `${id} x`).toBeLessThanOrEqual(1);
       expect(Math.abs(p.y), `${id} y`).toBeLessThanOrEqual(1);
     });
+  });
+});
+
+describe('Hover highlight (unit scene)', () => {
+  function collectMeshes(scene: THREE.Scene): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    scene.traverseVisible((o) => {
+      if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh);
+    });
+    return out;
+  }
+
+  function findEquipMesh(scene: THREE.Scene, code: string): THREE.Mesh | undefined {
+    return collectMeshes(scene).find((m) => resolveUnitPickInfo(m, scene)?.equipCode === code);
+  }
+
+  it('zone hover swaps gas-zone materials only and clear restores originals', () => {
+    const unit = buildUnitSubScene();
+    const mgr = new UnitHighlightManager();
+    const meshes = collectMeshes(unit.scene);
+    const gasMesh = meshes.find((m) => zoneOfObject(m) === 'gas');
+    const flashMesh = meshes.find((m) => zoneOfObject(m) === 'flash');
+    expect(gasMesh, 'gas zone mesh').toBeTruthy();
+    expect(flashMesh, 'flash zone mesh').toBeTruthy();
+    const gasOrig = gasMesh!.material;
+    const flashOrig = flashMesh!.material;
+    expect(zoneOfObject(gasMesh!)).toBe('gas');
+
+    mgr.highlight(unit.scene, makeZonePredicate('gas'));
+    expect(gasMesh!.material).not.toBe(gasOrig);
+    const cloned = gasMesh!.material as THREE.MeshStandardMaterial;
+    if (cloned.isMeshStandardMaterial) {
+      // 与总图高亮规格一致：冷色调弱发光，无橙色自发光
+      expect(cloned.emissiveIntensity).toBeGreaterThanOrEqual(0.62);
+      expect(cloned.emissive.getHex()).not.toBe(0xff8c3a);
+    }
+    expect(flashMesh!.material).toBe(flashOrig);
+
+    mgr.clear();
+    expect(gasMesh!.material).toBe(gasOrig);
+    expect(flashMesh!.material).toBe(flashOrig);
+    disposeObject3D(unit.scene);
+    unit.dispose();
+    mgr.dispose();
+  });
+
+  it('equip hover highlights only the hovered equipment meshes', () => {
+    const unit = buildUnitSubScene();
+    const mgr = new UnitHighlightManager();
+    const rMesh = findEquipMesh(unit.scene, 'R1201');
+    const tMesh = findEquipMesh(unit.scene, 'T1301');
+    expect(rMesh, 'R1201 mesh').toBeTruthy();
+    expect(tMesh, 'T1301 mesh').toBeTruthy();
+    const rOrig = rMesh!.material;
+    const tOrig = tMesh!.material;
+
+    mgr.highlight(unit.scene, makeEquipPredicate(unit.scene, 'R1201'));
+    expect(rMesh!.material).not.toBe(rOrig);
+    expect(tMesh!.material).toBe(tOrig);
+
+    // 分区隔离（gas）下高亮克隆材质须继承裁剪平面，避免超界管线重现
+    applySubSceneVisibility(null, unit, ALL_LAYERS, false, false, null, 'gas');
+    mgr.highlight(unit.scene, makeEquipPredicate(unit.scene, 'R1201'));
+    const cloned = rMesh!.material as THREE.MeshStandardMaterial;
+    if (cloned.isMeshStandardMaterial && Array.isArray(cloned.clippingPlanes)) {
+      expect(cloned.clippingPlanes.length).toBe(4);
+    }
+    mgr.clear();
+    expect(rMesh!.material).toBe(rOrig);
+    disposeObject3D(unit.scene);
+    unit.dispose();
+    mgr.dispose();
+  });
+});
+
+describe('Hover hit-rate (穿透扫描与分区回退)', () => {
+  function fakeRenderer(): THREE.WebGLRenderer {
+    return { domElement: { style: {} } } as unknown as THREE.WebGLRenderer;
+  }
+
+  function orthoCamera(): THREE.OrthographicCamera {
+    const cam = new THREE.OrthographicCamera(-6, 6, 6, -6, 0.1, 100);
+    cam.position.set(0, 0, 10);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld(true);
+    return cam;
+  }
+
+  function pipeMesh(z: number): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 1), new THREE.MeshStandardMaterial());
+    mesh.name = 'PIPE-MERGED';
+    mesh.userData.eoZone = 'gas';
+    mesh.position.set(0, 0, z);
+    return mesh;
+  }
+
+  it('装置层级：悬停在不可解析的合并管线网格上时回退 eoZone 触发分区高亮', () => {
+    const scene = new THREE.Scene();
+    scene.add(pipeMesh(0));
+    scene.updateMatrixWorld(true);
+    const res = resolveSceneHover(
+      'plant',
+      new THREE.Vector2(0, 0),
+      new THREE.Raycaster(),
+      fakeRenderer(),
+      null,
+      { scene } as unknown as UnitSubScene,
+      null,
+      orthoCamera(),
+      null,
+    );
+    expect(res.hoveredTarget).toBe('gas');
+    disposeObject3D(scene);
+  });
+
+  it('装置层级：首个命中的分区优先，不被后方其他分区设备抢走', () => {
+    const scene = new THREE.Scene();
+    const pipe = pipeMesh(0);
+    pipe.userData.eoZone = 'slurry';
+    scene.add(pipe);
+    const equipTop = new THREE.Group();
+    equipTop.name = 'T1301-SHELL外壳';
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+    shell.name = 'T1301-SHELL外壳-MERGED';
+    shell.position.set(0, 0, -3);
+    equipTop.add(shell);
+    scene.add(equipTop);
+    scene.updateMatrixWorld(true);
+    const res = resolveSceneHover(
+      'plant',
+      new THREE.Vector2(0, 0),
+      new THREE.Raycaster(),
+      fakeRenderer(),
+      null,
+      { scene } as unknown as UnitSubScene,
+      null,
+      orthoCamera(),
+      null,
+    );
+    expect(res.hoveredTarget).toBe('slurry');
+    disposeObject3D(scene);
+  });
+
+  it('单元层级：前方合并管线不可解析时穿透扫描命中其后设备', () => {
+    const scene = new THREE.Scene();
+    scene.add(pipeMesh(0));
+    const equipTop = new THREE.Group();
+    equipTop.name = 'T1301-SHELL外壳';
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+    shell.name = 'T1301-SHELL外壳-MERGED';
+    shell.position.set(0, 0, -3);
+    equipTop.add(shell);
+    scene.add(equipTop);
+    scene.updateMatrixWorld(true);
+    const res = resolveSceneHover(
+      'unit',
+      new THREE.Vector2(0, 0),
+      new THREE.Raycaster(),
+      fakeRenderer(),
+      null,
+      { scene } as unknown as UnitSubScene,
+      null,
+      orthoCamera(),
+      null,
+    );
+    expect(res.hoveredTarget).toBe('T1301');
+    disposeObject3D(scene);
   });
 });

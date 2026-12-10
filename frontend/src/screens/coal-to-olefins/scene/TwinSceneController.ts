@@ -10,6 +10,7 @@ import {
   TwinSceneCallbacks,
 } from '../../../contracts/scene-controller.contract';
 import { PlantHighlightManager } from './core/plantHighlight';
+import { UnitHighlightManager, applySceneEmphasis } from './core/sceneEmphasis';
 import {
   HOME_DIST,
   HOME_TARGET,
@@ -44,6 +45,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let plant: PlantSubScene | null = null;
   let unit: UnitSubScene | null = null;
   const plantHighlight = new PlantHighlightManager();
+  const unitHighlight = new UnitHighlightManager();
 
   let resizeObserver: ResizeObserver | null = null;
   let rafId: number | null = null;
@@ -112,7 +114,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   };
 
   const applyEmphasisForLevel = () => {
-    if (plant && focusLevel === 'factory') plantHighlight.clear(plant);
+    applySceneEmphasis(plant, unit, plantHighlight, unitHighlight, focusLevel, hoveredTarget);
   };
 
   const projectMarkers = () => {
@@ -233,7 +235,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     hoveredTarget = null;
     if (plant) plant.hoverBox.visible = false;
     if (renderer) renderer.domElement.style.cursor = '';
-    if (focusLevel === 'plant') applyEmphasisForLevel();
+    applyEmphasisForLevel();
     callbacks.onHoverTarget?.(null);
   };
 
@@ -330,7 +332,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     setHoveredTarget(targetId: string | null) {
       if (disposed) return;
       hoveredTarget = targetId;
-      if (focusLevel === 'plant') applyEmphasisForLevel();
+      applyEmphasisForLevel();
       lastInteractionAt = performance.now();
     },
 
@@ -358,6 +360,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       if (disposed) return;
       layers[layer] = visible;
       syncVisibility();
+      applyEmphasisForLevel();
       lastInteractionAt = performance.now();
     },
 
@@ -427,6 +430,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
       }
       controls?.removeEventListener('change', onControlsChange);
+      unitHighlight.dispose();
       disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
       controls = null;
       plant = null;

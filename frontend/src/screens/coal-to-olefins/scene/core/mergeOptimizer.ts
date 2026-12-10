@@ -186,6 +186,9 @@ export function mergePlantStaticMeshes(
 }
 
 const UNIT_AUX_RE = /基础|支腿|鞍座|柱脚|爬梯|梯轨|踏步|栏杆|横杆|立柱|法兰|短柱|裙座|底座|液位计|走桥/;
+/** 顶级命名设备（resolveUnitPickInfo 可识别）：其附属件不入 EQUIPAUX 合并桶，保留设备归属供 hover 高亮 */
+const UNIT_NAMED_EQUIP_RE =
+  /^(BURNER-|R1201-|R1201气化炉|GASIFIER-INLET|DETAIL-R1201|T1301-|T1301洗涤塔|DETAIL-T1301|X1301|V1207A|V1207B|V1303|V1305|V1403|V1309|V1210|M-01|V-01|R-02|R-03)/;
 /** 单元场景钢架对象（框架/塔架/管架等）：界区围栏与地坪除外，供"钢架"图层独立显隐 */
 const UNIT_STEEL_NAME_RE = /^(?!STRU-界区围栏)STRU-/;
 const UNIT_SUB_RE = /^(BURNER-|R1201-SHELL|R1201-REFRACTORY|GASIFIER-INLET|T1301-SHELL|T1301-TRAYS|T1301-DEMOISTER|T1301-INTERNALS|X1301-PROFILE|DETAIL-)/;
@@ -264,7 +267,8 @@ export function mergeUnitStaticMeshes(
       key = `FLOW|${cat}|${zone}|${mesh.material.uuid}`;
       holder = flowContainer;
       nm = 'FLOW-MERGED';
-    } else if (UNIT_AUX_RE.test(mesh.name)) {
+    } else if (UNIT_AUX_RE.test(mesh.name) && !UNIT_NAMED_EQUIP_RE.test(tname)) {
+      // 仅非命名设备的附属件入公共附属桶；命名设备的附属件随顶级名合并，保留设备归属
       key = `EQUIPAUX|${cat}|${zone}|${mesh.material.uuid}`;
       holder = binAux;
       nm = 'EQUIPAUX-MERGED';
