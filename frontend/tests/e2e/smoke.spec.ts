@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import * as THREE from 'three';
 
-const MOCK_API_BASE = 'http://127.0.0.1:8299';
+const MOCK_API_BASE = process.env.EARLY_WARNING_MOCK_URL || 'http://127.0.0.1:8299';
 
 const UNIT_FRUSTUM = 108;
 const UNIT_TARGET = new THREE.Vector3(0, 9, 0);
@@ -64,8 +64,15 @@ async function clickUnitEquipment(
   await expect(drawer.locator('h4')).toContainText(expectedCode);
 }
 
+async function expect3dOnlyControls(page: Page) {
+  await expect(page.getByRole('button', { name: /^(3D|2D)$/ })).toHaveCount(0);
+  await expect(page.locator('.ew-cockpit-root')).toHaveAttribute('data-view-mode', '3d');
+  await expect(page.locator('.ew-cockpit-root')).toHaveAttribute('data-scene-paused', 'false');
+  await expect(page.getByTestId('process-2d-map')).toHaveCount(0);
+}
+
 test.describe('Early Warning Gate 1 E2E Smoke', () => {
-  test('full dashboard lifecycle, 3D/2D scene, equipment picking, fault isolation & disposal', async ({
+  test('full dashboard lifecycle, 3D scene, equipment picking, fault isolation & disposal', async ({
     page,
     request,
   }) => {
@@ -129,6 +136,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     const cockpitRoot = page.locator('.ew-cockpit-root');
     await expect(cockpitRoot).toBeVisible();
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'factory');
+    await expect3dOnlyControls(page);
 
     // 2 & 3. WebGL initialized cleanly and factory overview drawCalls <= 150
     const canvas = page.locator('.twin-webgl-host canvas');
@@ -178,6 +186,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
 
     await page.getByTestId('level-plant').click();
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'plant');
+    await expect3dOnlyControls(page);
     await expect(page.locator('.model-anchor-layer .model-anchor')).toHaveCount(6);
     await page.waitForFunction(() => {
       const anchors = Array.from(document.querySelectorAll('.model-anchor-layer .model-anchor')) as HTMLElement[];
@@ -222,44 +231,18 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     // Switch to unit focus
     await page.getByTestId('level-unit').click();
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'unit');
-    await expect(page.locator('.model-anchor-layer .model-anchor')).toHaveCount(1);
-    await page.waitForFunction(() => {
-      const el = document.querySelector('.model-anchor-layer .model-anchor') as HTMLElement | null;
-      return Boolean(el && /translate3d\([^)]+\)/.test(el.style.transform));
-    });
+    await expect3dOnlyControls(page);
+    await expect(page.locator('.model-anchor-layer')).toHaveCount(0);
 
-    // 5. Toggle 3D | 2D view switch and verify Process2DMap + paused state
-    await page.getByTestId('view-mode-2d').click();
-    await expect(page.getByTestId('process-2d-map')).toBeVisible();
-    await expect(cockpitRoot).toHaveAttribute('data-scene-paused', 'true');
-    const pausedStats = await page.evaluate(
-      () => (window as Window & { __EW_SCENE_STATS__?: { paused: boolean } }).__EW_SCENE_STATS__,
-    );
-    expect(pausedStats?.paused).toBe(true);
-
-    await page.getByTestId('view-mode-3d').click();
-    await expect(page.getByTestId('process-2d-map')).toHaveCount(0);
-    await expect(cockpitRoot).toHaveAttribute('data-scene-paused', 'false');
-    const resumedStats = await page.evaluate(
-      () => (window as Window & { __EW_SCENE_STATS__?: { paused: boolean } }).__EW_SCENE_STATS__,
-    );
-    expect(resumedStats?.paused).toBe(false);
-    await page.waitForFunction(() => {
-      const anchors = Array.from(document.querySelectorAll('.model-anchor-layer .model-anchor')) as HTMLElement[];
-      return anchors.some(
-        (el) => Number.parseFloat(el.style.opacity || '0') > 0 && /translate3d\([^)]+\)/.test(el.style.transform),
-      );
-    });
-
-    // Reset unit view so deterministic overview camera coordinates match
-    await page.getByRole('button', { name: '复位当前视角' }).click();
+    // Re-enter unit level to restore deterministic camera coordinates
+    await page.getByTestId('level-unit').click();
     await page.waitForTimeout(250);
 
     const canvasBox = await canvas.boundingBox();
     expect(canvasBox).not.toBeNull();
     if (!canvasBox) throw new Error('Canvas bounding box missing');
 
-    // 6. Click 3D equipment R1201, T1301, X1301 and verify EquipmentOpcDrawer opens with live OPC tags & 2h trend
+    // 6. Click equipment and verify the simplified realtime parameter card
     await expect(page.locator('.top-summary')).toContainText('系统运行中');
 
     await clickUnitEquipment(page, canvasBox, 'X1301', [
@@ -285,17 +268,23 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       [-0.8, 12.5, -9.2],
     ]);
     const drawer = page.getByTestId('equipment-opc-drawer');
-    await expect(page.getByTestId('equip-tag-1001')).toContainText('Good');
-    await expect(page.getByTestId('equip-tag-1002')).toContainText('Good');
-    await expect(drawer.locator('.equip-trend-card svg')).toBeVisible();
-    await expect(drawer.locator('.equip-range-tabs button.active')).toHaveText('2h');
-
-    await drawer.getByRole('button', { name: '剖切' }).click();
-    const clipSlider = drawer.locator('input[type="range"]');
-    await expect(clipSlider).toBeVisible();
-    await expect(clipSlider).toHaveAttribute('min', '-12.5');
-    await expect(clipSlider).toHaveAttribute('max', '-5');
-    await drawer.getByRole('button', { name: '外观' }).click();
+    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
+    await expect(page.getByTestId('equip-value-1002')).not.toHaveText('--');
+    await expect(drawer.locator('.equip-inspect-bar, .equip-trend-card, .equip-range-tabs, .equip-tag-meta')).toHaveCount(0);
+    await expect(drawer).not.toContainText(/资产编码|介质:|Good|Bad|OPC Server/);
+    const rows = drawer.locator('.equip-tag-row');
+    const trendButtons = drawer.getByRole('button', { name: /趋势（预留）/ });
+    await expect(trendButtons).toHaveCount(await rows.count());
+    for (const button of await trendButtons.all()) {
+      await expect(button).toBeDisabled();
+    }
+    const drawerBox = await drawer.boundingBox();
+    const twinBox = await page.locator('.twin-stage').boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(twinBox).not.toBeNull();
+    if (drawerBox && twinBox) {
+      expect(twinBox.x + twinBox.width - drawerBox.x - drawerBox.width).toBeCloseTo(12, 0);
+    }
 
     // 7. Fault injection: single tag Bad (1002) + serverId 1 disconnect while serverId 2 (V1303 / 2001) remains Good
     const tagFaultRes = await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/tag-quality`, {
@@ -303,9 +292,8 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     });
     expect(tagFaultRes.ok()).toBe(true);
 
-    await expect(page.getByTestId('equip-tag-1002')).toHaveClass(/is-fault/);
-    await expect(page.getByTestId('equip-tag-1002')).toContainText('Bad');
-    await expect(page.getByTestId('equip-tag-1001')).toContainText('Good');
+    await expect(page.getByTestId('equip-value-1002')).toHaveText('--');
+    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
 
     const srvFaultRes = await request.post(
       `${MOCK_API_BASE}/api/v1/early-warning/faults/server-disconnect`,
@@ -315,12 +303,12 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     );
     expect(srvFaultRes.ok()).toBe(true);
 
-    await expect(page.getByTestId('equip-tag-1001')).toHaveClass(/is-fault/);
-    await expect(page.getByTestId('equip-tag-1001')).toContainText('离线');
+    await expect(page.getByTestId('equip-value-1001')).toHaveText('--');
 
     // Verify 3D scene remains interactive: close drawer, click V1303 (serverId: 2) and check tag 2001 stays Good!
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
-    await page.getByRole('button', { name: '复位当前视角' }).click();
+    await page.getByTestId('level-plant').click();
+    await page.getByTestId('level-unit').click();
     await page.waitForTimeout(300);
     const freshCanvasBox = (await canvas.boundingBox()) ?? canvasBox;
     await clickUnitEquipment(page, freshCanvasBox, 'V1303', [
@@ -329,16 +317,15 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       [-0.8, 2.5, 14.8],
       [0, 3.6, 14],
     ]);
-    await expect(page.getByTestId('equip-tag-2001')).not.toHaveClass(/is-fault/);
-    await expect(page.getByTestId('equip-tag-2001')).toContainText('Good');
-    await expect(page.getByTestId('equip-tag-2001')).toContainText('在线');
+    await expect(page.getByTestId('equip-value-2001')).not.toHaveText('--');
 
     // Reset faults and verify R1201 recovers
     const resetRes = await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/reset`);
     expect(resetRes.ok()).toBe(true);
 
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
-    await page.getByRole('button', { name: '复位当前视角' }).click();
+    await page.getByTestId('level-plant').click();
+    await page.getByTestId('level-unit').click();
     await page.waitForTimeout(300);
     const recoverCanvasBox = (await canvas.boundingBox()) ?? freshCanvasBox;
     await clickUnitEquipment(page, recoverCanvasBox, 'R1201', [
@@ -347,8 +334,8 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       [0.8, 25.0, -10.8],
       [-0.8, 12.5, -9.2],
     ]);
-    await expect(page.getByTestId('equip-tag-1001')).toContainText('Good');
-    await expect(page.getByTestId('equip-tag-1002')).toContainText('Good');
+    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
+    await expect(page.getByTestId('equip-value-1002')).not.toHaveText('--');
 
     // 8. Navigate back to ScreenListPage -> verify dispose() executed
     await page.getByRole('link', { name: '返回驾驶舱列表' }).click();

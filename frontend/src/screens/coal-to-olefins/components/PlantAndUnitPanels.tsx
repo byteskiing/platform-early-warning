@@ -75,7 +75,7 @@ export const GASIFICATION_UNITS: UnitMetaItem[] = [
   },
 ];
 
-const DEFAULT_CAUSES = ['氧气流量偏高，煤浆浓度波动导致氧煤比越限'];
+const DEFAULT_CAUSE = '氧气流量偏高';
 const DEFAULT_CONSEQUENCES = [
   { text: '严重时引发联锁停车', severity: '严重' as const, likelihood: '低' as const },
   { text: '烧嘴头部过热损坏', severity: '严重' as const, likelihood: '中' as const },
@@ -170,7 +170,7 @@ export function UnitDiagnosisPanel({
   showRecovered: boolean;
   onToggleRecovered: () => void;
 }) {
-  const causes = activeWarning?.causes?.length ? activeWarning.causes : DEFAULT_CAUSES;
+  const cause = activeWarning?.causes?.[0] ?? DEFAULT_CAUSE;
   const consequences = activeWarning?.consequences?.length ? activeWarning.consequences : DEFAULT_CONSEQUENCES;
   const actions = activeWarning?.actions?.length ? activeWarning.actions : DEFAULT_ACTIONS;
   const title = activeWarning?.title || '氧煤比偏高';
@@ -216,12 +216,10 @@ export function UnitDiagnosisPanel({
               <span>发生原因</span>
             </div>
             <div className="cause-row">
-              {causes.map((item, idx) => (
-                <span key={item}>
-                  <b style={{ color: '#32c8ed' }}>{String(idx + 1).padStart(2, '0')}</b>
-                  <span>{item}</span>
-                </span>
-              ))}
+              <span>
+                <b style={{ color: '#32c8ed' }}>01</b>
+                <span>{cause}</span>
+              </span>
             </div>
           </section>
         )}

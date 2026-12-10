@@ -44,10 +44,6 @@ export function CockpitTopbar({
             <i className={`live-dot ${transportStatus !== 'connected' ? 'is-offline' : ''}`} />
             {transportStatus === 'connected' ? '系统运行中' : transportStatus === 'reconnecting' ? '重连中' : '链路断开'}
           </span>
-          <b />
-          <span>
-            节拍 <strong>500ms</strong>
-          </span>
         </div>
 
         <div className="data-mode-wrap">

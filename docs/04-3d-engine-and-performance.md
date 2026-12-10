@@ -25,8 +25,7 @@ flowchart LR
   Console["StageConsoleOverlay"]
 
   Stage -->|"mount / setFocus / setHazardActive / setPaused / setLayerVisibility"| Ctrl
-  Console -->|"resetView / focusCameraPreset"| Ctrl
-  Drawer -->|"setEquipmentInspection(equip, mode, clipZ)"| Ctrl
+  Console -->|"onChangeLevel"| Stage
   Ctrl -->|"onMarkersProjected(coords)"| Markers
   Ctrl -->|"onPickEquipment / onSelectPlant / onSelectUnit"| Stage
   Ctrl -->|"onStatsUpdate (drawCalls, fps, paused, disposed)"| Stage
@@ -34,8 +33,8 @@ flowchart LR
 
 - 契约：`ITwinSceneController`（`mount`、`setFocus`、`setHoveredTarget`、`setHazardActive`、`setPaused`、`setLayerVisibility`、`setEquipmentInspection`、`focusCameraPreset`、`resetView`、`resize`、`getStats`、`dispose`）与 `TwinSceneCallbacks`。
 - 标牌：控制器每次投影后回调 `onMarkersProjected`，`ModelAgentMarkers` 通过 `requestAnimationFrame` 直接写 DOM `translate3d`，不触发 React 状态更新；SVG 渐变 ID 使用 `useId()` 避免重复。
-- `3D | 2D`：切 2D 时 `setPaused(true)` 停止渲染循环并显示 `Process2DMap`，切回恢复并重投影标牌。
-- 设备拾取：`factory` 级拾取 25 分区代理盒；`plant` 级拾取气化设备；`unit` 级拾取 `R1201` / `T1301` / `X1301` 等并联动 `EquipmentOpcDrawer`；检视模式 `exterior` / `translucent` / `cutaway` / `interior`（剖切范围：`R1201` -12.5~-5.0、`T1301` -13.5~-9.5、`X1301` -8.6~-6.8）。
+- 视图：全厂、装置、单元默认显示三维场景，不再提供 `3D | 2D` 按钮；右侧快捷按钮（复位、首页、单元聚焦）也已移除。内部仍保留 `viewMode`、`Process2DMap` 和 `setPaused` 能力；若通过代码设为 2D，仍暂停 WebGL 循环，切回后恢复并重投影标牌。
+- 设备拾取：`factory` 级拾取 25 分区代理盒；`plant` 级拾取气化设备；`unit` 级拾取 `R1201` / `T1301` / `X1301` 等并联动场景右侧的 `EquipmentOpcDrawer` 实时参数卡片。卡片不再提供检视模式控制，控制器内部仍保留 `setEquipmentInspection` 能力。
 
 ## 4. 性能策略
 

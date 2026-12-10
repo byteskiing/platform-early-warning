@@ -8,7 +8,6 @@ import type {
   GasificationUnitId,
   SceneTelemetryStats,
   TwinFocusLevel,
-  TwinViewMode,
 } from '../../contracts/scene-controller.contract';
 import { compositeDataProvider } from '../../providers/compositeDataProvider';
 import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
@@ -206,13 +205,6 @@ export default function CoalToOlefinsScreen() {
     [setFocusLevel],
   );
 
-  const handleChangeViewMode = useCallback(
-    (mode: TwinViewMode) => {
-      setViewMode(mode);
-    },
-    [setViewMode],
-  );
-
   const handleAskAgent = useCallback(
     (prompt: string, unitId: GasificationUnitId) => compositeDataProvider.askAgent(prompt, unitId),
     [],
@@ -317,7 +309,6 @@ export default function CoalToOlefinsScreen() {
             selectedEquipCode={selectedEquipCode}
             alertActive={alertActive}
             onChangeLevel={handleChangeLevel}
-            onChangeViewMode={handleChangeViewMode}
             onSelectPlant={handleSelectPlant}
             onSelectUnit={handleSelectUnit}
             onPickEquipment={handlePickEquipment}
