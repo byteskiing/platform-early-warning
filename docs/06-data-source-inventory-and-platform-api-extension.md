@@ -51,7 +51,7 @@ EarlyWarning.Api 将驾驶舱的逻辑场景和指标绑定到 Equipment 与 Flo
   ```
 
   启动时会应用 schema 迁移。
-- Auth 的权限目录包含 `early-warning/screen/read` 和 `early-warning/screen/write`。通过平台安全管理给调用用户授权，并按 Equipment 根资产的规范 scope 分配数据范围。调用方同时需要相应 Equipment、OPC 或 Float Assistant 读取权限。调用 OPC 历史时，在 Auth 的 `OpenIddict:ServiceClients:early-warning` 为服务主体声明 `opc:read`，并向 EarlyWarning.Api 提供匹配的 `ServiceAuthentication` 凭据。
+- Auth 的权限目录包含 `early-warning/screen/read` 和 `early-warning/screen/write`。通过平台安全管理给调用用户授权，并按 Equipment 根资产的规范 scope 分配数据范围。调用方同时需要相应 Equipment、OPC 或 Float Assistant 读取权限。调用 OPC 历史时，在 Auth 的 `OpenIddict:ServiceClients:early-warning` 为服务主体声明 `opc:read`，并向 EarlyWarning.Api 提供匹配的 `ServiceAuthentication` 凭据。DevStackLauncher 在私有部署值 `servicePrincipals.early-warning` 中读取客户端 ID 和机密。开发机分别通过 Auth.Api 和 EarlyWarning.Api 的用户机密提供同一个客户端密钥。
 - 开发启动按平台迁移策略应用模块自己的 schema 迁移。生产由部署阶段执行迁移。初始数据库为空，由调用者通过 API 建立驾驶舱和绑定。
 - 在模块根目录执行以下 Debug 命令。本地 OpenAPI 文件提供路由、DTO 和导入参数，导出过程不启动监听或访问数据库。
 

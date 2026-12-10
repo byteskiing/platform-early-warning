@@ -52,19 +52,8 @@ try {
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     $serverDir = Join-Path $PSScriptRoot 'mock-server'
-    Push-Location $serverDir
-    try {
-        & $node -e 'if (!/^8\./.test(require("ws/package.json").version)) process.exit(1)' 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
-            Write-Host 'Installing mock server dependencies...'
-            & npm.cmd install --workspaces=false --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { throw 'Mock server dependency installation failed.' }
-            & $node -e 'if (!/^8\./.test(require("ws/package.json").version)) process.exit(1)' 2>$null
-            if ($LASTEXITCODE -ne 0) { throw 'Mock server dependency verification failed.' }
-        }
-    } finally {
-        Pop-Location
+    if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'node_modules/ws/package.json'))) {
+        throw 'Restore offline dependencies with mock-dependencies.ps1 before starting the Mock Server.'
     }
 
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null

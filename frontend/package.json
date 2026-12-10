@@ -10,7 +10,8 @@
     "preview": "rsbuild preview",
     "typecheck": "tsc --noEmit",
     "typecheck:standalone": "tsc --noEmit -p tsconfig.standalone.json",
-    "test": "vitest run",
+    "test": "vitest run && npm --prefix ../mock-server test",
+    "test:platform": "vitest run --config vitest.platform.config.mts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

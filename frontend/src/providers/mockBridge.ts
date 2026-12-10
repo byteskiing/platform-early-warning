@@ -1,29 +1,47 @@
-import type { IDataSourceProvider } from '../contracts/data-source.contract';
-import type { MockControls } from 'early-warning-mock';
+import type { IDataSourceProvider, ScreenCrudPort } from '@/contracts/data-source.contract';
+import type { RuntimeConfiguration } from '@/providers/generated/early-warning-api-client';
+import { subscribeSignalROpc } from '@/providers/realOpcProvider';
+import { getMockUrl } from '@/providers/runtimeConfig';
 
-export type MockProvider = IDataSourceProvider & MockControls;
+export type MockProvider = IDataSourceProvider & ScreenCrudPort & {
+  getRuntimeConfig(screenId: string, signal?: AbortSignal): Promise<RuntimeConfiguration>;
+};
 
-let loading: Promise<MockProvider> | null = null;
+let provider: MockProvider | undefined;
 
-declare global {
-  interface Window {
-    /** Demo fault injection surface for tests and the demo console. */
-    __ewMockControls__?: MockProvider;
+export async function loadMockProvider(): Promise<MockProvider> {
+  const base = getMockUrl();
+  if (base === undefined) throw new Error('演示数据源未配置');
+  if (provider) return provider;
+
+  const screens = '/api/v1/early-warning/screens';
+  const warnings = '/api/v1/early-warning/warnings';
+  const agents = '/api/v1/early-warning/agent';
+  async function request<T>(route: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(base + route, { ...init, credentials: 'omit' });
+    if (!response.ok) throw new Error(`演示服务请求失败 (${response.status})`);
+    return response.json() as Promise<T>;
   }
-}
+  function json(method: string, body: unknown): RequestInit {
+    return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  }
 
-/**
- * The only import site of the demo package. Production bundles alias this
- * specifier to a stub, so the demo code never ships with the real artifact.
- * The loaded provider also exposes the demo fault injection surface that the
- * browser tests use instead of the retired 8299 endpoints.
- */
-export function loadMockProvider(): Promise<MockProvider> {
-  return (loading ??= import('early-warning-mock').then((mod) => {
-    const provider = mod.createMockDataProvider();
-    if (typeof window !== 'undefined') {
-      window.__ewMockControls__ = provider;
-    }
-    return provider;
-  }));
+  provider = {
+    kind: 'mock',
+    subscribeOpc: (assetIds, tagIds, onBatch, onStatus) =>
+      subscribeSignalROpc(base + '/hubs/opc', assetIds, tagIds, onBatch, onStatus),
+    queryHistory: (input, signal) => request('/api/v1/opc/history/query', { ...json('POST', input), signal }),
+    listScreens: (signal) => request(screens, { signal }),
+    createScreen: (input) => request(screens, json('POST', input)),
+    updateScreen: (id, input) => request(screens + '/' + encodeURIComponent(id), json('PATCH', input)),
+    deleteScreen: async (id) => { await request(screens + '/' + encodeURIComponent(id), { method: 'DELETE' }); },
+    getRuntimeConfig: (id, signal) => request(screens + '/' + encodeURIComponent(id) + '/runtime-config', { signal }),
+    fetchWarnings: (unitId) => request(warnings + (unitId ? '?unitId=' + encodeURIComponent(unitId) : '')),
+    triggerWarning: (equipCode) => request(warnings + '/trigger', json('POST', { equipCode })),
+    recoverWarnings: async () => { await request(warnings + '/recover', { method: 'POST' }); },
+    fetchAgentRun: (level, unitId, warningActive) =>
+      request(agents + '/run?' + new URLSearchParams({ level, unitId, warningActive: String(warningActive) })),
+    askAgent: (prompt, unitId) => request(agents + '/qa', json('POST', { prompt, unitId })),
+  };
+  return provider;
 }

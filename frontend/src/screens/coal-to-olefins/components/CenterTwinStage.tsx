@@ -170,7 +170,6 @@ export function CenterTwinStage({  points,
             focusLevel={focusLevel}
             selectedUnit={selectedUnit}
             alertActive={alertActive}
-            showDemoIndicators={Boolean(onAskAgent)}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
           />

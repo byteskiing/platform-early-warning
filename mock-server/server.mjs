@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { runtimeConfig } from './runtimeConfig.mjs';
 import {
   ACTIVE_OXYGEN_WARNING,
   HISTORICAL_WARNINGS,
@@ -96,6 +97,13 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 201, screenStore.create(body));
       return;
     }
+  }
+
+  const runtimeRoute = /^\/api\/v1\/early-warning\/screens\/([^/]+)\/runtime-config$/.exec(pathname);
+  if (req.method === 'GET' && runtimeRoute) {
+    const screen = screenStore.list().find((item) => item.id === decodeURIComponent(runtimeRoute[1]));
+    sendJson(res, screen ? 200 : 404, screen ? runtimeConfig(screen) : { error: 'Screen not found.' });
+    return;
   }
 
   if (pathname.startsWith('/api/v1/early-warning/screens/')) {

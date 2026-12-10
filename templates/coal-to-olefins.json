@@ -4,7 +4,14 @@
   "scenes": [
     "factory",
     "R1201",
-    "T1301"
+    "T1301",
+    "V-01",
+    "M-01",
+    "X1301",
+    "V1303",
+    "V1403",
+    "R-02",
+    "gasification"
   ],
   "cards": [
     {
@@ -82,6 +89,132 @@
       "kind": "number",
       "fractionDigits": 1,
       "source": { "sceneKey": "T1301", "parameterKey": "SCRUBBER_LEVEL" }
+    },
+    {
+      "id": "slurry-concentration",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "V-01", "parameterKey": "SLURRY_CONC" }
+    },
+    {
+      "id": "mill-load-current",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "M-01", "parameterKey": "MILL_LOAD_CURRENT" }
+    },
+    {
+      "id": "venturi-pressure-drop",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "X1301", "parameterKey": "VENTURI_DP" }
+    },
+    {
+      "id": "flash-hp-pressure",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "V1303", "parameterKey": "FLASH_HP_PRESSURE" }
+    },
+    {
+      "id": "clarifier-turbidity",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "V1403", "parameterKey": "CLARIFIER_TURBIDITY" }
+    },
+    {
+      "id": "shift-bed-temperature",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R-02", "parameterKey": "SHIFT_BED_TEMP" }
+    },
+    {
+      "id": "factory-total-load-trend",
+      "region": "factory-overview",
+      "kind": "trend",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "factory", "parameterKey": "FACTORY_TOTAL_LOAD" }
+    },
+    {
+      "id": "plant-gasifier-temperature",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+    },
+    {
+      "id": "plant-syngas-output",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "T1301", "parameterKey": "SYNGAS_OUTPUT" }
+    },
+    {
+      "id": "plant-carbon-conversion",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R1201", "parameterKey": "CARBON_CONVERSION" }
+    },
+    {
+      "id": "plant-total-load",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasification", "parameterKey": "PLANT_TOTAL_LOAD" }
+    },
+    {
+      "id": "plant-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasification", "parameterKey": "PLANT_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-coal-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_COAL_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-slurry-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_SLURRY_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-gas-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_GAS_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-flash-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_FLASH_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-water-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_WATER_HEALTH_INDEX" }
+    },
+    {
+      "id": "plant-shift-health-index",
+      "region": "plant-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification", "parameterKey": "UNIT_SHIFT_HEALTH_INDEX" }
     }
   ]
 }

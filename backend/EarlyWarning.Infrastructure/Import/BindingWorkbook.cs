@@ -25,7 +25,7 @@ public sealed class BindingWorkbook : IBindingWorkbook
         using var book = new XLWorkbook();
         var info = AddSheet(book, "Configuration", ConfigurationColumns);
         Write(info, 2, [SchemaVersion.ToString(), screen.Screen.Id.ToString(),
-            screen.Screen.ActiveVersion?.ToString() ?? "", template.Revision, bindingRevision]);
+            screen.Screen.ActiveVersion?.ToString(CultureInfo.InvariantCulture) ?? "", template.Revision, bindingRevision]);
 
         var points = AddSheet(book, "Points", PointColumns);
         var row = 2;
@@ -47,15 +47,17 @@ public sealed class BindingWorkbook : IBindingWorkbook
 
     /// <summary>Reads the uploaded workbook against the current requirement range. Unknown or stale references become per-row issues.</summary>
     public (IReadOnlyList<WorkbookChange> Changes, IReadOnlyList<BindingImportRow> Issues) Parse(
-        Stream file, ScreenDetail screen, ScreenTemplateCatalog template, IReadOnlyList<ImportRequirement> requirements)
+        Stream file, ScreenDetail screen, ScreenTemplateCatalog template, string bindingRevision,
+        IReadOnlyList<ImportRequirement> requirements)
     {
         using var book = Open(file);
         var info = RequireSheet(book, "Configuration", ConfigurationColumns);
         if (!Guid.TryParse(CellText(info, 2, 2), out var screenId) || screenId != screen.Screen.Id ||
             CellText(info, 2, 1) != SchemaVersion.ToString())
             throw EarlyWarningException.Invalid("Download a binding workbook for this screen.");
-        if (CellText(info, 2, 4) != template.Revision)
-            throw EarlyWarningException.Invalid("The screen template changed. Download the binding workbook again.");
+        if (CellText(info, 2, 3) != (screen.Screen.ActiveVersion?.ToString(CultureInfo.InvariantCulture) ?? "") ||
+            CellText(info, 2, 4) != template.Revision || CellText(info, 2, 5) != bindingRevision)
+            throw EarlyWarningException.Conflict("The screen or its bindings changed. Download the binding workbook again.");
 
         var byReference = requirements.Where(requirement => requirement.ReferenceKey.Length > 0)
             .GroupBy(requirement => requirement.ReferenceKey, StringComparer.Ordinal)

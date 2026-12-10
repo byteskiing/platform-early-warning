@@ -69,6 +69,8 @@ Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 
 `ReferenceKey` 由服务端生成并在预览时按当前模板和场景重算允许范围。只解析 `.xlsx`，复用现有 2 MiB 压缩文件、32 MiB 展开内容、每表 1000 行的限制和单元格公式检查。Tag 接受同绑定资产下的唯一名称，或者范围内显式的 `id:4312`。空白保留当前状态，当前 Tag 名称或 ID 是无变更。解除绑定使用显式维护操作。
 
+预览在比较 Tag 单元格前核对画面、模板和绑定版本。导出和预览从同一计算规则得到绑定版本。建立批次时，Equipment 再次核对每行的预期旧 Tag 与绑定版本。
+
 | Early Warning 相对路径 | 行为 |
 | --- | --- |
 | `GET /opc-bindings/template` | 按已发布场景与模板生成工作簿，列出含未绑定在内的参数需求。 |
@@ -82,8 +84,8 @@ Equipment 路径前缀为 `/api/v1/equipment/parameter-catalog`。
 | 方法与相对路径 | 行为 |
 | --- | --- |
 | `POST /resolve-batch` | 输入资产 ID、模板 ID 和参数键集合。返回定义及逐项的可用绑定或状态。 |
-| `POST /bindings/batch/preview` | 核对范围、目录和版本，返回确认差异及可用批次 ID。 |
-| `POST /bindings/batch/apply` | 原子更新允许且未失效的所有行，并持久化回执。 |
+| `POST /bindings/batch/preview` | 按行提交资产、模板、模板项、目标 Tag 和预期旧绑定。核对全部行的权限、目录和版本后才建立批次。同一批次可以覆盖多个模板。 |
+| `POST /bindings/batch/apply` | 在 Equipment 事务内复核权限和版本，原子更新所有行并持久化回执。 |
 | `GET /bindings/batch/{batchId}` | 查询待应用、已应用、冲突或已过期状态与授权回执。 |
 | `POST /bindings/batch/{batchId}/restore-preview` | 以原批次的已应用值为回退预期，返回新的批次预览。 |
 
@@ -91,6 +93,6 @@ Equipment 路径前缀为 `/api/v1/equipment/parameter-catalog`。
 
 ## 前端来源契约
 
-- `EW_BUNDLE_MOCK` 决定构建是否包含 Mock。`ENABLE_DEMO_MODE` 控制含 Mock 的非生产环境的演示入口。正式构建剔除入口及演示分包，独立启动固定加载 Demo。
+- 演示构建包含 Mock Server 客户端，正式构建剔除客户端及演示入口。独立启动固定从 Mock Server 读取 Demo 数据。
 - `CompositeDataProvider` 保存 `screens`、`opc`、`warning`、`agent` 的域配置和页面上下文。真实 OPC 与真实隐患使用真实驾驶舱及其版本。OPC 同一逻辑点的实时值和趋势只解析一个来源。
 - Demo 全部提供模拟能力。Hybrid 给演示域和显式未绑定占位标明来源。Real 显示真实及未接入状态。订阅、服务器状态和历史缓存按来源和画面会话隔离。

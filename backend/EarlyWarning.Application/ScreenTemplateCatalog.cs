@@ -20,7 +20,8 @@ public sealed class ScreenTemplateCatalog
     private const string TemplateFileName = "coal-to-olefins.json";
 
     /// <summary>Regions the cockpit renders; new regions land with their renderer.</summary>
-    public static readonly IReadOnlyList<string> Regions = ["factory-overview", "unit-parameters", "equipment-details", "analysis"];
+    public static readonly IReadOnlyList<string> Regions =
+        ["factory-overview", "plant-overview", "plant-operations", "unit-parameters", "equipment-details", "analysis"];
     /// <summary>Render kinds the cockpit renders; new kinds land with their renderer.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["number", "trend"];
 

@@ -22,6 +22,7 @@ public sealed class CockpitQueries(
     public const string StatusTagMissing = "tag_missing";
     public const string StatusTagInactive = "tag_inactive";
     public const string StatusUnavailable = "unavailable";
+    public const string StatusUnauthorized = "unauthorized";
 
     public async Task<RuntimeConfiguration> RuntimeAsync(Guid id, CancellationToken ct)
     {
@@ -39,17 +40,7 @@ public sealed class CockpitQueries(
             .Where(scene => scene.ParameterTemplateId is > 0 && assets.Contains(scene.AssetId))
             .ToArray();
 
-        // One resolve call per scene keeps per-asset failures isolated; an
-        // unavailable asset only degrades its own points.
-        var resolved = new Dictionary<string, EquipmentBatchAsset>(StringComparer.Ordinal);
-        foreach (var scene in scenes)
-        {
-            var keys = template.ParameterKeysForScene(scene.SceneKey);
-            var result = await equipmentBindings.ResolveBatchAsync(scene.ParameterTemplateId!.Value, [scene.AssetId], keys, ct);
-            var asset = result.Assets.FirstOrDefault(item => item.AssetNodeId == scene.AssetId);
-            if (asset is not null)
-                resolved[scene.SceneKey] = asset;
-        }
+        var resolved = await SourceReads.ByParameterTemplateAsync(scenes, template, equipmentBindings, ct);
 
         var points = new List<RuntimePoint>();
         var issues = new List<SourceIssue>();
@@ -62,9 +53,12 @@ public sealed class CockpitQueries(
                 issues.Add(new(key, StatusSceneUnbound));
                 continue;
             }
-            if (!resolved.TryGetValue(source.SceneKey, out var asset) || asset.Error is not null)
+            var group = resolved[(scene.AssetId, scene.ParameterTemplateId!.Value)];
+            var asset = group.Items.FirstOrDefault(item => item.AssetNodeId == scene.AssetId);
+            if (asset is null || asset.Error is not null)
             {
-                issues.Add(new(key, StatusUnavailable));
+                issues.Add(new(key, asset?.Error == StatusUnauthorized || group.Error == "access_denied"
+                    ? StatusUnauthorized : StatusUnavailable));
                 continue;
             }
             var parameter = asset.Parameters.FirstOrDefault(item => item.Key == source.ParameterKey);
@@ -81,13 +75,19 @@ public sealed class CockpitQueries(
                     "tag_missing" => StatusTagMissing,
                     "tag_inactive" => StatusTagInactive,
                     "template_item_missing" => StatusParameterMissing,
+                    StatusUnauthorized => StatusUnauthorized,
                     _ => StatusUnavailable,
                 }));
                 continue;
             }
+            if (parameter.TagAssetNodeId is not int tagAssetId || !assets.IsWithin(tagAssetId, scene.AssetId))
+            {
+                issues.Add(new(key, StatusUnauthorized));
+                continue;
+            }
             points.Add(new(source.SceneKey, source.ParameterKey,
                 parameter.NameZh ?? parameter.Key, parameter.TagEngineeringUnits ?? parameter.EngineeringUnit,
-                tagId, parameter.TagServerId, StatusBound, PointRevision(screen, source.SceneKey, source.ParameterKey, tagId, parameter.TagServerId)));
+                tagId, parameter.TagServerId, StatusBound, PointRevision(screen, source.SceneKey, parameter)));
         }
 
         // The binding revision covers the resolved set; each point revision only
@@ -98,6 +98,7 @@ public sealed class CockpitQueries(
             .. points.OrderBy(point => point.SceneKey, StringComparer.Ordinal)
                 .ThenBy(point => point.ParameterKey, StringComparer.Ordinal)
                 .Select(point => point.ReferenceRevision),
+            .. issues.OrderBy(issue => issue.Key, StringComparer.Ordinal).Select(issue => $"{issue.Key}:{issue.Code}"),
         ]);
         return new(screen, template.Revision, bindingRevision, cards, scenes, points, issues.Distinct().ToArray());
     }
@@ -128,7 +129,9 @@ public sealed class CockpitQueries(
 
         // Re-verify the same reference after the read so a rebinding during
         // the query cannot mix old samples into the new view.
-        var current = await ResolvePointAsync(screen, published, query.SceneKey, query.ParameterKey, ct);
+        var currentScreen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        var currentPublished = await screens.RequirePublishedAsync(currentScreen, query.Version, ct);
+        var current = await ResolvePointAsync(currentScreen, currentPublished, query.SceneKey, query.ParameterKey, ct);
         if (current is null || current.Value.Point.ReferenceRevision != query.ReferenceRevision ||
             current.Value.Point.TagId != tagId ||
             current.Value.Tag.OpcServerId != resolved.Tag.OpcServerId || current.Value.Tag.Address != resolved.Tag.Address)
@@ -184,37 +187,41 @@ public sealed class CockpitQueries(
     }
 
     /// <summary>Resolved point plus its Equipment tag; the (scene, parameter) must sit in an authorized bound scene.</summary>
-    public async Task<(RuntimePoint Point, EquipmentTag Tag)?> ResolvePointAsync(
+    private async Task<(RuntimePoint Point, EquipmentTag Tag)?> ResolvePointAsync(
         ScreenSummary screen, PublishedBindings published, string sceneKey, string parameterKey, CancellationToken ct)
     {
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
         var scene = published.Bindings.Scenes.FirstOrDefault(item => item.SceneKey == sceneKey);
-        if (scene is null || scene.ParameterTemplateId is not > 0 || !assets.Contains(scene.AssetId))
+        if (scene is null || scene.ParameterTemplateId is not > 0 || !assets.Contains(scene.AssetId) ||
+            !template.ParameterKeysForScene(sceneKey).Contains(parameterKey, StringComparer.Ordinal))
             return null;
 
         var result = await equipmentBindings.ResolveBatchAsync(scene.ParameterTemplateId!.Value, [scene.AssetId], [parameterKey], ct);
         var asset = result.Assets.FirstOrDefault(item => item.AssetNodeId == scene.AssetId && item.Error is null);
         var parameter = asset?.Parameters.FirstOrDefault(item => item.Key == parameterKey);
-        if (parameter is null || parameter.Status != StatusBound || parameter.TagId is not { } tagId)
+        if (parameter is null || parameter.Status != StatusBound || parameter.TagId is not int tagId ||
+            parameter.TagAssetNodeId is not int tagAssetId || !assets.IsWithin(tagAssetId, scene.AssetId))
             return null;
 
-        var tag = await RequireTagAsync(scene.AssetId, tagId, ct);
-        var revision = PointRevision(screen, sceneKey, parameterKey, tagId, parameter.TagServerId);
+        var tag = (await equipmentCatalog.GetTagsAsync(tagAssetId, ct))
+            .FirstOrDefault(tag => tag.Id == tagId && tag.AssetId == tagAssetId && OpcPointRules.CanRead(tag));
+        if (tag is null)
+            return null;
+        if (tag.OpcServerId != parameter.TagServerId || tag.Address != parameter.TagAddress)
+            throw EarlyWarningException.Conflict("The Equipment tag changed. Refresh the runtime configuration.");
+        var revision = PointRevision(screen, sceneKey, parameter);
         var unit = parameter.TagEngineeringUnits ?? parameter.EngineeringUnit;
         return (new(sceneKey, parameterKey, parameter.NameZh ?? parameter.Key, unit, tagId,
             parameter.TagServerId, StatusBound, revision), tag);
     }
 
-    private async Task<EquipmentTag> RequireTagAsync(int assetId, int tagId, CancellationToken ct) =>
-        (await equipmentCatalog.GetTagsAsync(assetId, ct)).FirstOrDefault(tag => tag.Id == tagId)
-        ?? throw EarlyWarningException.Missing("The configured OPC point is unavailable.");
-
     private static bool InBoundScene(string sceneKey, int assetId, IEnumerable<SceneBinding> scenes, AssetCatalog assets) =>
         assets.Contains(assetId) && scenes.Any(scene => scene.SceneKey == sceneKey && assets.IsWithin(assetId, scene.AssetId));
 
     /// <summary>Single-point revision; only moves when this point's binding identity moves.</summary>
-    private static string PointRevision(ScreenSummary screen, string sceneKey, string parameterKey, int tagId, int? serverId) =>
-        ComputeHash([$"{screen.ActiveVersion}", sceneKey, parameterKey, tagId.ToString(), serverId?.ToString() ?? ""]);
+    private static string PointRevision(ScreenSummary screen, string sceneKey, EquipmentResolvedParameter parameter) =>
+        ComputeHash([$"{screen.ActiveVersion}", sceneKey, parameter.Key,
+            $"{parameter.TagId}", $"{parameter.TagAssetNodeId}", $"{parameter.TagServerId}", parameter.TagAddress ?? ""]);
 
     public static string ComputeHash(IEnumerable<string> parts) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', parts)))).ToLowerInvariant()[..16];

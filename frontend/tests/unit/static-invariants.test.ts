@@ -206,7 +206,7 @@ describe('Early Warning static invariants', () => {
 describe('Demo bundle boundary invariants', () => {
   const bridgePath = path.join(SRC_ROOT, 'providers', 'mockBridge.ts');
 
-  it('loads the demo package only through the mock bridge', () => {
+  it('keeps demo HTTP routes out of browsing components and the real provider', () => {
     const sourceFiles = [
       ...listFilesRecursive(path.join(SRC_ROOT, 'providers')),
       ...listFilesRecursive(path.join(SRC_ROOT, 'pages')),
@@ -215,14 +215,13 @@ describe('Demo bundle boundary invariants', () => {
     ];
     const offenders = sourceFiles
       .filter((file) => relPath(file) !== relPath(bridgePath))
-      .filter((file) => file.includes('early-warning-mock') || /from\s+'\.\.\/\.\.\/\.\.\/mock\//.test(fs.readFileSync(file, 'utf8')));
+      .filter((file) => /\/api\/v1\/early-warning\/(warnings|agent|faults)/.test(fs.readFileSync(file, 'utf8')));
     expect(offenders.map(relPath)).toEqual([]);
   });
 
-  it('keeps the production stub for the demo specifier in place', () => {
-    expect(fs.existsSync(path.join(SRC_ROOT, 'mock-excluded.ts'))).toBe(true);
-    const bridge = fs.readFileSync(bridgePath, 'utf8');
-    expect(bridge).toContain("import('early-warning-mock')");
-    expect(bridge).toMatch(/let loading/);
+  it('keeps fixture sources exclusively in the mock server', () => {
+    expect(fs.existsSync(path.resolve(FRONTEND_ROOT, '../mock/seedData.ts'))).toBe(false);
+    expect(fs.existsSync(path.resolve(FRONTEND_ROOT, '../mock-server/seedData.mjs'))).toBe(true);
+    expect(fs.readFileSync(bridgePath, 'utf8')).toContain('subscribeSignalROpc');
   });
 });

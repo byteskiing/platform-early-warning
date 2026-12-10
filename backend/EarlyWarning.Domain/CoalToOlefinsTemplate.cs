@@ -28,6 +28,10 @@ public static class CoalToOlefinsTemplate
         new("SCRUBBER_LEVEL", "%"), new("VENTURI_DP", "kPa"),
         new("FLASH_HP_PRESSURE", "MPa"), new("CLARIFIER_TURBIDITY", "mg/L"),
         new("SHIFT_BED_TEMP", "°C"), new("MILL_LOAD_CURRENT", "A"),
-        new("FACTORY_TOTAL_LOAD", "%"), new("FACTORY_HEALTH_INDEX", "%")
+        new("FACTORY_TOTAL_LOAD", "%"), new("FACTORY_HEALTH_INDEX", "%"),
+        new("PLANT_TOTAL_LOAD", "%"), new("PLANT_HEALTH_INDEX", "%"),
+        new("UNIT_COAL_HEALTH_INDEX", "%"), new("UNIT_SLURRY_HEALTH_INDEX", "%"),
+        new("UNIT_GAS_HEALTH_INDEX", "%"), new("UNIT_FLASH_HEALTH_INDEX", "%"),
+        new("UNIT_WATER_HEALTH_INDEX", "%"), new("UNIT_SHIFT_HEALTH_INDEX", "%")
     ]);
 }

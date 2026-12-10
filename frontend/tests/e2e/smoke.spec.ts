@@ -1,23 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import * as THREE from 'three';
 
-// The browser demo exposes fault injection on the window; the retired 8299
-// service is no longer started for tests.
-interface EwMockControls {
-  injectTagQuality(tagId: number, quality: 'Bad' | 'Uncertain' | 'Good', value?: number | null): void;
-  injectServerDisconnect(serverId: number, connected: boolean, errorMessage?: string): void;
-  resetFaults(): void;
-}
-
-async function injectFault(page: Page, action: 'resetFaults' | 'injectTagQuality' | 'injectServerDisconnect', payload?: Record<string, unknown>) {
-  await page.waitForFunction(() => Boolean((window as Window & { __ewMockControls__?: EwMockControls }).__ewMockControls__));
-  await page.evaluate(([actionName, args]) => {
-    const controls = (window as Window & { __ewMockControls__?: EwMockControls }).__ewMockControls__;
-    if (!controls) throw new Error('Demo fault controls unavailable');
-    if (actionName === 'resetFaults') controls.resetFaults();
-    else if (actionName === 'injectTagQuality') controls.injectTagQuality(args!.tagId as number, args!.quality as 'Bad' | 'Uncertain' | 'Good', args!.value as number | null | undefined);
-    else controls.injectServerDisconnect(args!.serverId as number, args!.connected as boolean, args!.errorMessage as string | undefined);
-  }, [action, payload] as [string, Record<string, unknown> | undefined]);
+async function injectFault(
+  request: APIRequestContext,
+  action: 'reset' | 'tag-quality' | 'server-disconnect',
+  data?: Record<string, unknown>,
+) {
+  const response = await request.post(`/api/v1/early-warning/faults/${action}`, { data });
+  await expect(response).toBeOK();
 }
 
 const UNIT_FRUSTUM = 108;
@@ -101,7 +91,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       }
     });
 
-    await injectFault(page, 'resetFaults');
+    await injectFault(request, 'reset');
 
     // 1. ScreenListPage: seeded screen, search, view toggle, create/rename/delete
     await page.goto('/');
@@ -286,16 +276,20 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     ]);
     await expect(page.getByTestId('equip-tag-1010')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
+    await page.getByRole('button', { name: '复位当前视角' }).click();
 
-    await clickUnitEquipment(page, canvasBox, 'T1301', [
+    await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'T1301', [
+      [13.5, 11.5, -12],
+      [14.4, 9.6, -11.4],
       [13.5, 7.2, -12],
       [13.5, 6.3, -12],
       [13.5, 10.2, -12],
     ]);
     await expect(page.getByTestId('equip-tag-1008')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
+    await page.getByRole('button', { name: '复位当前视角' }).click();
 
-    await clickUnitEquipment(page, canvasBox, 'R1201', [
+    await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'R1201', [
       [-0.8, 21.0, -9.2],
       [-0.8, 17.0, -9.2],
       [0.8, 25.0, -10.8],
@@ -315,13 +309,13 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await drawer.getByRole('button', { name: '外观' }).click();
 
     // 7. Fault injection: single tag Bad (1002) + serverId 1 disconnect while serverId 2 (V1303 / 2001) remains Good
-    await injectFault(page, 'injectTagQuality', { tagId: 1002, quality: 'Bad' });
+    await injectFault(request, 'tag-quality', { tagId: 1002, quality: 'Bad' });
 
     await expect(page.getByTestId('equip-tag-1002')).toHaveClass(/is-fault/);
     await expect(page.getByTestId('equip-tag-1002')).toContainText('Bad');
     await expect(page.getByTestId('equip-tag-1001')).toContainText('Good');
 
-    await injectFault(page, 'injectServerDisconnect', {
+    await injectFault(request, 'server-disconnect', {
       serverId: 1,
       connected: false,
       errorMessage: 'OPC Server 1 disconnected',
@@ -346,7 +340,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-2001')).toContainText('在线');
 
     // Reset faults and verify R1201 recovers
-    await injectFault(page, 'resetFaults');
+    await injectFault(request, 'reset');
 
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
     await page.getByRole('button', { name: '复位当前视角' }).click();

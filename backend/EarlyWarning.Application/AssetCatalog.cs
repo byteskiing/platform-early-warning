@@ -21,6 +21,8 @@ public sealed class AssetCatalog
 
     public bool Contains(int assetId) => IsWithin(assetId, rootAssetId);
 
+    public IEnumerable<int> Within(int assetId) => assets.Keys.Where(id => IsWithin(id, assetId));
+
     public bool IsWithin(int assetId, int ancestorId)
     {
         var visited = new HashSet<int>();

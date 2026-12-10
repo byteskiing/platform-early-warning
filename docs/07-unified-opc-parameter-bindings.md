@@ -24,7 +24,7 @@ flowchart LR
     E -->|"服务器与 Tag 采集配置"| G["OPC Gateway"]
     R -->|"现场卡片与已解析的 Tag ID"| P["CompositeDataProvider"]
     G -->|"实时值、质量、连接状态"| P
-    T --> M["独立内存 Mock"]
+    T --> M["Mock Server"]
     M -->|"模拟配置与数据"| P
     P --> F["用户设计的完整版驾驶舱"]
     P -->|"现场趋势请求"| R
@@ -35,7 +35,7 @@ flowchart LR
 
 ## 2. 前端开发如何声明参数
 
-在 Early Warning 仓库的 `templates/coal-to-olefins.json` 维护画面模板，由 EarlyWarning.Api 随构建打包。模板记录卡片的 ID、区域、显示类型和参数引用。原布局继续由 React 组件维护，区域内的同类卡片从配置渲染。现场前端从 `runtime-config` 获取模板和解析结果，因此导表和显示使用同一服务版本的定义。独立演示随前端打包同一份模板，由 Mock 组装运行配置。
+在 Early Warning 仓库的 `templates/coal-to-olefins.json` 维护画面模板，由 EarlyWarning.Api 随构建打包。模板记录卡片的 ID、区域、显示类型和参数引用。React 组件维护画面布局，卡片通过运行清单取得声明的参数。现场前端从 `runtime-config` 获取模板和解析结果，因此导表和显示使用同一服务版本的定义。Mock Server 读取同一模板生成演示运行配置。
 
 气化炉温度原来在 `LeftOperationsPanel` 用模拟 Tag `1002` 读值。改造时把原来的温度行提取为通用组件，把引用写进模板。下面的仪表和趋势有不同的卡片 ID，共用同一个参数。 [原温度行](../frontend/src/screens/coal-to-olefins/components/LeftOperationsPanel.tsx)
 
@@ -188,15 +188,15 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 | 模式 | 数据来源 | 使用场景 |
 | --- | --- | --- |
-| 演示（Demo） | 目录、运行配置、OPC 实时和历史、隐患及智能体都由 Mock 提供 | 客户演示、单独启动前端。数据齐全，统一显示「演示数据」 |
-| 联调（Hybrid） | 通过集中配置按域启用真实来源。首批启用现场目录与配置、OPC 实时和历史、隐患读取，智能体可暂用 Mock | 开发和测试环境逐批迁移。页面标明「联调」，使用 Mock 的面板或点位单独标明来源 |
+| 演示（Demo） | Mock Server 提供目录、运行配置、OPC 实时和历史、隐患及智能体 | 从 BAT 一键启动。画面显示「演示数据」 |
+| 联调（Hybrid） | 目录、运行配置、OPC 和隐患使用真实来源。平台开发配置可为明确未绑定的 OPC 点启用 Mock | 开发和测试环境逐批迁移。页面标明「联调」，使用 Mock 的点位单独标明来源 |
 | 现场（Real） | 已接入能力走真实来源，未接入能力和未绑定点分别显示状态 | 正式站点。源缺失、无权限、断线、坏质量或缺少历史时展示相应状态 |
 
 `CompositeDataProvider` 维护 `screens`、`opc`、`warning`、`agent` 的集中配置。实施时处理以下依赖。
 
 - `screens` 决定驾驶舱列表、实例 ID 和运行配置来源，现场域使用真实驾驶舱上下文。真实 OPC 与真实隐患需要现场实例。以 Mock 目录启动的演示走演示上下文。
 - 同一个 OPC 点的实时值和历史使用同一来源及绑定版本。真实路径继续由 EarlyWarning.Api 解析语义键和历史权限，由 Gateway 提供值。`warning: real` 首批接入 `/hazards` 和事件历史的读取能力。演示里的触发和恢复操作在 Mock 内完成，真实处置使用 Float Assistant 的授权入口。
-- 现有 `setMode` 可以分别更新 OPC、隐患和智能体模式，但 `listScreens` 仍读取 `dataMode.opc`，目录写操作当前走 Mock。实施时分别明确目录读写能力和配置来源，由同一个模式配置约束视图、目录、订阅和历史。各域只按已经接通的 API 启用。 [现有 Provider 路由](../frontend/src/providers/compositeDataProvider.ts) · [现有现场接口](../backend/EarlyWarning.Api/Controllers/ScreensController.cs)
+- 独立入口使用完整 Mock。平台入口使用真实画面和运行配置，订阅、历史及隐患受真实上下文约束。 [Provider 路由](../frontend/src/providers/compositeDataProvider.ts) · [现场接口](../backend/EarlyWarning.Api/Controllers/ScreensController.cs)
 
 **OPC 分批换绑。** 现场可先为导出表中的一批参数填实际 Tag，已绑定项更新，其他项显示「未配置」。联调环境可额外选定需要演示的场景或逻辑点位，由 Mock 为这些尚未绑定的点提供占位值和历史，并在画面标注「演示」。判断依据是实际配置明确返回未绑定且该点在联调占位范围中。绑定应用后，下一次配置刷新同时把该点的实时和历史切到真实来源，清掉原模拟值。生产接入验收后移出占位范围。真实点发生无权限、坏质量、断线或历史缺失时保持真实状态，与未绑定占位分别处理。
 
@@ -204,9 +204,9 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 ### 目录、打包和退役
 
-- 浏览器 Mock 放在与 `frontend/`、`backend/` 平级的 `mock/`。迁移 `seedData`、`opcSimulator` 和 `faultInjector` 的模拟核心，以及组件内的演示数据。`mock/index.ts` 导出创建 Provider 的入口。业务前端只由 `providers/mockBridge.ts` 延迟加载，公共契约和画面模板由两侧共享。静态测试限制组件直接引用 Mock 目录。
-- 独立前端用 `npm run dev:standalone` 启动并加载浏览器 Mock。平台 dev 可以并行启动真实 API，通过联调配置逐域接入。IIS 演示发布为包含 Mock 分包的静态前端，运行时配置启用演示入口。正式发布使用构建阶段排除 Mock 的前端产物，验收时检查产物与入口。演示入口的运行时开关只控制是否可选，构建配置决定产物包含哪些代码。
-- 当前 `mock-server/` 提供 HTTP 和 SignalR 测试。浏览器 Mock 的故障注入和独立启动测试完成后，迁移现有 8299 端口用例。真实 SignalR 的连接、授权、快照和重连继续在隔离的 Gateway 环境验证。三种环境验证通过后退役 8299 的运行依赖、旧启动脚本中的服务拉起和 `EarlyWarningMockUrl` 注入，同步更新模块协作指引与演示手册。最终退役 Mock 时移除独立目录、桥接和模式配置，画面模板和现场 Provider 继续使用。 [现有 Mock 模拟器](../mock-server/opcSimulator.mjs) · [现有测试启动配置](../frontend/playwright.config.ts) · [现有 IIS Mock 注入](../../../utilities/DevStackLauncher/Deployment/Installer.Deployment.cs)
+- `mock-server/` 统一维护演示点位、历史、隐患、智能体、告警和故障注入，通过 HTTP 和 SignalR 提供数据。Mock Provider 调用服务，Mock Server 从共享模板解析演示逻辑点。前端卡片和设备组件读取 Provider 结果。
+- `start-mock-demo.bat` 一键启动前端与 8299 Mock Server。平台开发使用同源代理访问本机 Mock Server。正式构建排除 Mock 客户端与入口。 [启动和 IIS 配置](03-mock-server-and-local-dev.md)
+- 坏点与断线用例使用 Mock Server 故障接口。真实 SignalR 的连接、授权、快照与重连在隔离 Gateway 验证。 [Mock 模拟器](../mock-server/opcSimulator.mjs) · [测试启动配置](../frontend/playwright.config.ts)
 
 ## 8. 实施和切换顺序
 
@@ -215,7 +215,7 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 | 1 | Early Warning | 统一完整版画面入口和逻辑参数读取，先保持现有演示可用。用同一张炉温卡验收模拟数据与真实配置的视图契约。 |
 | 2 | Equipment | 在现有参数目录内添加批量解析、预览应用和批次记录。确保单资产编辑与批量应用共享版本检查。用两个资产验证其中一行失败时整批无写入。 |
 | 3 | Early Warning | 打包 `coal-to-olefins` 模板，扩展场景参数模板引用，从同一个模板生成运行清单和 Excel。用 `R1201 / GASIFIER_TEMP` 跑通导出、换绑、同一张卡切真实值及历史，再逐批接入其余参数。场景、隐患和显示设置继续由原有画面草稿管理。 |
-| 4 | Early Warning | 将模拟逻辑迁至独立 `mock/`，接入按域联调、独立启动和 IIS 演示产物。迁移故障测试，三种环境验证后退役独立 Mock 运行进程。 |
+| 4 | Early Warning | 将模拟逻辑集中在 `mock-server/`，接入逐点联调与一键离线启动。通过服务接口验证坏点、断线和历史。 |
 | 5 | 部署与数据 | 看齐各环境的资产、参数模板和采集点，处理已有驾驶舱绑定，部署受影响服务并验收。生产变更使用所属模块自己的迁移和部署流程。 |
 
 **已有驾驶舱的切换。** 空环境直接使用新模板。已有实例先从 Early Warning 的生效版本导出场景、参数、资产、Tag ID 和显示限值，按当前 Equipment 目录生成迁移预览。同一参数已有同值绑定时复用，空绑定时通过批次补齐，存在不同映射或多个画面争用同一参数实例时逐项核对。现场的限值保留在画面侧。确认迁移后的结果再切到统一读取，并在同一次切换关闭旧的 OPC Tag 写入入口。已有历史记录保留供核对，新生效版本的物理 Tag 由 Equipment 解析。旧 Excel 重新从新入口下载。数据迁移通过独立的受审操作执行，EF 迁移仅提交 schema。
@@ -229,8 +229,8 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 | 验收项 | 预期结果 |
 | --- | --- |
 | 自动导出 | 模板新增一张引用已有参数的标准卡后页面渲染新卡，Excel 同一参数仍一行。引用另一个已定义但未绑定的参数时，Excel 自动多一行。 |
-| 完整界面与演示 | 三种模式均使用用户设计的完整版画面。单独启动前端及 IIS 演示产物时，Mock 提供全套演示数据，无需额外 Mock 服务。正式产物的构建结果不包含 Mock 数据和入口。 |
-| 按域与点位逐步接入 | 联调时真实炉温与演示智能体可同时显示，演示范围明确可见。已选定的未绑定温度点可在联调演示，应用真实绑定后实时和趋势一起切换。断开真实来源后显示异常状态，其他点继续更新。 |
+| 完整界面与演示 | 三种模式均使用完整版画面。独立 Demo 一键启动前端和 Mock Server，独立依赖包可离线恢复。演示无需平台服务。正式产物排除 Mock 客户端、入口和数据。 |
+| 按点位逐步接入 | 联调时真实炉温与模拟未绑定点可同时显示，演示范围明确可见。已选定的未绑定温度点可在联调演示，应用真实绑定后实时和趋势一起切换。断开真实来源后显示异常状态，其他点继续更新。 |
 | 不同站点 | 两张驾驶舱使用同一画面模板，不同站点或设备绑定不同 Tag。切换驾驶舱时值、质量和订阅按实际资产分开。 |
 | 预览边界 | 空白保留。单位、类型、资产越界、权限不足、未知键、重复行和过期文件返回相应问题。预览阶段实时订阅保持当前版本。 |
 | 原子与并发 | 混合有效和无效行时均保持原绑定。两个批次并发修改同一参数组时一个提交，另一个返回冲突。已提交批次的重试返回同一回执。 |

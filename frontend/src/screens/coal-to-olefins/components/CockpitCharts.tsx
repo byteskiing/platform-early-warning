@@ -94,13 +94,13 @@ export function NeedleGauge({
   className = '',
   children,
 }: {
-  value: number;
+  value: number | null;
   min?: number;
   max?: number;
   className?: string;
   children?: ReactNode;
 }) {
-  const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  const ratio = value === null ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min)));
   const [nx, ny] = polar(60, 62, 32, ratio);
 
   return (
@@ -115,7 +115,7 @@ export function NeedleGauge({
           const [x2, y2] = polar(60, 62, 43, tick);
           return <line className="needle-gauge-tick" key={tick} x1={x1} y1={y1} x2={x2} y2={y2} />;
         })}
-        <line className="needle-gauge-needle" x1="60" y1="62" x2={nx} y2={ny} />
+        {value !== null && <line className="needle-gauge-needle" x1="60" y1="62" x2={nx} y2={ny} />}
         <circle className="needle-gauge-hub" cx="60" cy="62" r="4" />
       </svg>
       <div className="needle-gauge-center">{children}</div>
@@ -128,25 +128,25 @@ export function RingProgress({
   className = '',
   children,
 }: {
-  value: number;
+  value: number | null;
   className?: string;
   children?: ReactNode;
 }) {
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
-  const clamped = Math.min(100, Math.max(0, value));
+  const clamped = Math.min(100, Math.max(0, value ?? 0));
   return (
     <div className={`ring-progress ${className}`.trim()}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className="ring-track" cx="50" cy="50" r={radius} />
         <circle className="ring-guide" cx="50" cy="50" r="34" />
-        <circle
+        {value !== null && <circle
           className="ring-value"
           cx="50"
           cy="50"
           r={radius}
           strokeDasharray={`${(clamped / 100) * circumference} ${circumference}`}
-        />
+        />}
       </svg>
       <div className="ring-progress-center">{children}</div>
     </div>

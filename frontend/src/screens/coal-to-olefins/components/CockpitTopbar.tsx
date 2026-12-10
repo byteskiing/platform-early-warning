@@ -1,3 +1,4 @@
+import { isStandaloneMock } from '@/providers/runtimeConfig';
 import { ArrowLeft, Bell } from 'lucide-react';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
@@ -5,7 +6,9 @@ interface CockpitTopbarProps {
   alertActive: boolean;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
-  onToggleAlert: () => void;
+  hasMockPoints: boolean;
+  dataIssue?: string;
+  onToggleAlert?: () => void;
 }
 
 export function CockpitTopbar({
@@ -13,6 +16,8 @@ export function CockpitTopbar({
   transportStatus,
   onBack,
   onToggleAlert,
+  hasMockPoints,
+  dataIssue,
 }: CockpitTopbarProps) {
   return (
     <header className="topbar">
@@ -24,7 +29,7 @@ export function CockpitTopbar({
         <div className="top-summary">
           <span>
             <i className={`live-dot ${transportStatus !== 'connected' ? 'is-offline' : ''}`} />
-            {transportStatus === 'connected' ? '系统运行中' : transportStatus === 'reconnecting' ? '重连中' : '链路断开'}
+            {dataIssue ?? (transportStatus === 'connected' ? '系统运行中' : transportStatus === 'reconnecting' ? '重连中' : '链路断开')}
           </span>
           <b />
           <span>
@@ -32,7 +37,7 @@ export function CockpitTopbar({
           </span>
         </div>
 
-        <span data-testid="data-mode-pill">Mock 演示</span>
+        <span data-testid="data-mode-pill">{isStandaloneMock ? 'Mock 演示' : hasMockPoints ? '联调' : '现场'}</span>
         <button type="button" className="top-icon-btn" onClick={onBack} aria-label="返回驾驶舱列表">
           <ArrowLeft size={16} />
         </button>
@@ -41,8 +46,9 @@ export function CockpitTopbar({
           type="button"
           className="top-icon-btn"
           onClick={onToggleAlert}
-          aria-label={alertActive ? '通知，1 条当前隐患，点击切换' : '通知，无当前隐患，点击触发模拟预警'}
-          title={alertActive ? '当前存在工艺预警（点击恢复）' : '点击触发氧煤比预警演练'}
+          disabled={!onToggleAlert}
+          aria-label={alertActive ? '通知，1 条当前隐患，点击切换' : onToggleAlert ? '通知，无当前隐患，点击触发模拟预警' : '通知，无当前隐患'}
+          title={alertActive ? '当前存在工艺预警（点击恢复）' : onToggleAlert ? '点击触发氧煤比预警演练' : '无当前隐患'}
         >
           <Bell size={16} />
           {alertActive && <i>1</i>}

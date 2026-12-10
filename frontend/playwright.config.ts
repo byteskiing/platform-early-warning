@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { chromium, defineConfig } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const frontendPort = process.env.EARLY_WARNING_E2E_FRONTEND_PORT || '5199';
+const mockPort = process.env.EARLY_WARNING_E2E_MOCK_PORT || '8299';
+const frontendUrl = `http://127.0.0.1:${frontendPort}`;
+const mockUrl = `http://127.0.0.1:${mockPort}`;
 
 function resolveBrowserChannel(): string | undefined {
   if (process.env.PLAYWRIGHT_BROWSER_CHANNEL) {
@@ -38,7 +42,7 @@ export default defineConfig({
   },
   reporter: [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:5199',
+    baseURL: frontendUrl,
     headless: true,
     channel: resolveBrowserChannel(),
     viewport: { width: 1440, height: 900 },
@@ -56,9 +60,18 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'npm run dev:standalone',
+      command: 'node server.mjs',
+      cwd: path.resolve(__dirname, '../mock-server'),
+      url: `${mockUrl}/health`,
+      env: { EARLY_WARNING_MOCK_HOST: '127.0.0.1', EARLY_WARNING_MOCK_PORT: mockPort },
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: 'npm run dev:standalone -- --host 127.0.0.1',
       cwd: __dirname,
-      url: 'http://127.0.0.1:5199',
+      url: frontendUrl,
+      env: { EARLY_WARNING_PORT: frontendPort, EARLY_WARNING_MOCK_URL: mockUrl },
       reuseExistingServer: false,
       timeout: 60_000,
     },

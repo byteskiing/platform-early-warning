@@ -1,9 +1,7 @@
 import { create } from 'zustand';
 import type {
   AgentRunDto,
-  DataDomain,
   DomainSourceMode,
-  EarlyWarningDataMode,
   OpcBatchUpdate,
   OpcConnectionStateDto,
   RuntimeCardView,
@@ -18,12 +16,13 @@ import type {
   TwinFocusLevel,
   TwinViewMode,
 } from '@/contracts/scene-controller.contract';
-import { resolveTagServerId } from '@/screens/coal-to-olefins/points';
-import { initialSourceMode } from '@/providers/runtimeConfig';
+
+export function pointIdentity(sceneKey: string, parameterKey: string): string {
+  return `${sceneKey.toLowerCase()}/${parameterKey}`;
+}
 
 const OPC_BAD_UNCERTAIN_MASK = 0xc0000000;
 
-const DEFAULT_MODE = initialSourceMode();
 
 export interface TagHealthResolution {
   tag?: TagValueDto;
@@ -45,12 +44,13 @@ export interface ScreenRuntimeState {
 }
 
 export interface EarlyWarningState {
-  dataMode: EarlyWarningDataMode;
   screens: ScreenSummaryDto[];
   runtimeConfig: ScreenRuntimeState | null;
   pointIndex: Map<string, RuntimePointView>;
   tagsById: Record<number, TagValueDto>;
   serverStatesById: Record<number, OpcConnectionStateDto>;
+  mockTagsById: Record<number, TagValueDto>;
+  mockServersById: Record<number, OpcConnectionStateDto>;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   warnings: WarningEventDto[];
   activeWarning: WarningEventDto | null;
@@ -60,12 +60,12 @@ export interface EarlyWarningState {
   viewMode: TwinViewMode;
   selectedEquipCode: string | null;
 
-  setDomainMode: (domain: DataDomain, mode: DomainSourceMode) => void;
   setFocusLevel: (level: TwinFocusLevel) => void;
   setSelectedUnit: (unitId: GasificationUnitId) => void;
   setViewMode: (mode: TwinViewMode) => void;
   setSelectedEquipCode: (code: string | null) => void;
-  applyOpcBatch: (batch: OpcBatchUpdate) => void;
+  applyOpcBatch: (batch: OpcBatchUpdate, source?: DomainSourceMode) => void;
+  invalidateOpcSource: (source: DomainSourceMode) => void;
   setTransportStatus: (status: 'connected' | 'reconnecting' | 'disconnected') => void;
   setWarnings: (warnings: WarningEventDto[]) => void;
   setAgentRun: (run: AgentRunDto | null) => void;
@@ -73,23 +73,17 @@ export interface EarlyWarningState {
   setRuntimeConfig: (runtime: ScreenRuntimeState | null) => void;
   upsertScreen: (screen: ScreenSummaryDto) => void;
   removeScreen: (id: string) => void;
-  resolveTagHealth: (tagId: number, configuredServerId?: number) => TagHealthResolution;
+  resolveTagHealth: (tagId: number, configuredServerId?: number, source?: DomainSourceMode) => TagHealthResolution;
 }
 
-export { resolveTagServerId };
-
 export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
-  dataMode: {
-    screens: DEFAULT_MODE,
-    opc: DEFAULT_MODE,
-    warning: DEFAULT_MODE,
-    agent: DEFAULT_MODE,
-  },
   screens: [],
   runtimeConfig: null,
   pointIndex: new Map<string, RuntimePointView>(),
   tagsById: {},
   serverStatesById: {},
+  mockTagsById: {},
+  mockServersById: {},
   transportStatus: 'disconnected',
   warnings: [],
   activeWarning: null,
@@ -99,14 +93,6 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   viewMode: '3d',
   selectedEquipCode: null,
 
-  setDomainMode: (domain, mode) =>
-    set((state) => ({
-      dataMode: {
-        ...state.dataMode,
-        [domain]: mode,
-      },
-    })),
-
   setFocusLevel: (focusLevel) => set({ focusLevel }),
 
   setSelectedUnit: (selectedUnit) => set({ selectedUnit }),
@@ -115,26 +101,21 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
 
   setSelectedEquipCode: (selectedEquipCode) => set({ selectedEquipCode }),
 
-  applyOpcBatch: (batch) =>
+  applyOpcBatch: (batch, source = 'real') =>
     set((state) => {
-      const nextTags = batch.tags.length > 0 ? { ...state.tagsById } : state.tagsById;
-      for (const tag of batch.tags) {
-        nextTags[tag.tagId] = tag;
-      }
-
-      const nextServers =
-        batch.connectionStates.length > 0
-          ? { ...state.serverStatesById }
-          : state.serverStatesById;
-      for (const server of batch.connectionStates) {
-        nextServers[server.serverId] = server;
-      }
-
-      return {
-        tagsById: nextTags,
-        serverStatesById: nextServers,
-      };
+      const tagsKey = source === 'mock' ? 'mockTagsById' : 'tagsById';
+      const serversKey = source === 'mock' ? 'mockServersById' : 'serverStatesById';
+      const tags = { ...state[tagsKey] };
+      for (const tag of batch.tags) tags[tag.tagId] = tag;
+      const servers = { ...state[serversKey] };
+      for (const server of batch.connectionStates) servers[server.serverId] = server;
+      return { [tagsKey]: tags, [serversKey]: servers };
     }),
+
+  invalidateOpcSource: (source) => set((state) => {
+    const key = source === 'mock' ? 'mockTagsById' : 'tagsById';
+    return { [key]: Object.fromEntries(Object.entries(state[key]).map(([id, tag]) => [id, { ...tag, sourceInvalidated: true }])) };
+  }),
 
   setTransportStatus: (transportStatus) => set({ transportStatus }),
 
@@ -149,18 +130,24 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   setScreens: (screens) => set({ screens }),
 
   setRuntimeConfig: (runtime) =>
-    set({
-      runtimeConfig: runtime,
-      // A new runtime version invalidates stale per-point values and history
-      // caches; the runtime hook restarts the OPC subscription afterwards.
-      pointIndex: new Map(
-        (runtime?.points ?? []).map((point) => [
-          `${point.sceneKey.toLowerCase()}/${point.parameterKey}`,
-          point,
-        ]),
-      ),
-      tagsById: {},
-      serverStatesById: {},
+    set((state) => {
+      const pointIndex = new Map((runtime?.points ?? []).map((point) => [
+        pointIdentity(point.sceneKey, point.parameterKey), point,
+      ]));
+      const keepReal = new Set<number>();
+      const keepMock = new Set<number>();
+      if (runtime?.screenId === state.runtimeConfig?.screenId) {
+        for (const [key, next] of pointIndex) {
+          const prior = state.pointIndex.get(key);
+          if (next.tagId != null && prior?.tagId === next.tagId && prior.source === next.source &&
+              prior.referenceRevision === next.referenceRevision) {
+            (next.source === 'mock' ? keepMock : keepReal).add(next.tagId);
+          }
+        }
+      }
+      const keep = (tags: Record<number, TagValueDto>, ids: Set<number>) =>
+        Object.fromEntries(Object.entries(tags).filter(([id]) => ids.has(Number(id))));
+      return { runtimeConfig: runtime, pointIndex, tagsById: keep(state.tagsById, keepReal), mockTagsById: keep(state.mockTagsById, keepMock) };
     }),
 
   upsertScreen: (screen) =>
@@ -178,14 +165,12 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       screens: state.screens.filter((item) => item.id !== id),
     })),
 
-  resolveTagHealth: (tagId, configuredServerId) => {
-    const { tagsById, serverStatesById } = get();
+  resolveTagHealth: (tagId, configuredServerId, source = 'real') => {
+    const state = get();
+    const tagsById = source === 'mock' ? state.mockTagsById : state.tagsById;
+    const serverStatesById = source === 'mock' ? state.mockServersById : state.serverStatesById;
     const tag = tagsById[tagId];
-    if (!tag) {
-      return { isHealthy: false, reason: 'No telemetry received' };
-    }
-
-    const serverId = tag.source?.serverId ?? configuredServerId ?? resolveTagServerId(tag);
+    const serverId = tag?.source?.serverId ?? configuredServerId ?? 0;
     const serverState = serverStatesById[serverId];
     if (serverState && serverState.isConnected === false) {
       return {
@@ -195,6 +180,9 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
         reason: serverState.errorMessage || `OPC Server ${serverId} disconnected`,
       };
     }
+
+    if (!tag) return { serverState, isHealthy: false, reason: '等待读数' };
+    if (tag.sourceInvalidated) return { tag, serverState, isHealthy: false, reason: '链路已断开' };
 
     const hasBadOrUncertainStatus = ((tag.statusCode >>> 0) & OPC_BAD_UNCERTAIN_MASK) !== 0;
     if (tag.quality !== 'Good' || hasBadOrUncertainStatus) {

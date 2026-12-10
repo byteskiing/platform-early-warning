@@ -12,17 +12,22 @@ npm --version
 pwsh --version
 ```
 
-单独克隆 `early-warning` 仓库即可运行 Mock 演示，不需要其他平台仓库。首次双击启动脚本时会安装缺失的 npm 依赖，需要访问配置的 npm 包源；依赖安装完成后运行演示不需要连接平台服务。平台集成模式仍需完整工作区。
+在联网的 Windows x64 机器上用 `Pack` 准备离线依赖包。复制压缩包到同一版本的单仓检出，执行 `Restore`，然后使用 BAT 启动。两个操作都要求 Node.js 24。
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Pack -Archive D:/transfer/early-warning-dependencies.zip
+pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Restore -Archive D:/transfer/early-warning-dependencies.zip
+```
 
 ## 启动演示
 
-双击仓库根目录的 `start-mock-demo.bat`。窗口显示 `Mock demo is ready` 后会自动打开浏览器；如果没有打开，请访问 [http://localhost:5199/](http://localhost:5199/)。脚本在后台启动两个服务，关闭启动窗口不会停止服务。结束演示时双击同目录下的 `stop-mock-demo.bat`；停止脚本只关闭由启动脚本记录的进程。
+双击仓库根目录的 `start-mock-demo.bat`。窗口显示 `Mock demo is ready` 后会自动打开浏览器；如果没有打开，请访问 [http://127.0.0.1:5199/](http://127.0.0.1:5199/)。脚本在后台启动两个服务，关闭启动窗口不会停止服务。结束演示时双击同目录下的 `stop-mock-demo.bat`；停止脚本只关闭由启动脚本记录的进程。
 
 启动脚本使用本机端口 `8299` 和 `5199`。如果端口已被其他程序占用，先处理占用再启动；脚本不会停止其他程序。启动失败时请查看 `early-warning\logs\mock-demo` 下的日志，安装依赖后重新启动。
 
 独立模式固定使用 Mock，前端请求代理至本机 `8299` 端口。可访问 [健康检查](http://127.0.0.1:8299/health) 确认 Mock 服务已启动。
 
-平台开发模式只需启动 Mock 服务：双击 `start-mock-server.bat`，结束时双击 `stop-mock-server.bat`。首次使用会安装缺失的 Mock 服务依赖。这两个脚本不会启动或停止前端，日志保存在 `logs/mock-server/`。
+平台开发模式只需启动 Mock 服务：双击 `start-mock-server.bat`，结束时双击 `stop-mock-server.bat`。先恢复离线依赖。这两个脚本不会启动或停止前端，日志保存在 `logs/mock-server/`。
 
 ## 操作演示
 
@@ -32,7 +37,7 @@ pwsh --version
 4. 点击顶部铃铛触发氧煤比模拟预警，观察预警和分析区域；再次点击铃铛恢复正常状态。也可在界面中打开 **智能问答**，输入问题体验模拟回复。
 5. 返回列表可新建、重命名或删除演示驾驶舱。列表和预警状态存放在 Mock 服务的内存中，重启服务后会恢复初始数据；请勿将演示中创建的数据当作持久记录。
 
-问答回复来自模拟服务，分析演示还包含前端预设内容，不依赖真实 AI 服务。默认展示的部分画面内容是示例数据，并非全部由实时点位驱动。
+问答回复、演示分析结果、模拟点位和历史由 Mock Server 提供。
 
 ## 停止与重置
 
@@ -45,7 +50,7 @@ pwsh --version
 | `node` 或 `npm` 无法识别 | 安装符合上述版本要求的 Node.js，重新打开 PowerShell。 |
 | 找不到 `ws` 或前端依赖 | 按“准备”中的步骤安装依赖，确认运行命令时位于指定目录。 |
 | 地址无法打开或端口被占用 | 检查两个窗口是否仍在运行，并查看终端报错；使用启动输出中的前端地址。 |
-| 页面打开但显示重连或链路断开 | 先检查 `http://127.0.0.1:8299/health`，确认 Mock 服务启动；检查三个数据域是否为 Mock，然后刷新页面。列表初始卡片本身不能证明 Mock 服务已连接。 |
+| 页面打开但显示重连或链路断开 | 检查 `http://127.0.0.1:8299/health` 和启动日志，确认 Mock 服务启动后刷新页面。 |
 | 3D 画面不显示 | 使用支持 WebGL 的浏览器并检查硬件加速；可先切换到 2D 视图。 |
 
 若需要故障注入、接口和自定义 Mock 地址，请参阅 [Mock 服务与本地开发](../03-mock-server-and-local-dev.md)。该文档面向开发和测试人员。

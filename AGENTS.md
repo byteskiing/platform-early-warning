@@ -14,11 +14,11 @@
 
 ## 数据源与 OPC
 
-- 配置了 IIS Mock 服务的站点可从驾驶舱目录切换整套数据源。切换时停止旧订阅、清除旧数据并丢弃旧回调。现场模式按 API 返回的生效配置订阅点位，`points.ts` 中的模拟点表用于 Mock 演示。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
+- 独立 BAT 启动全量 Mock。平台开发只为清单内明确未绑定的点启用 Mock，占位变化时更新受影响订阅、清除旧数据并丢弃旧回调。现场模式按 API 返回的生效配置订阅点位。模拟数据和故障逻辑统一在 `mock-server/` 维护。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
 - OPC 断线按服务器隔离，点位质量异常按点位隔离。其他服务器、健康点位和 3D 交互继续运行。保留实时更新的按点合并和断线状态的即时提交。故障注入在本地 Mock 服务中验证。
 
 ## 本地验证
 
 - 在 `frontend/` 运行 `npm run typecheck` 和 `npm test`，覆盖类型、Provider、Store 与静态不变量。行为变更应补充对应的回归用例。
 - 需要浏览器调试或用户明确要求时，在平台工作区内从 `frontend/` 运行 `npm run test:e2e`。现有 Playwright 配置会启动 Mock 服务和前端开发服务器，需预留 `8299` 和 `5199` 端口。
-- 双击 `start-mock-demo.bat` 启动独立 Mock 演示，双击 `stop-mock-demo.bat` 停止。故障注入步骤见 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。
+- 恢复离线依赖后，双击 `start-mock-demo.bat` 启动独立 Mock 演示，双击 `stop-mock-demo.bat` 停止。故障注入步骤见 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。

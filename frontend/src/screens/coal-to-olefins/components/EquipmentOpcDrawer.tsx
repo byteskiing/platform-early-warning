@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
 import type {
   HistoryRangePreset,
@@ -8,13 +8,14 @@ import type {
   EquipmentInspectionMode,
   TwinFocusLevel,
 } from '../../../contracts/scene-controller.contract';
-import { compositeDataProvider } from '../../../providers/compositeDataProvider';
-import { useEarlyWarningStore } from '../../../stores/earlyWarningStore';
-import { EQUIP_TO_ASSET, KEY_POINTS } from '../points';
+import { EQUIPMENT_PRESENTATION } from '../points';
+import { usePointHistory, useRuntimeReadings } from './runtimeReadings';
 import { StatusPill } from './AgentAvatar';
 import { TrendChart } from './CockpitCharts';
 
 type InspectableEquipCode = 'R1201' | 'T1301' | 'X1301';
+
+const SHARED_SCENES: Record<string, string> = { V1207A: 'R1201', V1207B: 'R1201', V1210: 'R1201', V1305: 'V1303', V1309: 'V1403', 'R-03': 'R-02' };
 
 const INSPECTABLE_EQUIP: ReadonlySet<string> = new Set(['R1201', 'T1301', 'X1301']);
 const INSPECTION_MODES: Array<{ key: EquipmentInspectionMode; label: string }> = [
@@ -32,7 +33,6 @@ const CLIP_RANGES: Record<InspectableEquipCode, { min: number; max: number; defa
 interface EquipmentOpcDrawerProps {
   equipCode: string | null;
   focusLevel: TwinFocusLevel;
-  /** Runtime-resolved point table; falls back to the static demo table. */
   points?: KeyPointConfig[];
   onClose: () => void;
   onEnterUnitView: () => void;
@@ -42,37 +42,21 @@ interface EquipmentOpcDrawerProps {
 export function EquipmentOpcDrawer({
   equipCode,
   focusLevel,
-  points,
+  points = [],
   onClose,
   onEnterUnitView,
   onSetInspection,
 }: EquipmentOpcDrawerProps) {
-  const tagsById = useEarlyWarningStore((s) => s.tagsById);
-  const serverStatesById = useEarlyWarningStore((s) => s.serverStatesById);
-  const resolveTagHealth = useEarlyWarningStore((s) => s.resolveTagHealth);
-  void tagsById;
-  void serverStatesById;
-
+  const { read, cards, pointForCard } = useRuntimeReadings(points);
   const [inspectMode, setInspectMode] = useState<EquipmentInspectionMode>('exterior');
   const [clipZ, setClipZ] = useState(0);
   const [rangePreset, setRangePreset] = useState<HistoryRangePreset>('2h');
-  const [trendSeries, setTrendSeries] = useState<number[]>([]);
-  const [trendSource, setTrendSource] = useState<string>('');
-
-  const equipMeta = equipCode ? EQUIP_TO_ASSET[equipCode] : undefined;
-
-  const source = points ?? KEY_POINTS;
-  const equipPoints = useMemo<KeyPointConfig[]>(() => {
-    if (!equipCode) return [];
-    const byEquip = source.filter((pt) => pt.equipCode === equipCode);
-    if (byEquip.length > 0) return byEquip;
-    if (equipMeta) {
-      return source.filter((pt) => equipMeta.tagIds.includes(pt.tagId));
-    }
-    return source.filter((pt) => pt.equipCode === 'R1201').slice(0, 3);
-  }, [equipCode, equipMeta, source]);
-
-  const primaryPoint = equipPoints[0];
+  const equipMeta = equipCode ? EQUIPMENT_PRESENTATION[equipCode] : undefined;
+  const scene = equipCode ? (SHARED_SCENES[equipCode] ?? equipCode) : null;
+  const equipPoints = points.filter((point) => point.equipCode === scene);
+  const trendCard = cards?.find((card) => card.region === 'equipment-details' && card.kind === 'trend' && card.sceneKey === scene);
+  const primaryPoint = trendCard ? pointForCard(trendCard.id) : equipPoints[0];
+  const history = usePointHistory(primaryPoint, rangePreset);
 
   useEffect(() => {
     if (!equipCode) return;
@@ -81,32 +65,6 @@ export function EquipmentOpcDrawer({
       setClipZ(CLIP_RANGES[equipCode as InspectableEquipCode].defaultVal);
     }
   }, [equipCode]);
-
-  useEffect(() => {
-    if (!equipCode || !primaryPoint) return;
-    // Points that lost their binding (or were never configured) have no
-    // source to query; the trend area keeps its empty state instead.
-    if (primaryPoint.bindingStatus && primaryPoint.bindingStatus !== 'bound' && primaryPoint.bindingStatus !== 'demo') {
-      setTrendSeries([]);
-      setTrendSource('');
-      return;
-    }
-    let cancelled = false;
-    compositeDataProvider
-      .queryHistoryByPoint(primaryPoint, rangePreset)
-      .then((res) => {
-        if (cancelled) return;
-        const pts = res.series[0]?.points ?? [];
-        setTrendSeries(pts.map((p) => p.value));
-        setTrendSource(res.resolvedProvider || res.resolvedSource);
-      })
-      .catch(() => {
-        if (!cancelled) setTrendSeries([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [equipCode, primaryPoint, rangePreset]);
 
   if (!equipCode) return null;
 
@@ -128,7 +86,7 @@ export function EquipmentOpcDrawer({
             {equipCode} · {equipMeta?.name || '工艺设备'}
           </h4>
           <small>
-            资产编码: {equipMeta?.assetCode || equipCode} · 介质: {equipMeta?.media || '工艺介质'}
+            {equipMeta?.media}
           </small>
         </div>
         <button type="button" className="qa-close-btn" aria-label="关闭设备抽屉" onClick={onClose}>
@@ -204,60 +162,22 @@ export function EquipmentOpcDrawer({
         )}
 
         <div className="equip-tag-list">
+          {equipPoints.length === 0 && <p role="status">暂无已声明点位</p>}
           {equipPoints.map((pt) => {
-            // Bound but not-yet-received points keep waiting; unbound rows show 未配置.
-            if (pt.bindingStatus && pt.bindingStatus !== 'bound' && pt.bindingStatus !== 'demo') {
-              return (
-                <div key={`unbound-${pt.pointKey}-${pt.equipCode}`} className="equip-tag-row" data-testid={`equip-unbound-${pt.pointKey}`}>
-                  <div className="equip-tag-top">
-                    <span>{pt.label}</span>
-                    <StatusPill tone="neutral">未配置</StatusPill>
-                  </div>
-                  <div className="equip-tag-val">
-                    <strong>—</strong>
-                    <span style={{ fontSize: 11, color: '#8aa5b5' }}>尚未绑定实际 OPC 点位</span>
-                  </div>
-                </div>
-              );
-            }
-            const health = resolveTagHealth(pt.tagId);
-            const rawVal = health.tag?.value;
-            const formattedVal =
-              typeof rawVal === 'number'
-                ? Number.isInteger(rawVal)
-                  ? rawVal.toLocaleString('en-US')
-                  : rawVal.toFixed(2)
-                : rawVal !== undefined && rawVal !== null
-                  ? String(rawVal)
-                  : pt.nominal.toString();
-            const serverLabel = health.serverState
-              ? `${health.serverState.serverName} (${health.serverState.isConnected ? '在线' : '离线'})`
-              : `OPC Server #${pt.serverId}`;
-
+            const reading = read(pt);
             return (
-              <div
-                key={pt.tagId}
-                className={`equip-tag-row ${!health.isHealthy ? 'is-fault' : ''}`}
-                data-testid={`equip-tag-${pt.tagId}`}
-              >
+              <div key={pt.pointKey} className={`equip-tag-row ${reading.value === null ? 'is-fault' : ''}`}
+                data-testid={pt.bindingStatus === 'bound' ? `equip-tag-${pt.tagId}` : `equip-unbound-${pt.pointKey}`}>
                 <div className="equip-tag-top">
-                  <span>{pt.label}</span>
-                  <StatusPill tone={health.isHealthy ? 'positive' : 'negative'}>
-                    {health.isHealthy ? 'Good' : health.tag?.quality ?? 'Bad'}
-                  </StatusPill>
+                  <span>{pt.label}{reading.mock && ' · 演示'}</span>
+                  <StatusPill tone={reading.value === null ? 'negative' : 'positive'}>{reading.value === null ? reading.status : 'Good'}</StatusPill>
                 </div>
-                <div className="equip-tag-val">
-                  <strong>
-                    {formattedVal}
-                    <small style={{ fontSize: 11, marginLeft: 4, color: '#8aa5b5' }}>{pt.unit}</small>
-                  </strong>
-                  <span style={{ fontSize: 11, color: health.isHealthy ? '#7f91a1' : '#ff8c94' }}>
-                    {health.isHealthy ? `参考 ${pt.nominal}` : health.reason || '链路/质量异常'}
-                  </span>
-                </div>
+                <div className="equip-tag-val"><strong>{reading.display}<small>{pt.unit}</small></strong></div>
                 <div className="equip-tag-meta">
-                  <span>{pt.address}</span>
-                  <span>{serverLabel}</span>
+                  <span>{reading.address}</span>
+                  {reading.server ? <span>{reading.server.serverName} · {reading.server.isConnected ? '在线' : '离线'}</span>
+                    : pt.serverId > 0 && <span>OPC Server #{pt.serverId}</span>}
+                  {reading.value !== null && <time>{reading.status}</time>}
                 </div>
               </div>
             );
@@ -281,15 +201,10 @@ export function EquipmentOpcDrawer({
                 ))}
               </div>
             </div>
-            <TrendChart
-              data={trendSeries.length >= 2 ? trendSeries : [primaryPoint.nominal, primaryPoint.nominal]}
-              target={primaryPoint.highLimit}
-              grid
-              className="text-brand"
-            />
+            {history.values.length > 1 ? <TrendChart data={history.values} grid className="text-brand" /> : <p role="status">{history.status}</p>}
             <div className="chart-axis">
               <span>-{rangePreset}</span>
-              <span>{trendSource || 'LivePreferred'}</span>
+              <span>{history.source}</span>
               <span>现在</span>
             </div>
           </div>

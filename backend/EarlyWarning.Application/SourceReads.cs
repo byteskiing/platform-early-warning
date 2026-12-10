@@ -1,26 +1,43 @@
 using System.Collections.Concurrent;
+using EarlyWarning.Domain;
 
 namespace EarlyWarning.Application;
 
 internal static class SourceReads
 {
-    public static async Task<IReadOnlyDictionary<int, SourceResult<T>>> ByAssetAsync<T>(
+    public static Task<IReadOnlyDictionary<int, SourceResult<T>>> ByAssetAsync<T>(
         IEnumerable<int> assetIds, Func<int, CancellationToken, Task<IReadOnlyList<T>>> read, CancellationToken ct)
+        => ByKeyAsync(assetIds, read, ct);
+
+    public static Task<IReadOnlyDictionary<(int AssetId, int TemplateId), SourceResult<EquipmentBatchAsset>>> ByParameterTemplateAsync(
+        IReadOnlyList<SceneBinding> scenes, ScreenTemplateCatalog template, IEquipmentBindings bindings, CancellationToken ct)
     {
-        var result = new ConcurrentDictionary<int, SourceResult<T>>();
-        await Parallel.ForEachAsync(assetIds.Distinct(), new ParallelOptions
+        var keys = scenes.GroupBy(scene => (scene.AssetId, TemplateId: scene.ParameterTemplateId!.Value))
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group
+                .SelectMany(scene => template.ParameterKeysForScene(scene.SceneKey))
+                .Distinct(StringComparer.Ordinal).ToArray());
+        return ByKeyAsync(keys.Keys, async (group, token) =>
+            (await bindings.ResolveBatchAsync(group.TemplateId, [group.AssetId], keys[group], token)).Assets, ct);
+    }
+
+    private static async Task<IReadOnlyDictionary<TKey, SourceResult<T>>> ByKeyAsync<TKey, T>(
+        IEnumerable<TKey> keys, Func<TKey, CancellationToken, Task<IReadOnlyList<T>>> read, CancellationToken ct)
+        where TKey : notnull
+    {
+        var result = new ConcurrentDictionary<TKey, SourceResult<T>>();
+        await Parallel.ForEachAsync(keys.Distinct(), new ParallelOptions
         {
             MaxDegreeOfParallelism = 4,
             CancellationToken = ct
-        }, async (assetId, token) =>
+        }, async (key, token) =>
         {
             try
             {
-                result[assetId] = new(await read(assetId, token), null);
+                result[key] = new(await read(key, token), null);
             }
             catch (EarlyWarningException e)
             {
-                result[assetId] = new([], e.Code);
+                result[key] = new([], e.Code);
             }
         });
         return result;

@@ -5,7 +5,7 @@ import { ArrowBackOutlined } from '@mui/icons-material';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { useScreenRuntime } from '../providers/screenRuntime';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
-import { resolveScreenComponent } from '../screens/registry';
+import { listScreenTemplates } from '../screens/registry';
 
 const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefinsScreen'));
 
@@ -30,9 +30,11 @@ export default function ScreenViewerPage() {
     return () => request.abort();
   }, [screenId, matchedScreen]);
 
+  const template = listScreenTemplates().find((item) => item.templateKey === screenId);
   const screen = matchedScreen ?? {
     id: screenId,
-    name: screenId === 'coal-to-olefins' ? '煤制烯烃全厂工艺智能预警驾驶舱' : screenId,
+    name: template?.label ?? screenId,
+    templateKey: template?.templateKey,
   };
   const runtime = useScreenRuntime(screen);
 
@@ -76,7 +78,7 @@ export default function ScreenViewerPage() {
         }
       >
         <CockpitScreen
-          screenId={screenId}
+          screenId={runtime.runtime?.screenId ?? screenId}
           screenName={'name' in screen ? screen.name : undefined}
           runtime={runtime}
           onBack={handleBack}

@@ -18,8 +18,7 @@ namespace EarlyWarning.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/v1/early-warning/screens/{id:guid}/bindings")]
 public sealed class BindingsController(
-    ScreenService screens, BindingManagement bindings, ScreenTemplateCatalog template,
-    IBindingWorkbook workbook, IHazardSource hazards) : ControllerBase
+    ScreenService screens, BindingManagement bindings, IHazardSource hazards) : ControllerBase
 {
     private const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -62,12 +61,7 @@ public sealed class BindingsController(
     [Produces(Xlsx)]
     public async Task<FileContentResult> Template(Guid id, CancellationToken ct)
     {
-        var requirements = await bindings.RequirementsAsync(id, ct);
-        var screen = await screens.RequireAsync(id, edit: true, ct);
-        var revision = CockpitQueries.ComputeHash(requirements.Select(requirement =>
-            $"{requirement.ReferenceKey}:{requirement.Status}:{requirement.CurrentTagId}"));
-        var bytes = workbook.Export(screen, template, revision, requirements);
-        return File(bytes, Xlsx, "opc-parameter-bindings.xlsx");
+        return File(await bindings.ExportImportAsync(id, ct), Xlsx, "opc-parameter-bindings.xlsx");
     }
 
     /// <summary>Uploads a filled workbook; valid rows stage an Equipment batch, the runtime keeps its current bindings.</summary>

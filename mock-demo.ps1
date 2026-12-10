@@ -63,31 +63,6 @@ function Wait-ForUrl($url, $process, $seconds) {
     throw "Timed out waiting for $url."
 }
 
-function Ensure-Dependencies($directory, $packages, $nodeCheck = $null) {
-    Push-Location $directory
-    try {
-        $missing = $false
-        foreach ($package in $packages) {
-            & $node -e "require.resolve(process.argv[1])" $package 2>$null
-            if ($LASTEXITCODE -ne 0) { $missing = $true; break }
-        }
-        if (-not $missing -and $nodeCheck) {
-            & $node -e $nodeCheck 2>$null
-            if ($LASTEXITCODE -ne 0) { $missing = $true }
-        }
-        if ($missing) {
-            Write-Host "Installing dependencies in $directory ..."
-            & npm.cmd install --workspaces=false --legacy-peer-deps --ignore-scripts --package-lock=false --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed in $directory." }
-            if ($nodeCheck) {
-                & $node -e $nodeCheck 2>$null
-                if ($LASTEXITCODE -ne 0) { throw "Dependency verification failed in $directory." }
-            }
-        }
-    } finally {
-        Pop-Location
-    }
-}
 
 try {
     if ($Action -eq 'stop') {
@@ -111,8 +86,11 @@ try {
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
-    Ensure-Dependencies (Join-Path $PSScriptRoot 'mock-server') @('ws') 'if (!/^8\./.test(require("ws/package.json").version)) process.exit(1)'
-    Ensure-Dependencies (Join-Path $PSScriptRoot 'frontend') @('@rsbuild/core', '@rsbuild/plugin-react', '@fontsource/noto-sans-sc/400.css', 'oidc-client-ts', 'react', 'three')
+    foreach ($dependency in 'mock-server/node_modules/ws/package.json', 'frontend/node_modules/.bin/rsbuild.cmd') {
+        if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $dependency))) {
+            throw 'Restore offline dependencies with mock-dependencies.ps1 before starting the demo.'
+        }
+    }
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     $script:entries = @()
     $env:EARLY_WARNING_MOCK_PORT = "$MockPort"
@@ -130,16 +108,16 @@ try {
     $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/api/v1/early-warning/screens" $frontend 90
     $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/" $frontend 90
     $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/static/js/main.js" $frontend 90
-    Write-Host "Mock demo is ready: http://localhost:$FrontendPort/"
+    Write-Host "Mock demo is ready: http://127.0.0.1:$FrontendPort/"
     Write-Host "Mock backend: http://127.0.0.1:$MockPort/"
     Write-Host "Mock health:  http://127.0.0.1:$MockPort/health"
     Write-Host "Logs: $stateDir"
     Write-Host 'Use stop-mock-demo.bat to stop it.'
     if (-not $NoBrowser) {
         try {
-            Start-Process "http://localhost:$FrontendPort/"
+            Start-Process "http://127.0.0.1:$FrontendPort/"
         } catch {
-            Write-Warning "Could not open the browser. Open http://localhost:$FrontendPort/ manually."
+            Write-Warning "Could not open the browser. Open http://127.0.0.1:$FrontendPort/ manually."
         }
     }
 } catch {

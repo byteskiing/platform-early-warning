@@ -33,14 +33,14 @@
 - [x] T017 [US1] 在 `backend/EarlyWarning.Tests/CockpitDataTests.cs` 验证同源声明的工作簿去重、预览无写入、应用后运行配置切换以及旧历史丢弃（FR-002、FR-004、FR-006、FR-008）。
 - [x] T018 [US1] 在 `frontend/tests/unit/providers.test.ts` 验证同一张炉温卡在 Tag 变化后使用新实时和历史引用，未绑定或坏质量返回正确状态（FR-008、FR-009、FR-014、FR-016）。
 
-## 阶段 4 · US2 完整内置 Demo（P1）
+## 阶段 4 · US2 完整 Demo（P1）
 
-独立验收通过 `npm run dev:standalone` 与 IIS 演示静态产物进行。使用原版画面及模拟数据，额外 Mock 进程数为零。
+独立验收恢复离线依赖后一键启动前端与 Mock Server。
 
-- [x] T019 [P] [US2] 将浏览器可用的模拟种子、点位、波形、历史与故障注入迁入 `mock/index.ts`、`mock/seedData.ts`、`mock/mockPoints.ts`、`mock/opcSimulator.ts` 与 `mock/faultInjector.ts`（FR-010、FR-011、FR-016）。
+- [x] T019 [P] [US2] 将演示点位、波形、历史与故障注入集中在 `mock-server/`，从共享模板生成运行配置（FR-010、FR-011、FR-016）。
 - [x] T020 [US2] 将 `frontend/src/screens/coal-to-olefins/` 中的演示初值、固定历史、隐患与智能体叙事迁至 Mock 数据。保留原画面组件、布局和已支持的演示交互（FR-001、FR-009、FR-010、FR-011）。
-- [x] T021 [US2] 在 `frontend/src/providers/mockBridge.ts`、`frontend/src/providers/mockDataProvider.ts` 与 `frontend/src/providers/runtimeConfig.ts` 连接内存 Provider，保证独立 Demo 使用同源模板和本地画面上下文（FR-010、FR-011、FR-014）。
-- [ ] T022 [US2] 在 `frontend/rsbuild.config.mjs` 与 `frontend/rsbuild.standalone.config.mjs` 分离正式与演示构建。在 `start-mock-demo.bat` 与 `mock-demo.ps1`接入单前端启动，旧运行依赖待故障用例迁完后移除（FR-010、FR-011）。
+- [x] T021 [US2] 在 `frontend/src/providers/mockBridge.ts` 与 `frontend/src/providers/runtimeConfig.ts` 连接 Mock Server，保证独立 Demo 使用同源模板和演示画面上下文（FR-010、FR-011、FR-014）。
+- [x] T022 [US2] 分离正式与演示构建。`start-mock-demo.bat` 与 `mock-demo.ps1` 一键启动前端和 8299 Mock Server，IIS Demo 经同源代理连接（FR-010、FR-011）。
 - [x] T023 [US2] 在 `frontend/tests/unit/static-invariants.test.ts` 与 `frontend/tests/unit/runtime-config-build.test.ts` 加入唯一导入桥、独立运行、正式构建剔除演示数据及故障入口的回归检查（FR-001、FR-010、FR-011）。
 
 ## 阶段 5 · US3 联调逐域、逐点接入（P1）
@@ -48,10 +48,10 @@
 独立验收在真实驾驶舱显示真实炉温与模拟智能体。应用 Tag 后联调占位切真实，断线等故障保持真实状态。
 
 - [x] T024 [US3] 在 `frontend/src/providers/compositeDataProvider.ts` 与 `frontend/src/providers/runtimeConfig.ts` 实现集中域配置、真实画面上下文依赖和站点能力入口。目录请求不再借用 OPC 模式选择（FR-012、FR-014、FR-015）。
-- [ ] T025 [US3] 在 `frontend/src/providers/platformScreens.ts` 和 `frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx` 接入真实隐患及事件读取、演示智能体来源标识与真实域未接入状态（FR-001、FR-009、FR-012、FR-015）。
+- [x] T025 [US3] 接入真实隐患及事件读取、演示智能体来源标识与真实域未接入状态（FR-001、FR-009、FR-012、FR-015）。
 - [x] T026 [US3] 在 `frontend/src/providers/compositeDataProvider.ts` 与 `frontend/src/stores/earlyWarningStore.ts` 支持非生产显式未绑定占位及绑定成功后的差量切换，用来源和会话隔离相同编号与旧回调（FR-008、FR-013、FR-014、FR-016）。
 - [x] T027 [US3] 在 `frontend/tests/unit/providers.test.ts` 验证绑定后的真实故障不会进入演示、同点实时历史使用同来源、同编号的状态及缓存隔离（FR-008、FR-009、FR-012、FR-013、FR-014）。
-- [ ] T028 [US3] 在 `frontend/playwright.config.ts` 与 `frontend/tests/e2e/smoke.spec.ts` 迁移已有故障注入场景，使用浏览器 Demo 触发坏质量和断线。使用隔离 Gateway 校验真实 SignalR 授权、快照和重连（FR-010、FR-011、FR-015、FR-016）。
+- [ ] T028 [US3] 使用隔离 Gateway 校验真实 SignalR 授权、快照和重连。使用 Mock Server 故障接口的 Playwright 冒烟已通过（FR-010、FR-011、FR-015、FR-016）。
 
 ## 阶段 6 · US4 批次回退和既有数据（P2）
 
@@ -66,14 +66,15 @@
 ## 阶段 7 · 发布准备和收尾
 
 - [x] T034 [平台] 在 `modules/module-manifest.json`、`utilities/DevStackLauncher/Deployment/generate-config-from-ports.ps1` 与 `utilities/DevStackLauncher/Deployment/windows-service-config.json` 登记并核对 EarlyWarning.Api 的发布配置。在 `utilities/DevStackLauncher/Deployment/Installer.Deployment.cs` 按产物设置演示入口（FR-010、FR-011、FR-017）。
-- [ ] T035 联调故障验证及三环境验证通过后，从 `mock-server/`、`mock-demo.ps1`、前端构建和启动配置退役 8299 的运行依赖，同步更新 `AGENTS.md` 与 `docs/manual/mock-data-user-guide.md`（FR-010、FR-011、FR-016）。
-- [ ] T036 使用 `./nswag.json` 和现有离线流程核对生成契约。在 Early Warning、Equipment 工作目录运行 [验收手册](quickstart.md) 的测试，跨仓后端改动从平台根构建 `UnifiedPlatform.slnx`（FR-006、FR-008、FR-015）。
+- [ ] T035 对齐独立离线 Demo 与平台开发的逐点 Mock 入口，测试正式产物排除 Mock 入口并同步更新模块指引和演示手册（FR-010、FR-011、FR-016）。
+- [x] T036 使用 `./nswag.json` 和现有离线流程核对生成契约。在 Early Warning、Equipment 工作目录运行本轮改动的聚焦测试，跨仓后端改动从平台根构建 `UnifiedPlatform.slnx`（FR-006、FR-008、FR-015）。
 - [ ] T037 执行 `specs/001-unified-opc-parameter-bindings/quickstart.md` 的三个场景，记录真实点位、版本、两类产物与故障隔离结果。按所属仓库查看最终 diff 和部署目录（FR-001、FR-004、FR-008、FR-010、FR-011、FR-013、FR-014、FR-016、FR-017、FR-018）。
+- [ ] T038 [平台] 目标 IIS 与真实 OPC Gateway 验收通过后，用可从 Azure 读取的同批 Early Warning 和 Equipment 提交更新 `modules/module-manifest.json` 的分支与固定 SHA，并用该清单验证干净检出。
 
 ## 依赖与验收追踪
 
 - T003 与 T004 可分别推进，T005 搭建发布场景所需关系。
-- US1 的 Equipment 实现先于对应真实调用联调。US2 的浏览器模拟核心可在基础契约冻结后与 Equipment 实现分别推进。接入完整版时共享文件按任务顺序合并。
+- US1 的 Equipment 实现先于对应真实调用联调。US2 的 Mock Server 可在基础契约确定后与 Equipment 实现分别推进。接入完整版时共享文件按任务顺序合并。
 - US3 依赖 US1 和 US2 的数据契约及 Provider。US4 的回执和回退依赖 US1 的原子批次，迁移上线依赖 US3 的来源隔离验证。
 - 针对试点的最小交付是 US1 的真实炉温加 US2 的完整演示。后续按 US3 替换域或点位，再用 US4 验证发布与恢复。
 

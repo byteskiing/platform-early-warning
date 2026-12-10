@@ -40,21 +40,21 @@ import {
   SearchOutlined,
   ViewListOutlined,
   WarningAmberOutlined, TuneOutlined } from '@mui/icons-material';
-import type { DomainSourceMode, ScreenSummaryDto } from '../contracts/data-source.contract';
+import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { screenRequestError } from '../providers/platformScreens';
-import { getMockUrl, isStandaloneMock } from '../providers/runtimeConfig';
+import { PlatformSessionRequiredError, startPlatformSignIn } from '../providers/platformSession';
+import { getMockPointAllowlist, isStandaloneMock } from '../providers/runtimeConfig';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
 
 export default function ScreenListPage() {
   const navigate = useNavigate();
   const screens = useEarlyWarningStore((state) => state.screens);
-  const source = useEarlyWarningStore((state) => state.dataMode.opc);
-  const isMock = source === 'mock';
-  const canSwitchSource = !isStandaloneMock && getMockUrl() !== undefined;
+  const isMock = isStandaloneMock;
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ message: string; signInRequired: boolean } | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') ?? '';
@@ -88,13 +88,26 @@ export default function ScreenListPage() {
     compositeDataProvider
       .listScreens(request.signal)
       .catch((error: unknown) => {
-        if (!request.signal.aborted) setLoadError(screenRequestError(error, '无法读取驾驶舱列表'));
+        if (!request.signal.aborted) {
+          setLoadError({
+            message: screenRequestError(error, '无法读取驾驶舱列表'),
+            signInRequired: error instanceof PlatformSessionRequiredError,
+          });
+        }
       })
       .finally(() => {
         if (!request.signal.aborted) setLoading(false);
       });
     return () => request.abort();
-  }, [source, loadAttempt]);
+  }, [loadAttempt]);
+
+  const connectPlatformSession = () => {
+    setConnecting(true);
+    void startPlatformSignIn().catch(() => {
+      setLoadError({ message: '无法启动平台登录，请重试', signInRequired: true });
+      setConnecting(false);
+    });
+  };
 
   const query = searchQuery.trim().toLowerCase();
   const filteredScreens = screens.filter((screen) =>
@@ -195,27 +208,9 @@ export default function ScreenListPage() {
         <div className="ew-directory-heading">
           <div>
             <h1>预警驾驶舱</h1>
-            <p>{isMock ? 'Mock 演示' : '现场数据'} · {filteredScreens.length} 个驾驶舱</p>
+            <p>{isMock ? 'Mock 演示' : getMockPointAllowlist().size > 0 ? '联调' : '现场数据'} · {filteredScreens.length} 个驾驶舱</p>
           </div>
           <Stack direction="row" spacing={1}>
-            {canSwitchSource && (
-              <ToggleButtonGroup
-                size="small"
-                exclusive
-                aria-label="驾驶舱数据源"
-                value={source}
-                disabled={submitting}
-                onChange={(_, mode: DomainSourceMode | null) => {
-                  if (!mode) return;
-                  setLoadError(null);
-                  setLoading(true);
-                  compositeDataProvider.setSourceMode(mode);
-                }}
-              >
-                <ToggleButton value="real">现场</ToggleButton>
-                <ToggleButton value="mock">Mock</ToggleButton>
-              </ToggleButtonGroup>
-            )}
             {isMock && (
               <Button variant="contained" disableElevation startIcon={<AddOutlined />} onClick={() => setCreateOpen(true)}>
                 新建驾驶舱
@@ -248,19 +243,26 @@ export default function ScreenListPage() {
           </ToggleButtonGroup>
         </div>
 
-        {loadError ? (
+        {loadError && (
           <div className="ew-directory-empty" role="status">
-            <span>{loadError}</span>
-            <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>重试</Button>
+            <span>{loadError.message}</span>
+            {loadError.signInRequired ? (
+              <Button disabled={connecting} onClick={connectPlatformSession}>连接平台会话</Button>
+            ) : (
+              <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>重试</Button>
+            )}
           </div>
-        ) : filteredScreens.length === 0 ? (
+        )}
+        {loadError ? null : filteredScreens.length === 0 ? (
           <div className="ew-directory-empty" role="status">
             <WarningAmberOutlined />
             {loading ? '正在加载预警驾驶舱列表…' : '暂无匹配的预警驾驶舱'}
           </div>
         ) : viewMode === 'grid' ? (
           <div className="ew-directory-grid">
-            {filteredScreens.map((screen) => (
+            {filteredScreens.map((screen) => {
+              const bindingId = !isMock ? screen.id : undefined;
+              return (
               <Card key={screen.id} className="ew-screen-card" variant="outlined" data-testid={`screen-card-${screen.id}`}>
                 <CardActionArea onClick={() => handleOpenScreen(screen)} className="ew-screen-open">
                   <div className="ew-screen-preview">
@@ -283,11 +285,11 @@ export default function ScreenListPage() {
                         <OpenInNewOutlined fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    {!isMock && (
+                    {bindingId && (
                       <Tooltip title="OPC 点位绑定">
                         <IconButton
                           size="small"
-                          onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`)}
+                          onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(bindingId)}/opc-bindings`)}
                           aria-label="OPC 点位绑定"
                         >
                           <TuneOutlined fontSize="small" />
@@ -306,7 +308,8 @@ export default function ScreenListPage() {
                   </div>
                 </div>
               </Card>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <TableContainer component={Paper} variant="outlined">

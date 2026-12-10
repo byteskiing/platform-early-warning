@@ -1,150 +1,180 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { KeyPointConfig, RuntimePointStatus, ScreenSummaryDto } from '@/contracts/data-source.contract';
-import { pointKeyIdentity } from '@/providers/compositeDataProvider';
-import { screenRequestError } from '@/providers/platformScreens';
-import { platformScreens } from '@/providers/platformScreens';
+import type { KeyPointConfig, RuntimeCardView, RuntimePointStatus, RuntimePointView, ScreenSummaryDto } from '@/contracts/data-source.contract';
+import { SwaggerException, type RuntimeConfiguration } from '@/providers/generated/early-warning-api-client';
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
-import { initialSourceMode } from '@/providers/runtimeConfig';
-import { useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
+import { platformScreens, screenRequestError } from '@/providers/platformScreens';
+import { PlatformSessionRequiredError } from '@/providers/platformSession';
+import { getMockPointAllowlist, isStandaloneMock } from '@/providers/runtimeConfig';
+import { pointIdentity, useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
 
 export interface ScreenRuntimeView {
   status: 'loading' | 'ready' | 'unavailable';
   runtime: ScreenRuntimeState | null;
   error?: string;
-  /** Applies the resolved bindings onto the point table for the cockpit. */
-  applyToPoints(points: KeyPointConfig[]): KeyPointConfig[];
 }
 
 export const CONFIG_REFRESH_INTERVAL_MS = 30_000;
 
-/**
- * Loads the running screen configuration and keeps it fresh: visible screens
- * refresh every 30 seconds and on window focus, plus an immediate refresh
- * after a successful binding apply. When the binding revision moves, the OPC
- * subscription is restarted for exactly the newly bound tag set and the old
- * per-point cache is dropped, so late frames of a retired tag cannot reach
- * the current view.
- */
-export function useScreenRuntime(screen: Pick<ScreenSummaryDto, 'id' | 'name'> | null): ScreenRuntimeView {
-  const runtime = useEarlyWarningStore((state) => state.runtimeConfig);
-  const setRuntimeConfig = useEarlyWarningStore((state) => state.setRuntimeConfig);
-  const demo = initialSourceMode() === 'mock';
-  const screenId = screen?.id;
+type ScreenIdentity = Pick<ScreenSummaryDto, 'id' | 'name' | 'templateKey'>;
 
+const mockPointAllowlist = getMockPointAllowlist();
+
+export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeView {
+  const setRuntimeConfig = useEarlyWarningStore((state) => state.setRuntimeConfig);
+  const screenId = screen?.id;
   const query = useQuery({
     queryKey: ['early-warning-runtime', screenId],
     enabled: Boolean(screenId),
-    refetchInterval: demo ? false : () => (document.visibilityState === 'visible' ? CONFIG_REFRESH_INTERVAL_MS : false),
-    refetchOnWindowFocus: !demo,
+    refetchInterval: isStandaloneMock ? false : () =>
+      document.visibilityState === 'visible' ? CONFIG_REFRESH_INTERVAL_MS : false,
+    refetchOnWindowFocus: !isStandaloneMock,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
-      if (!screenId) return null;
-      if (demo) {
-        const mock = await compositeDataProvider.mockControls();
-        return mock.getRuntimeConfig(screen);
-      }
-      const config = await platformScreens().runtimeConfig(screenId, signal);
-      return {
-        screenId,
-        name: config.screen?.name ?? screen.name,
-        activeVersion: config.screen?.activeVersion ?? undefined,
-        templateRevision: config.templateRevision ?? '',
-        bindingRevision: config.bindingRevision ?? undefined,
-        cards: (config.cards ?? []).map((card) => ({
-          id: card.id,
-          region: card.region,
-          kind: card.kind,
-          fractionDigits: card.fractionDigits,
-          sceneKey: card.sceneKey,
-          parameterKey: card.parameterKey,
-        })),
-        points: (config.points ?? []).map((point) => ({
-          sceneKey: point.sceneKey,
-          parameterKey: point.parameterKey,
-          label: point.label,
-          unit: point.unit,
-          tagId: point.tagId,
-          serverId: point.serverId,
-          bindingStatus: point.bindingStatus as RuntimePointStatus,
-          referenceRevision: point.referenceRevision,
-        })),
-        issues: (config.issues ?? []).map((issue) => ({ key: issue.key, code: issue.code })),
-      } satisfies ScreenRuntimeState;
+      if (!screen) return null;
+      const config = isStandaloneMock
+        ? await (await compositeDataProvider.mockDataSource()).getRuntimeConfig(screen.id, signal)
+        : await platformScreens().runtimeConfig(screen.id, signal);
+      return normalizeRuntime(config, screen, isStandaloneMock ? 'mock' : 'real');
     },
   });
 
-  useEffect(() => {
-    if (query.data) setRuntimeConfig(query.data);
-    else if (query.isError) setRuntimeConfig(null);
-  }, [query.data, query.isError, setRuntimeConfig]);
+  const accessFailed = query.error instanceof PlatformSessionRequiredError ||
+    (query.error instanceof SwaggerException && [401, 403, 404].includes(query.error.status));
+  const platformRuntime = accessFailed ? null : query.data ?? null;
+  const templateKey = screen?.templateKey ?? 'coal-to-olefins';
+  const needsMock = !isStandaloneMock && Boolean(platformRuntime?.issues.some((issue) =>
+    issue.code === 'unbound' && mockPointAllowlist.has(issue.key.toLowerCase())));
+  const fixtures = useQuery({
+    queryKey: ['early-warning-mock-fixtures', screenId, templateKey],
+    enabled: needsMock,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => (await compositeDataProvider.mockDataSource())
+      .getRuntimeConfig(templateKey, AbortSignal.any([signal, AbortSignal.timeout(5000)])),
+  });
+  const runtime = useMemo(() => platformRuntime && needsMock && fixtures.data
+    ? applyMockPoints(platformRuntime, fixtures.data, mockPointAllowlist)
+    : platformRuntime, [platformRuntime, needsMock, fixtures.data]);
 
-  // Diff-subscribe OPC for the union of bound tag ids; the previous stream is
-  // stopped whenever the resolved set changes.
-  const tagSetKey = runtime?.points.filter((point) => point.bindingStatus === 'bound').map((point) => point.tagId).join(',') ?? '';
-  const lastStreamKey = useRef<string | null>(null);
-  useEffect(() => {
-    const tagIds = tagSetKey.length > 0 ? tagSetKey.split(',').map(Number).filter((id) => Number.isFinite(id) && id > 0) : [];
-    const streamKey = `${screenId ?? ''}:${tagSetKey}`;
-    if (!screenId || (tagIds.length === 0 && lastStreamKey.current === null)) return;
-    let active = true;
-    let stop: (() => Promise<void>) | null = null;
-    void compositeDataProvider
-      .startOpcStream([], tagIds)
-      .then((dispose) => {
-        if (active) {
-          stop = dispose;
-          lastStreamKey.current = streamKey;
-        } else {
-          void dispose();
-        }
-      })
-      .catch(() => {
-        if (active) useEarlyWarningStore.getState().setTransportStatus('disconnected');
-      });
+  useLayoutEffect(() => {
+    setRuntimeConfig(runtime);
+  }, [runtime, setRuntimeConfig]);
+  useLayoutEffect(() => () => setRuntimeConfig(null), [setRuntimeConfig]);
+
+  const tagRevisions = (source: 'real' | 'mock') => JSON.stringify(
+    (runtime?.points ?? []).flatMap((point) => point.source === source && point.bindingStatus === 'bound' && point.tagId != null
+      ? [[point.tagId, point.referenceRevision]] : []),
+  );
+  const primaryKey = tagRevisions(isStandaloneMock ? 'mock' : 'real');
+  const mockKey = tagRevisions('mock');
+
+  useLayoutEffect(() => {
+    const ids = subscriptionTagIds(primaryKey);
+    if (!screenId || ids.length === 0) return;
+    const request = new AbortController();
+    let stop: (() => Promise<void>) | undefined;
+    void compositeDataProvider.startOpcStream([], ids, request.signal).then((dispose) => {
+      if (!request.signal.aborted) stop = dispose;
+      else void dispose();
+    }).catch(() => {
+      if (!request.signal.aborted) useEarlyWarningStore.getState().setTransportStatus('disconnected');
+    });
     return () => {
-      active = false;
+      request.abort();
       void stop?.();
     };
-  }, [screenId, tagSetKey]);
+  }, [screenId, primaryKey]);
 
-  const applyToPoints = useMemo(() => (points: KeyPointConfig[]) => applyRuntimePoints(points, runtime), [runtime]);
+  useLayoutEffect(() => {
+    const ids = subscriptionTagIds(mockKey);
+    if (!screenId || isStandaloneMock || ids.length === 0) return;
+    const request = new AbortController();
+    let stop: (() => Promise<void>) | undefined;
+    void compositeDataProvider.startMockPointStream(ids, request.signal).then((dispose) => {
+      if (request.signal.aborted) void dispose();
+      else stop = dispose;
+    }).catch(() => undefined);
+    return () => {
+      request.abort();
+      void stop?.();
+    };
+  }, [screenId, mockKey]);
 
   return {
-    status: query.isPending ? 'loading' : query.isError ? 'unavailable' : 'ready',
+    status: runtime ? 'ready' : query.isPending && screenId ? 'loading' : 'unavailable',
     runtime,
     error: query.isError ? screenRequestError(query.error, '无法读取驾驶舱运行配置') : undefined,
-    applyToPoints,
   };
 }
 
-/**
- * Overlays the resolved runtime bindings onto the cockpit point table: a
- * bound point switches to its real tag, unbound/unavailable points keep the
- * row and show their status, and points the template does not declare stay
- * on their source (demo) values.
- */
-export function applyRuntimePoints(
-  points: KeyPointConfig[],
-  runtime: ScreenRuntimeState | null,
-): KeyPointConfig[] {
-  if (!runtime) return points.map((point) => ({ ...point, bindingStatus: 'demo' as const }));
-  const index = new Map(runtime.points.map((point) => [`${point.sceneKey.toLowerCase()}/${point.parameterKey}`, point]));
-  return points.map((point) => {
-    const resolved = index.get(pointKeyIdentity(point));
-    if (!resolved) {
-      // The runtime does not declare this point; keep the source-provided row.
-      return { ...point, bindingStatus: 'unconfigured' as const };
-    }
-    if (resolved.bindingStatus === 'bound' && resolved.tagId) {
-      return {
-        ...point,
-        tagId: resolved.tagId,
-        serverId: resolved.serverId ?? point.serverId,
-        bindingStatus: 'bound' as const,
-      };
-    }
-    return { ...point, bindingStatus: resolved.bindingStatus };
+function subscriptionTagIds(key: string): number[] {
+  const entries = JSON.parse(key) as [number, string][];
+  return [...new Set(entries.map(([tagId]) => tagId))];
+}
+
+function normalizeRuntime(
+  config: RuntimeConfiguration,
+  screen: Pick<ScreenSummaryDto, 'id' | 'name'>,
+  source: 'real' | 'mock',
+): ScreenRuntimeState {
+  return {
+    screenId: screen.id,
+    name: config.screen?.name ?? screen.name,
+    activeVersion: config.screen?.activeVersion ?? undefined,
+    templateRevision: config.templateRevision ?? '',
+    bindingRevision: config.bindingRevision ?? undefined,
+    cards: (config.cards ?? []).filter((card): card is RuntimeCardView => Boolean(
+      card.id && card.region && card.kind && card.sceneKey && card.parameterKey,
+    )),
+    points: (config.points ?? []).filter((point): point is RuntimePointView => Boolean(
+      point.sceneKey && point.parameterKey && point.label && point.bindingStatus && point.referenceRevision,
+    )).map((point) => ({ ...point, source })),
+    issues: (config.issues ?? []).flatMap((issue) => issue.key && issue.code ? [{ key: issue.key, code: issue.code }] : []),
+  };
+}
+
+export function applyMockPoints(
+  runtime: ScreenRuntimeState,
+  fixtures: RuntimeConfiguration,
+  allowlist: ReadonlySet<string>,
+): ScreenRuntimeState {
+  const mock = normalizeRuntime(fixtures, { id: runtime.screenId, name: runtime.name }, 'mock');
+  const boundKeys = new Set(runtime.points.filter((point) => point.bindingStatus === 'bound')
+    .map((point) => pointIdentity(point.sceneKey, point.parameterKey).toLowerCase()));
+  const unboundKeys = new Set(runtime.issues.filter((issue) => issue.code === 'unbound')
+    .map((issue) => issue.key.toLowerCase()));
+  const mockPoints = mock.points.filter((point) => {
+    const key = pointIdentity(point.sceneKey, point.parameterKey).toLowerCase();
+    return point.bindingStatus === 'bound' && point.tagId != null && !boundKeys.has(key) &&
+      unboundKeys.has(key) && allowlist.has(key);
   });
+  return { ...runtime, points: [...runtime.points, ...mockPoints] };
+}
+
+export function runtimePointRows(runtime: ScreenRuntimeState | null): KeyPointConfig[] {
+  if (!runtime) return [];
+  const points = new Map(runtime.points.map((point) => [pointIdentity(point.sceneKey, point.parameterKey), point]));
+  const issues = new Map(runtime.issues.map((issue) => [issue.key.toLowerCase(), issue.code as RuntimePointStatus]));
+  const rows = new Map<string, KeyPointConfig>();
+  for (const card of runtime.cards) {
+    const key = pointIdentity(card.sceneKey, card.parameterKey);
+    if (rows.has(key)) continue;
+    const point = points.get(key);
+    rows.set(key, {
+      tagId: point?.tagId ?? 0,
+      serverId: point?.serverId ?? 0,
+      bindingStatus: point?.bindingStatus ?? issues.get(key.toLowerCase()) ?? 'unavailable',
+      equipCode: card.sceneKey,
+      pointKey: card.parameterKey,
+      label: point?.label ?? card.parameterKey,
+      unit: point?.unit ?? '',
+      address: point?.address ?? '',
+      referenceRevision: point?.referenceRevision,
+      source: point?.source,
+      fractionDigits: card.fractionDigits,
+    });
+  }
+  return [...rows.values()];
 }

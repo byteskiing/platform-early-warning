@@ -75,28 +75,32 @@ public sealed class EarlyWarningException(string code, int statusCode, string me
 /// <summary>Resolved parameter of one asset; Status is bound, unbound, template_item_missing, tag_missing or tag_inactive.</summary>
 public sealed record EquipmentResolvedParameter(int TemplateItemId, string Key, string? NameZh, string? NameEn,
     string? EngineeringUnit, bool IsRequired, string Status,
-    int? TagId, string? TagName, int? TagServerId, string? TagDataType, string? TagEngineeringUnits, bool? TagIsActive);
+    int? TagId, string? TagName, int? TagServerId, string? TagDataType, string? TagEngineeringUnits, bool? TagIsActive,
+    int? TagAssetNodeId, string? TagAddress);
 
 public sealed record EquipmentBatchAsset(int AssetNodeId, string? AssetCode, string? Error,
-    IReadOnlyList<EquipmentResolvedParameter> Parameters);
+    IReadOnlyList<EquipmentResolvedParameter> Parameters, int? BindingId = null, DateTime? BindingUpdatedAt = null);
 
 public sealed record EquipmentBatchResolveResult(int TemplateId, string TemplateName, IReadOnlyList<EquipmentBatchAsset> Assets);
 
-public sealed record EquipmentBatchRowRequest(int AssetNodeId, int TemplateItemId, int? NewTagId);
+public sealed record EquipmentBindingExpectation(int? OldTagId, int? BindingId, DateTime? BindingUpdatedAt);
 
-public sealed record EquipmentBatchPreviewRequest(int TemplateId, string? SourceContext, Guid? RestoresBatchId,
+public sealed record EquipmentBatchRowRequest(int AssetNodeId, int TemplateItemId, int? NewTagId,
+    int? TemplateId, EquipmentBindingExpectation Expected);
+
+public sealed record EquipmentBatchPreviewRequest(int? TemplateId, string? SourceContext, Guid? RestoresBatchId,
     IReadOnlyList<EquipmentBatchRowRequest> Rows);
 
 public sealed record EquipmentBatchRow(int AssetNodeId, string? AssetCode, int TemplateItemId, string ParameterKey,
-    int? OldTagId, string? OldTagName, int? NewTagId, string? NewTagName, string? IssueCode);
+    int? OldTagId, string? OldTagName, int? NewTagId, string? NewTagName, string? IssueCode, int? TemplateId = null);
 
 public sealed record EquipmentBatchIssue(string Code, string Message, int? TemplateItemId);
 
 /// <summary>BatchId is null when any row failed validation; only fully valid previews stage an applicable batch.</summary>
-public sealed record EquipmentBatchPreview(Guid? BatchId, int TemplateId, string Status,
+public sealed record EquipmentBatchPreview(Guid? BatchId, int? TemplateId, string Status,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<EquipmentBatchRow> Rows,
     IReadOnlyList<EquipmentBatchIssue> Issues);
 
-public sealed record EquipmentBatch(Guid BatchId, int TemplateId, string Status,
+public sealed record EquipmentBatch(Guid BatchId, int? TemplateId, string Status,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? SourceContext, Guid? RestoresBatchId,
     int CreatedBy, int? AppliedBy, DateTimeOffset? AppliedAt, IReadOnlyList<EquipmentBatchRow> Rows);

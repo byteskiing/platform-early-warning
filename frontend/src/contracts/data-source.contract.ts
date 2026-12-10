@@ -1,14 +1,5 @@
-export type DataDomain = 'screens' | 'opc' | 'warning' | 'agent';
-export type DomainSourceMode = 'real' | 'mock';
-
-export interface EarlyWarningDataMode {
-  screens: DomainSourceMode;
-  opc: DomainSourceMode;
-  warning: DomainSourceMode;
-  agent: DomainSourceMode;
-}
-
 export type OpcQuality = 'Good' | 'Bad' | 'Uncertain' | 'Unknown';
+export type DomainSourceMode = 'mock' | 'real';
 
 /** Mirrors OPC.Shared.OpcTelemetrySource */
 export interface OpcTelemetrySourceDto {
@@ -100,6 +91,7 @@ export type RuntimePointStatus =
   | 'scene_unbound'
   | 'parameter_missing'
   | 'tag_missing'
+  | 'unauthorized'
   | 'tag_inactive'
   | 'unavailable';
 
@@ -123,6 +115,8 @@ export interface RuntimePointView {
   serverId?: number | null;
   bindingStatus: RuntimePointStatus;
   referenceRevision: string;
+  source?: DomainSourceMode;
+  address?: string | null;
 }
 
 export interface SourceIssueView {
@@ -133,19 +127,16 @@ export interface SourceIssueView {
 export interface KeyPointConfig {
   tagId: number;
   /** Logical identity of the point: sceneKey/parameterKey drive the unified data entry. */
-  bindingStatus?: RuntimePointStatus | 'demo' | 'unconfigured';
+  bindingStatus?: RuntimePointStatus;
   pointKey: string;       // e.g. 'OXYGEN_COAL_RATIO', 'GASIFIER_TEMP', 'SLURRY_CONC'
   address: string;        // OPC UA NodeId or DA ItemId
   label: string;          // Display name e.g. '氧煤比'
   unit: string;           // e.g. 'Nm³/m³', '°C', '%', 'MPa'
   equipCode: string;      // e.g. 'R1201', 'T1301', 'X1301'
-  unitId: 'coal' | 'slurry' | 'gas' | 'flash' | 'water' | 'shift';
-  assetId: number;
-  assetCode: string;
   serverId: number;
-  nominal: number;
-  lowLimit?: number;
-  highLimit?: number;
+  source?: DomainSourceMode;
+  referenceRevision?: string;
+  fractionDigits?: number | null;
 }
 
 export interface WarningConsequenceDto {
@@ -157,13 +148,14 @@ export interface WarningConsequenceDto {
 export interface WarningEventDto {
   id: string;
   code: string;
-  severity: 'P1' | 'P2' | 'P3';
+  severity?: 'P1' | 'P2' | 'P3';
   title: string;
-  status: 'active' | 'acknowledged' | 'recovered';
+  status: 'active' | 'acknowledged' | 'recovered' | 'inactive' | 'disabled';
   unitId: string;
   unitName: string;
   equipCode?: string;
   time: string;
+  lastTriggeredAt?: string | null;
   durationSec: number;
   summary: string;
   riskStatement: string;
@@ -248,7 +240,7 @@ export interface IDataSourceProvider {
     onBatch: (update: OpcBatchUpdate) => void,
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
   ): Promise<() => Promise<void>>;
-  queryHistory(request: UnifiedTelemetryQueryRequestDto): Promise<UnifiedTelemetryQueryResponseDto>;
+  queryHistory(request: UnifiedTelemetryQueryRequestDto, signal?: AbortSignal): Promise<UnifiedTelemetryQueryResponseDto>;
   fetchWarnings(unitId?: string): Promise<WarningEventDto[]>;
   triggerWarning(equipCode?: string): Promise<WarningEventDto>;
   recoverWarnings(): Promise<void>;

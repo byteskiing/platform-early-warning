@@ -27,38 +27,15 @@
 
 ---
 
-## 3. 分域独立数据源切换（`CompositeDataProvider`）
+## 3. 启动入口与点位来源
 
-数据契约按 OPC、预警和 Agent 分域。IIS 目录切换整个驾驶舱的数据源，独立 BAT 演示固定使用 Mock：
+独立 BAT 通过 Mock Server 提供目录、实时 OPC、历史、预警和智能体。平台入口使用授权目录、运行配置和 OPC Gateway。平台开发使用 `EARLY_WARNING_MOCK_POINTS` 为运行配置中明确标记为 `unbound` 的点提供占位，真实订阅可独立启动。
 
-```ts
-export type DataDomain = 'opc' | 'warning' | 'agent';
-export type DomainSourceMode = 'real' | 'mock';
+真实与模拟的 SignalR 连接、点位值、服务器状态及历史按来源隔离。绑定变更时更新对应订阅和点位版本，旧值及晚到回调随旧订阅退出。 [前端数据提供器](../frontend/src/providers/compositeDataProvider.ts) · [平台历史接口](06-data-source-inventory-and-platform-api-extension.md)
 
-export interface EarlyWarningDataMode {
-  opc: DomainSourceMode;      // SignalR 实时流 (/hubs/opc) + 历史查询 (/api/v1/opc/history/query)
-  warning: DomainSourceMode;  // 隐患预警列表、触发/恢复状态
-  agent: DomainSourceMode;    // 智能体协同运行状态、智能问答 (QA)
-}
-```
+## 4. 画面与点位映射
 
-- IIS 默认读现场数据。用户选择 Mock 时，目录、实时数据、历史和预警一起切换到演示来源。
-- [CompositeDataProvider](../frontend/src/providers/compositeDataProvider.ts) 在切换时关闭旧 SignalR 连接、清除旧状态并丢弃旧回调。现场配置与历史通过 [EarlyWarning.Api](06-data-source-inventory-and-platform-api-extension.md) 获取。
-
----
-
-## 4. 演示点位映射（`points.ts`）
-
-以下映射用于 Mock 演示。现场模式读取 API 返回的生效配置，并用逻辑点位键展示对应的实际 Tag。
-
-1. **`ZONE_TO_ASSET`（全厂 25 个分区映射）**：将 `P1-铁路装卸` ～ `P4-消防` 等 25 个三维分区直接绑定到平台 `Equipment` 资产编码（`assetId` 101–407，`assetCode` 如 `CTO-P3-GASIFICATION`），并关联全厂级 `plantAnchorId`。
-2. **`EQUIP_TO_ASSET`（14 组核心设备映射）**：绑定 `R1201`、`T1301`、`X1301`、`V1207A`/`V1207B`、`V-01`、`V1303`/`V1305`、`V1403`/`V1309`、`V1210`、`M-01`、`R-02`/`R-03` 到对应 `assetId`（3021–3029）与 `unitId`。打开大屏时统一按资产向 `OpcHub.SubscribeToAssets` 订阅，点击 3D 设备时直接按设备归属筛选展示实时测点。
-3. **`KEY_POINTS`（16 个关键指标点位）**：覆盖两条独立的 OPC 链路：
-   - **OPC Server #1（`CTO-Gasifier-OPCUA-01` / OPC UA）**：`tagId` `1001`–`1010`（氧煤比 `OXYGEN_COAL_RATIO`、气化炉温度 `GASIFIER_TEMP`、气化炉压力、激冷室液位、烧嘴冷却水流量、煤浆浓度 `SLURRY_CONC`、碳转化率、有效气产量、洗气塔液位、文丘里压差）。
-   - **OPC Server #2（`CTO-Utilities-OPCDA-02` / OPC DA）**：`tagId` `2001`–`2004`、`3001`–`3002`（高压闪蒸压力、澄清槽浊度、变换炉床层温度、球磨机电流、全厂综合负荷 `FACTORY_TOTAL_LOAD`、全厂健康指数 `FACTORY_HEALTH_INDEX`）。
-4. **跨环境覆盖机制 (`resolvePointsConfig`)**：支持通过函数入参、`window.__EW_POINTS_OVERRIDE__` 或 `localStorage.getItem('ew:points-override')` 注入现场实际 `assetId` / `tagId` / `address` 覆盖项，无需修改代码重编译。
-
----
+[煤制烯烃模板](../templates/coal-to-olefins.json) 用场景键和参数键声明卡片、设备详情与趋势所需的输入。Mock Server 为这些逻辑点生成演示配置，现场配置则由 EarlyWarning.Api 按照 Equipment 的生效绑定返回 Tag ID。
 
 ## 5. 实时数据流转、局部刷新与 OPC 故障隔离
 
@@ -69,7 +46,7 @@ sequenceDiagram
   participant Store as "useEarlyWarningStore"
   participant UI as "React 面板 / EquipmentOpcDrawer"
 
-  UI->>Hub: "SubscribeToAssets(assetIds) & SubscribeToTags(tagIds)"
+  UI->>Hub: "SubscribeToTags(tagIds)"
   Hub-->>Disp: "OnTagValuesSnapshot(values, connectionStates)"
   loop "每 500ms 或单点变更"
     Hub-->>Disp: "OnTagValuesBatch / OnTagValueChanged"

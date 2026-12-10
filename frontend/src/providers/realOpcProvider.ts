@@ -249,49 +249,14 @@ export class RealOpcProvider implements IDataSourceProvider {
     });
   }
 
-  async fetchWarnings(unitId?: string): Promise<WarningEventDto[]> {
-    const base = getGatewayUrl();
-    const query = unitId ? `?unitId=${encodeURIComponent(unitId)}` : '';
-    const url = `${base}/api/v1/early-warning/warnings${query}`;
-    return fetchJson<WarningEventDto[]>(url);
+  async fetchWarnings(): Promise<WarningEventDto[]> {
+    throw new Error('请通过已发布画面读取预警记录');
   }
 
-  async triggerWarning(equipCode?: string): Promise<WarningEventDto> {
-    const base = getGatewayUrl();
-    return fetchJson<WarningEventDto>(`${base}/api/v1/early-warning/warnings/trigger`, {
-      method: 'POST',
-      body: JSON.stringify({ equipCode }),
-    });
-  }
-
-  async recoverWarnings(): Promise<void> {
-    const base = getGatewayUrl();
-    await fetchJson<{ ok: boolean }>(`${base}/api/v1/early-warning/warnings/recover`, {
-      method: 'POST',
-    });
-  }
-
-  async fetchAgentRun(
-    level: 'factory' | 'plant' | 'unit',
-    unitId: string,
-    warningActive: boolean,
-  ): Promise<AgentRunDto> {
-    const base = getGatewayUrl();
-    const params = new URLSearchParams({
-      level,
-      unitId,
-      warningActive: String(warningActive),
-    });
-    return fetchJson<AgentRunDto>(`${base}/api/v1/early-warning/agent/run?${params.toString()}`);
-  }
-
-  async askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto> {
-    const base = getGatewayUrl();
-    return fetchJson<AgentQaResponseDto>(`${base}/api/v1/early-warning/agent/qa`, {
-      method: 'POST',
-      body: JSON.stringify({ prompt, unitId }),
-    });
-  }
+  async triggerWarning(): Promise<WarningEventDto> { throw new Error('预警演练仅用于演示'); }
+  async recoverWarnings(): Promise<void> { throw new Error('预警演练仅用于演示'); }
+  async fetchAgentRun(): Promise<AgentRunDto> { throw new Error('智能体未配置'); }
+  async askAgent(): Promise<AgentQaResponseDto> { throw new Error('智能体未配置'); }
 }
 
 export const realOpcProvider = new RealOpcProvider();

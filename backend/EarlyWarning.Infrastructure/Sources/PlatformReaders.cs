@@ -127,6 +127,7 @@ internal static class Upstream
     {
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden when !serviceIdentity => EarlyWarningException.Denied(),
         HttpStatusCode.NotFound when !serviceIdentity => EarlyWarningException.Missing($"The requested resource was not found in {source}."),
+        HttpStatusCode.Conflict when !serviceIdentity => EarlyWarningException.Conflict($"The requested configuration changed in {source}. Reload and retry."),
         HttpStatusCode.RequestEntityTooLarge when serviceIdentity => new("history_limit_exceeded", 413, "Narrow the requested time range."),
         HttpStatusCode.BadRequest when serviceIdentity => EarlyWarningException.Invalid("The OPC history query was rejected."),
         _ => Unavailable(source)
