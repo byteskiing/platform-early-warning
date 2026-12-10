@@ -17,6 +17,17 @@ export function platformBindings() {
   return new BindingsClient(getGatewayUrl(), { fetch: platformFetch });
 }
 
+export async function publishPlatformScreen(screenId: string): Promise<number> {
+  const client = platformBindings();
+  const draft = await client.draftGET(screenId);
+  if (!draft?.draftId) throw new Error('未找到驾驶舱场景草稿');
+  if (!draft.bindings?.scenes?.length) throw new Error('请先配置至少一个场景再发布');
+
+  const published = await client.apply(screenId, { draftId: draft.draftId });
+  if (published?.version == null) throw new Error('未收到发布版本，请重试');
+  return published.version;
+}
+
 /** Raw binary download of the OPC import workbook (the typed client returns text). */
 export function downloadBindingTemplate(
   screenId: string,

@@ -41,15 +41,17 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const setViewMode = useEarlyWarningStore((s) => s.setViewMode);
   const setSelectedEquipCode = useEarlyWarningStore((s) => s.setSelectedEquipCode);
 
-  const [sceneStats, setSceneStats] = useState<SceneTelemetryStats>({
-    drawCalls: 0,
-    triangles: 0,
-    geometries: 0,
-    textures: 0,
-    fps: 0,
-    paused: false,
-    disposed: false,
-  });
+  const cockpitRef = useRef<HTMLDivElement>(null);
+  const publishSceneDiagnostics = useCallback(({ paused, disposed, drawCalls }: SceneTelemetryStats) => {
+    const dataset = cockpitRef.current?.dataset;
+    if (!dataset) return;
+    const nextPaused = String(paused);
+    const nextDisposed = String(disposed);
+    const nextDrawCalls = String(drawCalls);
+    if (dataset.scenePaused !== nextPaused) dataset.scenePaused = nextPaused;
+    if (dataset.sceneDisposed !== nextDisposed) dataset.sceneDisposed = nextDisposed;
+    if (dataset.drawCalls !== nextDrawCalls) dataset.drawCalls = nextDrawCalls;
+  }, []);
 
   const [diagnosisStartedAt, setDiagnosisStartedAt] = useState<number | null>(null);
   const [diagnosisStep, setDiagnosisStep] = useState(0);
@@ -166,14 +168,15 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   return (
     <div
+      ref={cockpitRef}
       className="ew-cockpit-root"
       data-focus-level={focusLevel}
       data-view-mode={viewMode}
       data-selected-unit={selectedUnit}
       data-warning-active={String(alertActive)}
-      data-scene-paused={String(sceneStats.paused)}
-      data-scene-disposed={String(sceneStats.disposed)}
-      data-draw-calls={String(sceneStats.drawCalls)}
+      data-scene-paused="false"
+      data-scene-disposed="false"
+      data-draw-calls="0"
       data-source-mode={isStandaloneMock ? 'mock' : 'real'}
     >
       <main className="app-shell">
@@ -215,7 +218,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             onSelectUnit={handleSelectUnit}
             onPickEquipment={handlePickEquipment}
             onCloseEquipment={() => setSelectedEquipCode(null)}
-            onStatsChange={setSceneStats}
+            onStatsChange={publishSceneDiagnostics}
             onAskAgent={demoAgent ? handleAskAgent : undefined}
           />
 

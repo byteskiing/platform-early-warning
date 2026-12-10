@@ -1337,6 +1337,18 @@
   height: 100%;
 }
 
+.ew-cockpit-root .twin-fps {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 12px;
+  inset-block-end: 10px;
+  color: var(--ew-text);
+  opacity: 0.75;
+  font: 11px/1 ui-monospace, monospace;
+  text-shadow: 0 1px 2px var(--ew-surface-inset);
+  pointer-events: none;
+}
+
 .ew-cockpit-root .layer-console {
   position: absolute;
   z-index: 12;

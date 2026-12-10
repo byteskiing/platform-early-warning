@@ -1,0 +1,41 @@
+{
+  "batchId": "d4d544e4-1df9-487e-9edd-98e15c6ac24f",
+  "status": "applied",
+  "appliedAt": "2026-12-10T11:49:30.5217792+08:00",
+  "appliedBy": 1,
+  "restoresBatchId": null,
+  "rows": [
+    {
+      "row": 0,
+      "referenceKey": "",
+      "scenes": "",
+      "assetPath": "",
+      "parameterTemplate": "",
+      "parameterKey": "GASIFIER_TEMP",
+      "label": "",
+      "unit": null,
+      "status": "applied",
+      "currentTagId": null,
+      "currentTagName": null,
+      "targetTagId": 889,
+      "targetTagName": "EW_Comm_Temperature",
+      "issueCode": null
+    },
+    {
+      "row": 0,
+      "referenceKey": "",
+      "scenes": "",
+      "assetPath": "",
+      "parameterTemplate": "",
+      "parameterKey": "BURNER_COOLING_FLOW",
+      "label": "",
+      "unit": null,
+      "status": "applied",
+      "currentTagId": null,
+      "currentTagName": null,
+      "targetTagId": 890,
+      "targetTagName": "EW_Comm_Flow",
+      "issueCode": null
+    }
+  ]
+}

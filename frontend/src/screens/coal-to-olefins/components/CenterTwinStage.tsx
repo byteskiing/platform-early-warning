@@ -60,6 +60,7 @@ export function CenterTwinStage({  points,
 }: CenterTwinStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const webglHostRef = useRef<HTMLDivElement>(null);
+  const fpsReadoutRef = useRef<HTMLSpanElement>(null);
   const controllerRef = useRef<ITwinSceneController | null>(null);
   const projectorRef = useRef<MarkerProjectorFn | null>(null);
 
@@ -78,6 +79,9 @@ export function CenterTwinStage({  points,
   const publishStats = useCallback((stats: SceneTelemetryStats) => {
     window.__EW_SCENE_STATS__ = stats;
     callbacksRef.current.onStatsChange(stats);
+    const readout = fpsReadoutRef.current;
+    const text = stats.paused || stats.fps === 0 ? '— FPS' : `${stats.fps} FPS`;
+    if (readout && readout.textContent !== text) readout.textContent = text;
   }, []);
 
   useEffect(() => {
@@ -164,6 +168,7 @@ export function CenterTwinStage({  points,
           className={`twin-webgl-host ${viewMode === '2d' ? 'is-hidden' : ''}`}
           aria-label="煤制烯烃全厂三维数字孪生画布"
         />
+        <span ref={fpsReadoutRef} className="twin-fps" data-testid="twin-fps" hidden={viewMode !== '3d'} />
 
         {viewMode === '2d' ? (
           <Process2DMap

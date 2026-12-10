@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Divider, IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Stack,
+  Alert, Box, Button, Divider, IconButton, InputAdornment, LinearProgress, Paper, Stack,
   TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
@@ -15,6 +15,7 @@ import {
   restoreBindingImport, screenRequestError,
 } from '../providers/platformScreens';
 import { BindingDiffTable, BindingRequirementsTable, bindingStatus, bindingStatusColor } from './BindingTables';
+import { OpcBindingSectionNavigation } from './OpcBindingSectionNavigation';
 import { PointBindingDialog } from './PointBindingDialog';
 import { ScreenSceneConfiguration } from './ScreenSceneConfiguration';
 
@@ -66,6 +67,13 @@ function ScreenBindings({ screenId }: { screenId: string }) {
     () => Object.keys(sectionNames).filter((key) => allRows.some((row) => row.section === key || row.usedSections?.includes(key))),
     [allRows, sectionNames],
   );
+  const sectionOptions = [
+    { key: '', label: '全部分区' },
+    ...sections.map((key) => ({ key, label: sectionNames[key] })),
+  ];
+  if (section && !sections.includes(section)) {
+    sectionOptions.push({ key: section, label: sectionNames[section] || section });
+  }
 
   const counts = useMemo(() => {
     let bound = 0;
@@ -383,208 +391,206 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                 </Alert>
               )}
 
-              <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto' }}>
-                  <TextField
-                    select
-                    size="small"
-                    label="画面分区"
-                    value={section || 'all'}
-                    sx={{ minWidth: 156 }}
-                    onChange={(event) => changeParam('section', event.target.value === 'all' ? null : event.target.value)}
-                  >
-                    <MenuItem value="all">全部分区</MenuItem>
-                    {section && !sections.includes(section) && <MenuItem value={section}>{sectionNames[section] || section}</MenuItem>}
-                    {sections.map((key) => <MenuItem key={key} value={key}>{sectionNames[key]}</MenuItem>)}
-                  </TextField>
-
-                  <TextField
-                    size="small"
-                    placeholder="搜索参数、资产或 Tag"
-                    aria-label="搜索参数、资产或 Tag"
-                    value={search}
-                    sx={{ minWidth: { xs: 200, sm: 260 } }}
-                    onChange={(event) => changeParam('q', event.target.value || null, true)}
-                    slotProps={{
-                      input: {
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <SearchOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
-                          </InputAdornment>
-                        ),
-                        endAdornment: search ? (
-                          <InputAdornment position="end">
-                            <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
-                              <CloseOutlined fontSize="small" />
-                            </IconButton>
-                          </InputAdornment>
-                        ) : undefined,
-                      },
-                    }}
-                  />
-
-                  {hasFilters && (
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
-                      <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
-                        匹配 {rows.length} / {counts.total}
-                      </Typography>
-                      <Button size="small" onClick={clearFilters}>重置筛选</Button>
-                    </Stack>
-                  )}
-                </Stack>
-
-                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-                  {selectedKeys.length > 0 && (
-                    <>
-                      <Typography variant="body2" color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        已选 {selectedKeys.length} 项
-                      </Typography>
-                      <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>
-                        取消选择
-                      </Button>
-                    </>
-                  )}
-                  <Tooltip title="刷新清单">
-                    <span>
-                      <IconButton
+              <Box sx={(theme) => ({
+                display: 'grid',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: `${theme.spacing(30)} minmax(0, 1fr)` },
+                columnGap: 2,
+                rowGap: 1.5,
+                justifyItems: { xs: 'start', lg: 'stretch' },
+              })}>
+                <OpcBindingSectionNavigation options={sectionOptions} />
+                <Stack spacing={2} sx={{ width: '100%', minWidth: 0 }}>
+                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto' }}>
+                      <TextField
                         size="small"
-                        aria-label="刷新清单"
-                        disabled={busy || inventory.isFetching}
-                        onClick={() => void inventory.refetch()}
-                        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
-                      >
-                        <RefreshOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<DownloadOutlined fontSize="small" />}
-                    disabled={busy}
-                    onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
-                  >
-                    {selectedKeys.length > 0 ? `导出所选 (${selectedKeys.length})` : '下载分区模板'}
-                  </Button>
-                  <Button
-                    variant="contained"
-                    disableElevation
-                    size="small"
-                    startIcon={<UploadOutlined fontSize="small" />}
-                    component="label"
-                    role={undefined}
-                    tabIndex={-1}
-                    disabled={busy}
-                    sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
-                  >
-                    上传预览
-                    <input
-                      type="file"
-                      accept=".xlsx"
-                      disabled={busy}
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = '';
-                        if (file) upload(file);
-                      }}
-                    />
-                  </Button>
-                </Stack>
-              </Stack>
+                        placeholder="搜索参数、资产或 Tag"
+                        aria-label="搜索参数、资产或 Tag"
+                        value={search}
+                        sx={{ minWidth: { xs: 200, sm: 260 } }}
+                        onChange={(event) => changeParam('q', event.target.value || null, true)}
+                        slotProps={{
+                          input: {
+                            startAdornment: (
+                              <InputAdornment position="start">
+                                <SearchOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
+                              </InputAdornment>
+                            ),
+                            endAdornment: search ? (
+                              <InputAdornment position="end">
+                                <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
+                                  <CloseOutlined fontSize="small" />
+                                </IconButton>
+                              </InputAdornment>
+                            ) : undefined,
+                          },
+                        }}
+                      />
 
-              {showBatch && (
-                <Paper
-                  component="section"
-                  variant="outlined"
-                  sx={{
-                    p: 2,
-                    borderColor: 'divider',
-                    borderLeftWidth: 3,
-                    borderLeftColor: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)),
-                  }}
-                >
-                  <Stack spacing={1.5}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-                      <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
-                        <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
-                          {batch ? '绑定批次' : '上传预览'}
-                        </Typography>
-                        {batch && (
-                          <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>
-                            {batch}
+                      {hasFilters && (
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
+                            匹配 {rows.length} / {counts.total}
                           </Typography>
-                        )}
-                        <Typography variant="body2" sx={{ color: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)) }}>
-                          {status ? bindingStatus(status) : matchingPreview ? '待应用' : '查询批次状态'}
-                        </Typography>
-                        {diff && diff.length > 0 && (
-                          <Typography variant="caption" color="text.secondary">
-                            共 {diff.length} 项（通过 {diffPassCount}{diffIssueCount > 0 ? ` · 未通过 ${diffIssueCount}` : ''}）
-                          </Typography>
-                        )}
-                      </Stack>
-                      <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-                        {batch && (
-                          <Button size="small" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>
-                            查询批次
-                          </Button>
-                        )}
-                        {status === 'applied' && (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            disabled={busy}
-                            onClick={() => void run(
-                              async () => receivePreview(await restoreBindingImport(screenId, batch)),
-                              '无法生成回退预览',
-                            )}
-                          >
-                            预览回退
-                          </Button>
-                        )}
-                        {canApply && (
-                          <Button size="small" variant="contained" disableElevation disabled={busy} onClick={apply}>
-                            应用绑定
-                          </Button>
-                        )}
-                        <Button size="small" color="inherit" disabled={busy} onClick={closeBatch}>关闭</Button>
-                      </Stack>
+                          <Button size="small" onClick={clearFilters}>重置筛选</Button>
+                        </Stack>
+                      )}
                     </Stack>
-                    {receipt.isError && <Alert severity="error">{screenRequestError(receipt.error, '无法查询批次状态')}</Alert>}
-                    {canApply && (
-                      <Typography variant="body2" color="text.secondary">
-                        应用后，引用这些 Equipment 参数的驾驶舱将立即使用新绑定。
-                      </Typography>
-                    )}
-                    {diff && <BindingDiffTable rows={diff} />}
-                  </Stack>
-                </Paper>
-              )}
 
-              {inventory.isError && <Alert severity="error">{screenRequestError(inventory.error, '无法读取绑定清单')}</Alert>}
-              {inventory.isPending && <Typography role="status" color="text.secondary">正在读取绑定清单…</Typography>}
-              {inventory.data && (
-                <Paper variant="outlined" sx={{ borderColor: 'divider', overflow: 'hidden' }}>
-                  <BindingRequirementsTable
-                    rows={rows}
-                    sectionNames={sectionNames}
-                    disabled={busy}
-                    hasFilters={hasFilters}
-                    selectedKeys={selectedKeys}
-                    onToggleSelect={toggleSelect}
-                    onToggleSelectAll={toggleSelectAll}
-                    onClearFilters={clearFilters}
-                    onConfigureScene={(sceneKey) => openView('scenes', sceneKey)}
-                    onEdit={(row) => {
-                      setError('');
-                      closeBatch();
-                      setPointRevision(inventory.data.bindingRevision!);
-                      setPoint(row);
-                    }}
-                  />
-                </Paper>
-              )}
+                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                      {selectedKeys.length > 0 && (
+                        <>
+                          <Typography variant="body2" color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                            已选 {selectedKeys.length} 项
+                          </Typography>
+                          <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>
+                            取消选择
+                          </Button>
+                        </>
+                      )}
+                      <Tooltip title="刷新清单">
+                        <span>
+                          <IconButton
+                            size="small"
+                            aria-label="刷新清单"
+                            disabled={busy || inventory.isFetching}
+                            onClick={() => void inventory.refetch()}
+                            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+                          >
+                            <RefreshOutlined fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<DownloadOutlined fontSize="small" />}
+                        disabled={busy}
+                        onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
+                      >
+                        {selectedKeys.length > 0 ? `导出所选 (${selectedKeys.length})` : '下载全部模板'}
+                      </Button>
+                      <Button
+                        variant="contained"
+                        disableElevation
+                        size="small"
+                        startIcon={<UploadOutlined fontSize="small" />}
+                        component="label"
+                        role={undefined}
+                        tabIndex={-1}
+                        disabled={busy}
+                        sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
+                      >
+                        上传预览
+                        <input
+                          type="file"
+                          accept=".xlsx"
+                          disabled={busy}
+                          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = '';
+                            if (file) upload(file);
+                          }}
+                        />
+                      </Button>
+                    </Stack>
+                  </Stack>
+
+                  {showBatch && (
+                    <Paper
+                      component="section"
+                      variant="outlined"
+                      sx={{
+                        p: 2,
+                        borderColor: 'divider',
+                        borderLeftWidth: 3,
+                        borderLeftColor: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)),
+                      }}
+                    >
+                      <Stack spacing={1.5}>
+                        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                          <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
+                            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
+                              {batch ? '绑定批次' : '上传预览'}
+                            </Typography>
+                            {batch && (
+                              <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>
+                                {batch}
+                              </Typography>
+                            )}
+                            <Typography variant="body2" sx={{ color: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)) }}>
+                              {status ? bindingStatus(status) : matchingPreview ? '待应用' : '查询批次状态'}
+                            </Typography>
+                            {diff && diff.length > 0 && (
+                              <Typography variant="caption" color="text.secondary">
+                                共 {diff.length} 项（通过 {diffPassCount}{diffIssueCount > 0 ? ` · 未通过 ${diffIssueCount}` : ''}）
+                              </Typography>
+                            )}
+                          </Stack>
+                          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+                            {batch && (
+                              <Button size="small" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>
+                                查询批次
+                              </Button>
+                            )}
+                            {status === 'applied' && (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                disabled={busy}
+                                onClick={() => void run(
+                                  async () => receivePreview(await restoreBindingImport(screenId, batch)),
+                                  '无法生成回退预览',
+                                )}
+                              >
+                                预览回退
+                              </Button>
+                            )}
+                            {canApply && (
+                              <Button size="small" variant="contained" disableElevation disabled={busy} onClick={apply}>
+                                应用绑定
+                              </Button>
+                            )}
+                            <Button size="small" color="inherit" disabled={busy} onClick={closeBatch}>关闭</Button>
+                          </Stack>
+                        </Stack>
+                        {receipt.isError && <Alert severity="error">{screenRequestError(receipt.error, '无法查询批次状态')}</Alert>}
+                        {canApply && (
+                          <Typography variant="body2" color="text.secondary">
+                            应用后，引用这些 Equipment 参数的驾驶舱将立即使用新绑定。
+                          </Typography>
+                        )}
+                        {diff && <BindingDiffTable rows={diff} />}
+                      </Stack>
+                    </Paper>
+                  )}
+
+                  {inventory.isError && <Alert severity="error">{screenRequestError(inventory.error, '无法读取绑定清单')}</Alert>}
+                  {inventory.isPending && <Typography role="status" color="text.secondary">正在读取绑定清单…</Typography>}
+                  {inventory.data && (
+                    <Paper variant="outlined" sx={{ borderColor: 'divider', overflow: 'hidden' }}>
+                      <BindingRequirementsTable
+                        rows={rows}
+                        sectionNames={sectionNames}
+                        disabled={busy}
+                        hasFilters={hasFilters}
+                        selectedKeys={selectedKeys}
+                        onToggleSelect={toggleSelect}
+                        onToggleSelectAll={toggleSelectAll}
+                        onClearFilters={clearFilters}
+                        onConfigureScene={(sceneKey) => openView('scenes', sceneKey)}
+                        onEdit={(row) => {
+                          setError('');
+                          closeBatch();
+                          setPointRevision(inventory.data.bindingRevision!);
+                          setPoint(row);
+                        }}
+                      />
+                    </Paper>
+                  )}
+                </Stack>
+              </Box>
             </>
           )}
 

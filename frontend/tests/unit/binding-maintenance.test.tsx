@@ -31,10 +31,18 @@ function render(search: string, batch?: BindingImportReceipt) {
 
 describe('binding maintenance links', () => {
   it('opens the chosen section with the shared parameter and its current Tag', () => {
-    const html = render('?section=details');
+    const html = render('?section=details&status=bound&q=TC101');
+    expect(html).toContain('aria-current="true"');
+    expect(html).toContain('href="/screens/site1?section=unit&amp;status=bound&amp;q=TC101"');
+    expect(html).toContain('href="/screens/site1?status=bound&amp;q=TC101"');
     expect(html).toContain('气化炉温度');
     expect(html).toContain('TC101');
     expect(html).not.toContain('全厂负荷');
+  });
+  it('shows shared points once in the full list and describes the unselected export scope', () => {
+    const html = render('');
+    expect(html.split('scope="row"').filter((row) => row.includes('>气化炉温度</'))).toHaveLength(1);
+    expect(html).toContain('下载全部模板');
   });
   it('combines the section and status in shared links', () => {
     const pending = render('?section=factory&status=unbound');

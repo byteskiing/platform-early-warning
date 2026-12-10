@@ -1,0 +1,81 @@
+{
+  "accepted": [
+    14,
+    66,
+    889,
+    890
+  ],
+  "snapshot": [
+    {
+      "tagId": 14,
+      "value": 0,
+      "quality": "Good",
+      "sourceTimestamp": "2026-12-10T03:31:12.9216716Z",
+      "receivedAt": "2026-12-10T03:52:02.184Z"
+    },
+    {
+      "tagId": 66,
+      "value": 0,
+      "quality": "Good",
+      "sourceTimestamp": "2026-12-10T03:31:12.9320024Z",
+      "receivedAt": "2026-12-10T03:52:02.186Z"
+    },
+    {
+      "tagId": 889,
+      "value": 0,
+      "quality": "Good",
+      "sourceTimestamp": "2026-12-10T03:31:12.9216716Z",
+      "receivedAt": "2026-12-10T03:52:02.186Z"
+    },
+    {
+      "tagId": 890,
+      "value": 0,
+      "quality": "Good",
+      "sourceTimestamp": "2026-12-10T03:31:12.9320024Z",
+      "receivedAt": "2026-12-10T03:52:02.186Z"
+    }
+  ],
+  "updates": [],
+  "configuredReads": [
+    {
+      "requestedTagId": 14,
+      "result": {
+        "tagId": 14,
+        "value": 0,
+        "quality": "Good",
+        "sourceTimestamp": "2026-12-10T03:52:02.2127051Z",
+        "receivedAt": "2026-12-10T03:52:02.214Z"
+      }
+    },
+    {
+      "requestedTagId": 66,
+      "result": {
+        "tagId": 66,
+        "value": 0,
+        "quality": "Good",
+        "sourceTimestamp": "2026-12-10T03:52:02.2227052Z",
+        "receivedAt": "2026-12-10T03:52:02.223Z"
+      }
+    },
+    {
+      "requestedTagId": 889,
+      "result": {
+        "tagId": 889,
+        "value": 0,
+        "quality": "Good",
+        "sourceTimestamp": "2026-12-10T03:31:12.9216716Z",
+        "receivedAt": "2026-12-10T03:52:02.230Z"
+      }
+    },
+    {
+      "requestedTagId": 890,
+      "result": {
+        "tagId": 890,
+        "value": 0,
+        "quality": "Good",
+        "sourceTimestamp": "2026-12-10T03:31:12.9320024Z",
+        "receivedAt": "2026-12-10T03:52:02.237Z"
+      }
+    }
+  ]
+}

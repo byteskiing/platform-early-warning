@@ -158,6 +158,9 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     expect(factoryStats.hasGl).toBe(true);
     expect(factoryStats.stats?.drawCalls).toBeGreaterThan(0);
     expect(factoryStats.stats?.drawCalls).toBeLessThanOrEqual(150);
+    const fpsReadout = page.getByTestId('twin-fps');
+    await expect(fpsReadout).toBeVisible();
+    await expect(fpsReadout).toHaveText(/^[1-9]\d* FPS$/);
 
     // 4. Switch across factory -> plant -> unit and verify ModelAgentMarkers transforms update without DOM churn
     await expect(page.locator('.model-anchor-layer .model-anchor')).toHaveCount(5);
@@ -238,6 +241,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     // 5. Toggle 3D | 2D view switch and verify Process2DMap + paused state
     await page.getByTestId('view-mode-2d').click();
     await expect(page.getByTestId('process-2d-map')).toBeVisible();
+    await expect(fpsReadout).toBeHidden();
     await expect(cockpitRoot).toHaveAttribute('data-scene-paused', 'true');
     const pausedStats = await page.evaluate(
       () => (window as Window & { __EW_SCENE_STATS__?: { paused: boolean } }).__EW_SCENE_STATS__,
@@ -246,6 +250,8 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
 
     await page.getByTestId('view-mode-3d').click();
     await expect(page.getByTestId('process-2d-map')).toHaveCount(0);
+    await expect(fpsReadout).toBeVisible();
+    await expect(fpsReadout).toHaveText(/^[1-9]\d* FPS$/);
     await expect(cockpitRoot).toHaveAttribute('data-scene-paused', 'false');
     const resumedStats = await page.evaluate(
       () => (window as Window & { __EW_SCENE_STATS__?: { paused: boolean } }).__EW_SCENE_STATS__,

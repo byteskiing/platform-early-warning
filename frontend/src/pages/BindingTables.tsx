@@ -94,7 +94,7 @@ export function BindingRequirementsTable({
       aria-label="当前点位绑定"
       sx={{ maxHeight: 'calc(100vh - 300px)', minHeight: 240 }}
     >
-      <Table size="small" stickyHeader aria-label="当前点位绑定">
+      <Table size="small" stickyHeader aria-label="当前点位绑定" sx={{ minWidth: 960 }}>
         <TableHead>
           <TableRow>
             <TableCell padding="checkbox" scope="col" sx={{ ...headerCellSx, width: 42 }}>

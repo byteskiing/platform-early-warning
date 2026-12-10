@@ -27,6 +27,16 @@ export const UNIT_ISO_DIR = new THREE.Vector3(
   Math.cos(Math.PI / 6) * Math.sin(Math.PI / 4),
 );
 
+const IDLE_FRAME_INTERVAL_MS = 1000 / 30;
+// Allow small variations around the display's refresh timestamp.
+const IDLE_FRAME_TOLERANCE_MS = 1;
+
+export function nextIdleFrameDeadline(now: number, deadline: number): number | null {
+  if (now + IDLE_FRAME_TOLERANCE_MS < deadline) return null;
+  if (deadline === 0 || now - deadline >= IDLE_FRAME_INTERVAL_MS) return now + IDLE_FRAME_INTERVAL_MS;
+  return deadline + IDLE_FRAME_INTERVAL_MS;
+}
+
 export function createSceneRenderer(host: HTMLElement): THREE.WebGLRenderer {
   const w = Math.max(host.clientWidth, 1);
   const h = Math.max(host.clientHeight, 1);

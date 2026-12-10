@@ -12,7 +12,7 @@ npm --version
 pwsh --version
 ```
 
-在联网的 Windows x64 机器上用 `Pack` 准备离线依赖包。复制压缩包到同一版本的单仓检出，执行 `Restore`，然后使用 BAT 启动。两个操作都要求 Node.js 24。
+联网时，启动脚本会检查依赖，并在缺失时按锁文件自动安装。没有网络时，在联网的 Windows x64 机器上用 `Pack` 准备离线依赖包，复制压缩包到同一版本的单仓检出，执行 `Restore`，然后使用 BAT 启动。离线包的两个操作都要求 Node.js 24。
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Pack -Archive D:/transfer/early-warning-dependencies.zip
@@ -27,7 +27,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 
 独立模式固定使用 Mock，前端请求代理至本机 `8299` 端口。可访问 [健康检查](http://127.0.0.1:8299/health) 确认 Mock 服务已启动。
 
-平台开发模式只需启动 Mock 服务：双击 `start-mock-server.bat`，结束时双击 `stop-mock-server.bat`。先恢复离线依赖。这两个脚本不会启动或停止前端，日志保存在 `logs/mock-server/`。
+平台开发模式只需启动 Mock 服务：双击 `start-mock-server.bat`，结束时双击 `stop-mock-server.bat`。缺失的服务依赖会自动安装，离线时可先恢复依赖包。这两个脚本不会启动或停止前端，日志保存在 `logs/mock-server/`。
 
 ## 操作演示
 
@@ -48,7 +48,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 | 现象 | 检查方法 |
 | --- | --- |
 | `node` 或 `npm` 无法识别 | 安装符合上述版本要求的 Node.js，重新打开 PowerShell。 |
-| 找不到 `ws` 或前端依赖 | 按“准备”中的步骤安装依赖，确认运行命令时位于指定目录。 |
+| 依赖自动安装失败 | 检查 npm 和网络，或按“准备”中的步骤恢复离线依赖包。 |
 | 地址无法打开或端口被占用 | 检查两个窗口是否仍在运行，并查看终端报错；使用启动输出中的前端地址。 |
 | 页面打开但显示重连或链路断开 | 检查 `http://127.0.0.1:8299/health` 和启动日志，确认 Mock 服务启动后刷新页面。 |
 | 3D 画面不显示 | 使用支持 WebGL 的浏览器并检查硬件加速；可先切换到 2D 视图。 |

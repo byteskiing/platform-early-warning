@@ -8,6 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'mock-dependency-check.ps1')
 $stateDir = Join-Path $PSScriptRoot 'logs\mock-demo'
 $stateFile = Join-Path $stateDir 'processes.json'
 
@@ -86,11 +87,7 @@ try {
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
-    foreach ($dependency in 'mock-server/node_modules/ws/package.json', 'frontend/node_modules/.bin/rsbuild.cmd') {
-        if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $dependency))) {
-            throw 'Restore offline dependencies with mock-dependencies.ps1 before starting the demo.'
-        }
-    }
+    Install-MissingMockDependencies -Root $PSScriptRoot -Projects @('mock-server', 'frontend')
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     $script:entries = @()
     $env:EARLY_WARNING_MOCK_PORT = "$MockPort"
