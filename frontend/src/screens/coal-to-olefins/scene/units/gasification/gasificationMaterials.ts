@@ -287,22 +287,23 @@ export function refreshDevInspection(
   devs: Record<InspectableEquipCode, DevInspectionEntry>,
   detailInUnitLod: boolean,
   equipLayerVisible: boolean,
+  gasZoneVisible = true,
 ): void {
   (Object.keys(devs) as InspectableEquipCode[]).forEach((tag) => {
     const d = devs[tag];
     const st = d.state;
-    const shellVis = st !== 'interior' && equipLayerVisible;
+    const shellVis = st !== 'interior' && equipLayerVisible && gasZoneVisible;
     d.shell.forEach((n) => {
       const g = scene.getObjectByName(n);
       if (g) g.visible = shellVis;
     });
     d.refr.forEach((n) => {
       const g = scene.getObjectByName(n);
-      if (g) g.visible = st !== 'exterior' && equipLayerVisible;
+      if (g) g.visible = st !== 'exterior' && equipLayerVisible && gasZoneVisible;
     });
     d.ints.forEach((n) => {
       const g = scene.getObjectByName(n);
-      if (g) g.visible = st !== 'exterior' && equipLayerVisible;
+      if (g) g.visible = st !== 'exterior' && equipLayerVisible && gasZoneVisible;
     });
     d.detail.forEach((n) => {
       const g = scene.getObjectByName(n);

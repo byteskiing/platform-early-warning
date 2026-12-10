@@ -6,6 +6,7 @@ import type {
 } from '../../../contracts/scene-controller.contract';
 
 const LAYER_LABELS: Array<{ key: keyof SceneLayerVisibility; label: string }> = [
+  { key: 'steel', label: '钢架' },
   { key: 'equipment', label: '工艺设备' },
   { key: 'pipeline', label: '工艺管线' },
   { key: 'pads', label: '装置地坪' },

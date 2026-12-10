@@ -74,7 +74,8 @@ export function resolveSceneHover(
     return { hoveredTarget: nextUnit, emphasisChanged: nextUnit !== prevHovered };
   }
 
-  if (focusLevel === 'unit' && unit && unitCamera) {
+  if (focusLevel !== 'factory' && unit && unitCamera) {
+    // 装置层级与单元层级均渲染气化装置3D图（unit 场景），拾取逻辑一致
     raycaster.setFromCamera(mouseNDC, unitCamera);
     const targets = collectUnitPickTargets(unit.scene);
     const hits = raycaster.intersectObjects(targets, false);
@@ -150,13 +151,18 @@ export function resolveSceneClick(
     return { kind: 'reset' };
   }
 
-  if (focusLevel === 'unit' && unit && unitCamera) {
+  if (focusLevel !== 'factory' && unit && unitCamera) {
+    const isPlantLevel = focusLevel === 'plant';
     raycaster.setFromCamera(mouseNDC, unitCamera);
     const targets = collectUnitPickTargets(unit.scene);
     const hits = raycaster.intersectObjects(targets, false);
-    if (!hits.length) return { kind: 'none' };
+    if (!hits.length) return { kind: isPlantLevel ? 'reset' : 'none' };
     const info = resolveUnitPickInfo(hits[0].object, unit.scene);
-    if (!info) return { kind: 'none' };
+    if (!info) return { kind: isPlantLevel ? 'reset' : 'none' };
+    if (isPlantLevel && info.equipCode !== 'R1201' && info.equipCode !== 'T1301' && info.equipCode !== 'X1301') {
+      // 装置层级点击其他分区设备 → 进入对应单元
+      return { kind: 'enter-unit', unitId: info.unitId };
+    }
     if (info.valveRoot) {
       info.valveRoot.userData.open = !info.valveRoot.userData.open;
       const body = info.valveRoot.userData.body as THREE.Mesh | undefined;

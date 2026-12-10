@@ -44,7 +44,8 @@ export function buildCoalFlashShiftWater(
   };
   zonePad('ZONE-磨煤区', -33, 18, 32, 24);
   zonePad('ZONE-制浆区', -33, -16, 32, 22);
-  zonePad('ZONE-气化区', 3, -17, 32, 26);
+  // 气化区地坪向中心扩张（z -30..1）：覆盖锁斗/渣斗走廊，与 unitZoneIsolation 的 gas 包围盒一致
+  zonePad('ZONE-气化区', 2, -14.5, 32, 31);
   zonePad('ZONE-闪蒸区', 2, 16, 30, 22);
   zonePad('ZONE-变换单元区', 34, -16, 28, 24);
   zonePad('ZONE-灰水区', 33, 18, 30, 26);

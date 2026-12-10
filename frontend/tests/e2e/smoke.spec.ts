@@ -4,16 +4,22 @@ import * as THREE from 'three';
 const MOCK_API_BASE = 'http://127.0.0.1:8299';
 
 const UNIT_FRUSTUM = 108;
-const UNIT_TARGET = new THREE.Vector3(0, 9, 0);
 const UNIT_ISO_DIR = new THREE.Vector3(
   Math.cos(Math.PI / 6) * Math.cos(Math.PI / 4),
   Math.sin(Math.PI / 6),
   Math.cos(Math.PI / 6) * Math.sin(Math.PI / 4),
 );
+// 与 UNIT_ZONE_CAMERAS（unitZoneIsolation.ts）保持一致：进入单元后按分区聚焦
+const UNIT_ZONE_CAMERAS: Record<string, { target: THREE.Vector3; zoom: number }> = {
+  gas: { target: new THREE.Vector3(2, 12, -12), zoom: 1.8 },
+  flash: { target: new THREE.Vector3(2, 7, 16), zoom: 1.8 },
+};
+const UNIT_VIEW_DIST = 190;
 
 function projectUnitWorldPoint(
   worldPoint: [number, number, number],
   rect: { left: number; top: number; width: number; height: number },
+  unitId: keyof typeof UNIT_ZONE_CAMERAS = 'gas',
 ): { x: number; y: number } {
   const aspect = rect.width / Math.max(rect.height, 1);
   const cam = new THREE.OrthographicCamera(
@@ -24,8 +30,10 @@ function projectUnitWorldPoint(
     1,
     900,
   );
-  cam.position.copy(UNIT_TARGET).addScaledVector(UNIT_ISO_DIR, 190);
-  cam.lookAt(UNIT_TARGET);
+  const zoneCam = UNIT_ZONE_CAMERAS[unitId];
+  cam.position.copy(zoneCam.target).addScaledVector(UNIT_ISO_DIR, UNIT_VIEW_DIST);
+  cam.lookAt(zoneCam.target);
+  cam.zoom = zoneCam.zoom;
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
 
@@ -41,15 +49,20 @@ async function clickUnitEquipment(
   canvasBox: { x: number; y: number; width: number; height: number },
   expectedCode: string,
   candidates: Array<[number, number, number]>,
+  unitId: keyof typeof UNIT_ZONE_CAMERAS = 'gas',
 ) {
   const drawer = page.getByTestId('equipment-opc-drawer');
   for (const pt of candidates) {
-    const coords = projectUnitWorldPoint(pt, {
-      left: canvasBox.x,
-      top: canvasBox.y,
-      width: canvasBox.width,
-      height: canvasBox.height,
-    });
+    const coords = projectUnitWorldPoint(
+      pt,
+      {
+        left: canvasBox.x,
+        top: canvasBox.y,
+        width: canvasBox.width,
+        height: canvasBox.height,
+      },
+      unitId,
+    );
     await page.mouse.click(coords.x, coords.y);
     try {
       await expect(drawer).toBeVisible({ timeout: 2500 });
@@ -318,26 +331,41 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-1001')).toHaveClass(/is-fault/);
     await expect(page.getByTestId('equip-tag-1001')).toContainText('离线');
 
-    // Verify 3D scene remains interactive: close drawer, click V1303 (serverId: 2) and check tag 2001 stays Good!
+    // Verify 3D scene remains interactive: close drawer, switch to the flash unit (zone isolation
+    // hides surrounding zones inside a unit view), click V1303 (serverId: 2) and check tag 2001 stays Good!
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
     await page.getByRole('button', { name: '复位当前视角' }).click();
     await page.waitForTimeout(300);
+    await page.getByTestId('level-plant').click();
+    await page.getByRole('tab', { name: /闪蒸/ }).click();
+    await page.getByRole('button', { name: '进入单元 ›' }).click();
+    await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'flash');
     const freshCanvasBox = (await canvas.boundingBox()) ?? canvasBox;
-    await clickUnitEquipment(page, freshCanvasBox, 'V1303', [
-      [0, 2.5, 14],
-      [0.8, 2.5, 14.8],
-      [-0.8, 2.5, 14.8],
-      [0, 3.6, 14],
-    ]);
+    await clickUnitEquipment(
+      page,
+      freshCanvasBox,
+      'V1303',
+      [
+        [0, 2.5, 14],
+        [0.8, 2.5, 14.8],
+        [-0.8, 2.5, 14.8],
+        [0, 3.6, 14],
+      ],
+      'flash',
+    );
     await expect(page.getByTestId('equip-tag-2001')).not.toHaveClass(/is-fault/);
     await expect(page.getByTestId('equip-tag-2001')).toContainText('Good');
     await expect(page.getByTestId('equip-tag-2001')).toContainText('在线');
 
-    // Reset faults and verify R1201 recovers
+    // Reset faults and verify R1201 recovers (back to the gasification unit view)
     const resetRes = await request.post(`${MOCK_API_BASE}/api/v1/early-warning/faults/reset`);
     expect(resetRes.ok()).toBe(true);
 
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
+    await page.getByTestId('level-plant').click();
+    await page.getByRole('tab', { name: /气化/ }).click();
+    await page.getByRole('button', { name: '进入单元 ›' }).click();
+    await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'gas');
     await page.getByRole('button', { name: '复位当前视角' }).click();
     await page.waitForTimeout(300);
     const recoverCanvasBox = (await canvas.boundingBox()) ?? freshCanvasBox;

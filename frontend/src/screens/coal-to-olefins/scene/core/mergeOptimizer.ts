@@ -186,6 +186,8 @@ export function mergePlantStaticMeshes(
 }
 
 const UNIT_AUX_RE = /基础|支腿|鞍座|柱脚|爬梯|梯轨|踏步|栏杆|横杆|立柱|法兰|短柱|裙座|底座|液位计|走桥/;
+/** 单元场景钢架对象（框架/塔架/管架等）：界区围栏与地坪除外，供"钢架"图层独立显隐 */
+const UNIT_STEEL_NAME_RE = /^(?!STRU-界区围栏)STRU-/;
 const UNIT_SUB_RE = /^(BURNER-|R1201-SHELL|R1201-REFRACTORY|GASIFIER-INLET|T1301-SHELL|T1301-TRAYS|T1301-DEMOISTER|T1301-INTERNALS|X1301-PROFILE|DETAIL-)/;
 
 export function unitLayerOf(name: string): 'stru' | 'pipe' | 'label' | 'flow' | 'equip' {
@@ -200,6 +202,7 @@ export function mergeUnitStaticMeshes(
   scene: THREE.Scene,
   animRoots: Set<THREE.Object3D>,
   binStru: THREE.Group,
+  binSteel: THREE.Group,
   binPipe: THREE.Group,
   binAux: THREE.Group,
   flowContainer: THREE.Group,
@@ -207,7 +210,7 @@ export function mergeUnitStaticMeshes(
   scene.updateMatrixWorld(true);
   const buckets = new Map<
     string,
-    { geos: THREE.BufferGeometry[]; mat: THREE.Material; holder: THREE.Object3D; nm: string }
+    { geos: THREE.BufferGeometry[]; mat: THREE.Material; holder: THREE.Object3D; nm: string; zone: string }
   >();
   const doomed: THREE.Mesh[] = [];
   let sourceMeshes = 0;
@@ -234,6 +237,7 @@ export function mergeUnitStaticMeshes(
     if (cat === 'label') return;
 
     sourceMeshes++;
+    const zone = (top.userData?.eoZone as string | undefined) ?? 'common';
     let key: string;
     let holder: THREE.Object3D;
     let nm: string;
@@ -247,19 +251,21 @@ export function mergeUnitStaticMeshes(
       holder = top;
       nm = `${tname}-MERGED`;
     } else if (cat === 'pipe') {
-      key = `PIPEBIN|${cat}|${mesh.material.uuid}`;
+      key = `PIPEBIN|${cat}|${zone}|${mesh.material.uuid}`;
       holder = binPipe;
       nm = 'PIPE-MERGED';
     } else if (cat === 'stru') {
-      key = `STRUBIN|${cat}|${mesh.material.uuid}`;
-      holder = binStru;
-      nm = 'STRU-MERGED';
+      // 钢架（框架/塔架/管架等）单独分桶，供"钢架"图层独立显隐；界区围栏与地坪属场景设施
+      const isSteel = UNIT_STEEL_NAME_RE.test(tname);
+      key = `${isSteel ? 'STEELBIN' : 'STRUBIN'}|${cat}|${zone}|${mesh.material.uuid}`;
+      holder = isSteel ? binSteel : binStru;
+      nm = isSteel ? 'STEEL-MERGED' : 'STRU-MERGED';
     } else if (cat === 'flow') {
-      key = `FLOW|${cat}|${mesh.material.uuid}`;
+      key = `FLOW|${cat}|${zone}|${mesh.material.uuid}`;
       holder = flowContainer;
       nm = 'FLOW-MERGED';
     } else if (UNIT_AUX_RE.test(mesh.name)) {
-      key = `EQUIPAUX|${cat}|${mesh.material.uuid}`;
+      key = `EQUIPAUX|${cat}|${zone}|${mesh.material.uuid}`;
       holder = binAux;
       nm = 'EQUIPAUX-MERGED';
     } else {
@@ -276,7 +282,7 @@ export function mergeUnitStaticMeshes(
       return;
     }
     if (!buckets.has(key)) {
-      buckets.set(key, { geos: [], mat: mesh.material, holder, nm });
+      buckets.set(key, { geos: [], mat: mesh.material, holder, nm, zone });
     }
     buckets.get(key)!.geos.push(geo);
     doomed.push(mesh);
@@ -295,6 +301,7 @@ export function mergeUnitStaticMeshes(
     mm.name = b.nm;
     mm.castShadow = true;
     mm.receiveShadow = true;
+    mm.userData.eoZone = b.zone;
     b.holder.add(mm);
     mergedMeshes++;
   });

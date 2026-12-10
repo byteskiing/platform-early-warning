@@ -36,13 +36,19 @@ flowchart LR
 - 标牌：控制器每次投影后回调 `onMarkersProjected`，`ModelAgentMarkers` 通过 `requestAnimationFrame` 直接写 DOM `translate3d`，不触发 React 状态更新；SVG 渐变 ID 使用 `useId()` 避免重复。
 - `3D | 2D`：切 2D 时 `setPaused(true)` 停止渲染循环并显示 `Process2DMap`，切回恢复并重投影标牌。
 - 设备拾取：`factory` 级拾取 25 分区代理盒；`plant` 级拾取气化设备；`unit` 级拾取 `R1201` / `T1301` / `X1301` 等并联动 `EquipmentOpcDrawer`；检视模式 `exterior` / `translucent` / `cutaway` / `interior`（剖切范围：`R1201` -12.5~-5.0、`T1301` -13.5~-9.5、`X1301` -8.6~-6.8）。
+- 空间层级与分区隔离：气化分区包围盒向中心扩张至 z=1（锁斗/渣斗/冲洗水罐走廊归入气化单元，与 `ZONE-气化区` 地坪一致）。`unit` 层级按 `userData.eoZone` 隐藏其他分区，并通过 `applyUnitZoneClipping`（`renderer.localClippingEnabled` + 材质级 `clippingPlanes`）把超出分区包围盒的管线/流向锥在边界处截断（与气化炉连接的氧气管线保留进界段）；公共跨区管线（PIPE/FLOW）同样截断到分区棱柱内；设备/辅件/钢架/阀门按严格分区过滤（common 一律隐藏），仅地坪/道路/围栏等场景设施（`userData.eoSite`）保留，灯光不参与分区过滤。图层含独立"钢架"开关（`SceneLayerVisibility.steel`，`STEEL-MERGED` 分桶 + `userData.eoSteel` 标注，界区围栏/地坪除外），进入 `unit` 层级默认关闭，返回上层自动恢复。
+- 三级聚焦渲染（`unitZoneIsolation.ts`）：
+  - `factory`：渲染全厂总图（`plant` 场景，透视相机），点击 `P3-气化装置` 代理盒进入装置层级。
+  - `plant`：渲染气化装置 3D 图（`unit` 场景全貌，正交相机 `UNIT_CAMERA_PRESETS.overview`），六分区（左上制浆、左下磨煤、中上气化、中下闪蒸、右上变换、右下灰水）全部可见；点击其他分区设备直接进入对应单元。
+  - `unit`：按 `selectedUnit` 分区隔离——`assignUnitZones` 按六分区包围盒为场景顶级对象标注 `userData.eoZone`，`mergeUnitStaticMeshes` 将分区透传到合并网格（公共容器按分区拆桶），`applySubSceneVisibility` 隐藏其他分区（地坪/道路/界区围栏等 `common` 分区保留），相机聚焦 `UNIT_ZONE_CAMERAS[selectedUnit]`（气化分区呈现气化炉 R1201 与洗气塔 T1301）。
+  - 单元分区内隐藏其他分区时，跨分区管线中归属其他分区的管段随之隐藏，`common` 分区的长输管线（如氧气线）保持可见。
 
 ## 4. 性能策略
 
 | 手段 | 实现 |
 | --- | --- |
 | 静态阴影烘焙 | `renderer.shadowMap.autoUpdate = false`，仅在可见性/检视变化时 `needsUpdate = true` |
-| 静态几何合批 | `mergePlantStaticMeshes` 按 `(zoneId, layer, material.uuid)` 合并；`mergeUnitStaticMeshes` 按子装配/管线/钢构/辅件分桶；`factory` 总览目标 `drawCalls <= 150`（E2E 断言） |
+| 静态几何合批 | `mergePlantStaticMeshes` 按 `(zoneId, layer, material.uuid)` 合并；`mergeUnitStaticMeshes` 按子装配/管线/钢构/辅件分桶（容器桶额外按 `eoZone` 分区拆键）；`factory` 总览目标 `drawCalls <= 150`（E2E 断言） |
 | 拾取 | 分区代理盒 + 单 `Raycaster`；预警环/`noPick` 对象排除（`HAZARD_NAME_RE`） |
 | 分辨率 | `pixelRatio <= 1.5` |
 | 帧率 | 交互/聚焦动画全速；静置按 `IDLE_FRAME_INTERVAL_MS = 34`（约 30fps）；页面不可见（`visibilitychange`）暂停 |
