@@ -13,7 +13,8 @@ interface ZoneRect {
 const ZONE_RECTS: ZoneRect[] = [
   { id: 'slurry', minX: -49, maxX: -17, minZ: -27, maxZ: -5 },
   { id: 'coal', minX: -49, maxX: -17, minZ: 6, maxZ: 30 },
-  { id: 'gas', minX: -13, maxX: 19, minZ: -30, maxZ: -4 },
+  // 气化分区向中心扩张到 z=1：锁斗/渣斗/冲洗水罐等归入气化单元（与 ZONE-气化区 地坪一致）
+  { id: 'gas', minX: -14, maxX: 18, minZ: -30, maxZ: 1 },
   { id: 'flash', minX: -13, maxX: 17, minZ: 5, maxZ: 27 },
   { id: 'shift', minX: 20, maxX: 48, minZ: -28, maxZ: -4 },
   { id: 'water', minX: 18, maxX: 48, minZ: 5, maxZ: 31 },
@@ -29,9 +30,12 @@ const ZONE_PAD_ZONE_BY_NAME: Record<string, GasificationUnitId> = {
 };
 
 const COMMON_PREFIX_RE = /^(GROUND-|UF-|STRU-界区围栏|EQUIPAUX-|LAYERS-)/;
-const GAS_NAMED_RE = /^(FLOW-主流程粒子|FLOW-内部粒子|UNIT-HAZARD-)/;
+/** 跨区长管线（如氧气线：缓冲罐→烧嘴，包围盒中心落在西侧）强制归入气化分区，隔离时按棱柱截断保留进界段 */
+const GAS_NAMED_RE = /^(FLOW-主流程粒子|FLOW-内部粒子|UNIT-HAZARD-|PIPE-氧气线)/;
 /** 钢架图层对象（框架/塔架/管架等）：界区围栏属场景设施，不随钢架图层隐藏 */
 const STEEL_NAME_RE = /^(?!STRU-界区围栏)STRU-/;
+/** 场景设施（地坪/道路/界区围栏/照明等）：单元隔离时始终保留，其余 common 设备隐藏 */
+const SITE_NAME_RE = /^(GROUND-|UF-|STRU-界区围栏)/;
 
 export type UnitZone = GasificationUnitId | 'common';
 
@@ -66,12 +70,13 @@ function resolveZoneOfTop(child: THREE.Object3D): UnitZone {
   return 'common';
 }
 
-/** 为单元场景每个场景直接子对象标注所属分区（userData.eoZone）与钢架归属（userData.eoSteel） */
+/** 为单元场景每个场景直接子对象标注分区（eoZone）、钢架（eoSteel）与场设（eoSite）归属 */
 export function assignUnitZones(scene: THREE.Scene): void {
   scene.updateMatrixWorld(true);
   scene.children.forEach((child) => {
     child.userData.eoZone = resolveZoneOfTop(child);
     child.userData.eoSteel = STEEL_NAME_RE.test(child.name);
+    child.userData.eoSite = SITE_NAME_RE.test(child.name);
   });
 }
 

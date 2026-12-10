@@ -65,7 +65,11 @@ describe('Gasification unit zone isolation', () => {
         'V1403澄清池': 'water',
         'ZONE-气化区': 'gas',
         'ZONE-闪蒸区': 'flash',
-        'V1206锁斗冲洗水罐': 'common',
+        'V1206锁斗冲洗水罐': 'gas',
+        'V1207A锁斗': 'gas',
+        'V1208A渣斗': 'gas',
+        'PIPE-氧气线': 'gas',
+        'V1210氧气缓冲罐': 'common',
         'UF-ROAD-01-环形道路': 'common',
       };
       for (const [name, zone] of Object.entries(expected)) {
@@ -93,6 +97,8 @@ describe('Gasification unit zone isolation', () => {
       applySubSceneVisibility(null, unit, ALL_LAYERS, false, false, null, 'gas');
       expect(visibleByName(unit, 'R1201-SHELL外壳')).toBe(true);
       expect(visibleByName(unit, 'T1301-SHELL外壳')).toBe(true);
+      // 锁斗/渣斗走廊已并入气化分区（分区向中心扩张）
+      expect(visibleByName(unit, 'V1207A锁斗')).toBe(true);
       expect(visibleByName(unit, 'V1206锁斗冲洗水罐')).toBe(true);
       expect(visibleByName(unit, 'ZONE-气化区')).toBe(true);
       // 周围其他单元（分区）隐藏
@@ -102,9 +108,15 @@ describe('Gasification unit zone isolation', () => {
       expect(visibleByName(unit, 'R-02变换炉')).toBe(false);
       expect(visibleByName(unit, 'V1403澄清池')).toBe(false);
       expect(visibleByName(unit, 'ZONE-闪蒸区')).toBe(false);
-      // 公共分区（地坪/道路/界区围栏等）保持可见
-      expect(visibleByName(unit, 'GROUND-厂区地坪')).not.toBe(false);
+      // 除气化分区外，其他地面设备（common）不保留
+      expect(visibleByName(unit, 'V1210氧气缓冲罐')).toBe(false);
+      expect(visibleByName(unit, 'X1201氧气消音器')).toBe(false);
+      // 场景设施（地坪/道路/界区围栏等）保持可见
       expect(visibleByName(unit, 'UF-ROAD-01-环形道路')).not.toBe(false);
+      // 灯光不参与分区过滤，避免场景失去光照
+      unit.scene.children.forEach((child) => {
+        if ((child as THREE.Light).isLight) expect(child.visible, child.type).toBe(true);
+      });
     } finally {
       disposeObject3D(unit.scene);
       unit.dispose();

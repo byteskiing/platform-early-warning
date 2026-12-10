@@ -32,16 +32,19 @@ export function applySubSceneVisibility(
   }
   if (unit) {
     const gasZoneVisible = !isolatedUnit || isolatedUnit === 'gas';
+    // 管线/流向锥/场设（地坪、道路、围栏）：common 保留（管线按分区棱柱截断）
     const zoneOk = (z: string | undefined) => !isolatedUnit || z === undefined || z === 'common' || z === isolatedUnit;
-    const filterBin = (bin: THREE.Object3D, layerVisible: boolean) => {
+    // 设备/辅件/钢架/阀门：common 一律隐藏（除气化分区外其他地面设备不保留）
+    const zoneOkStrict = (z: string | undefined) => !isolatedUnit || z === isolatedUnit;
+    const filterBin = (bin: THREE.Object3D, layerVisible: boolean, ok = zoneOk) => {
       bin.visible = layerVisible;
       bin.children.forEach((m) => {
-        m.visible = layerVisible && zoneOk(m.userData.eoZone as string | undefined);
+        m.visible = layerVisible && ok(m.userData.eoZone as string | undefined);
       });
     };
     filterBin(unit.binStru, layers.equipment);
-    filterBin(unit.binSteel, layers.steel);
-    filterBin(unit.binAux, layers.equipment);
+    filterBin(unit.binSteel, layers.steel, zoneOkStrict);
+    filterBin(unit.binAux, layers.equipment, zoneOkStrict);
     filterBin(unit.binPipe, layers.pipeline);
     filterBin(unit.flowGroup, layers.flow);
     unit.flowPtsGroup.visible = layers.flow && gasZoneVisible;
@@ -62,10 +65,14 @@ export function applySubSceneVisibility(
       }
       const z = child.userData.eoZone as string | undefined;
       const steel = child.userData.eoSteel === true;
+      const site = child.userData.eoSite === true;
+      // 灯光无几何体、无分区归属，不参与分区/图层过滤，否则场景失去光照
+      if ((child as THREE.Light).isLight) return;
       if (child.name.startsWith('ZONE-')) child.visible = layers.pads && zoneOk(z);
-      else if (child.name.startsWith('VALVE-')) child.visible = layers.pipeline && zoneOk(z);
-      else if (steel) child.visible = layers.steel && zoneOk(z);
-      else if (z !== undefined) child.visible = zoneOk(z);
+      else if (child.name.startsWith('VALVE-')) child.visible = layers.pipeline && zoneOkStrict(z);
+      else if (steel) child.visible = layers.steel && zoneOkStrict(z);
+      else if (site) child.visible = zoneOk(z);
+      else if (z !== undefined) child.visible = zoneOkStrict(z);
     });
     unit.refreshInspection(unitDetailLod, layers.equipment, gasZoneVisible);
     // 分区裁剪：截断超出分区包围盒的管线等几何
