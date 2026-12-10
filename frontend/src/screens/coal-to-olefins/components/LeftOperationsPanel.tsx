@@ -120,7 +120,7 @@ export function LeftOperationsPanel({
                   {hazard.title === ACTIVE_WARNING_TITLE ? `气化炉${hazard.title}` : hazard.title}
                 </span>
                 <em className={hazard.status === 'recovered' ? 'is-recovered' : ''}>
-                  {hazard.status === 'recovered' ? '已恢复' : '处理中'}
+                  {hazard.status === 'recovered' ? '已恢复' : '已触发'}
                 </em>
                 <time>{hazard.time}</time>
               </div>

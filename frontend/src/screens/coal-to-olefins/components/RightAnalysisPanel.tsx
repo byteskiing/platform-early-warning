@@ -131,7 +131,7 @@ export function RightAnalysisPanel({
         <div className="ew-panel tuff-status-wrap">
           <div className="tuff-label">
             <span>智能体协同状态</span>
-            <em>{agentCount} 个智能体协同分析</em>
+            <em>实时协同轨迹</em>
           </div>
           <AgentStatusPanel
             data={agentRun}

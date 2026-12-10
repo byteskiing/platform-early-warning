@@ -88,7 +88,7 @@ sequenceDiagram
 ### 5.2 严格 OPC 故障隔离（`resolveTagHealth`）
 [earlyWarningStore.ts](../frontend/src/stores/earlyWarningStore.ts) 的 `resolveTagHealth(tagId)` 依次执行两级隔离判定：
 1. **单 OPC Server 断线隔离**：通过 `resolveTagServerId(tag)`（优先读 `tag.source.serverId`，兜底查 `keyPointsByTagId`）定位所属服务器。当 `serverStatesById[serverId].isConnected === false` 时，仅将该 Server 下属测点标记为不健康并展示离线原因；**其余在线 OPC Server（如 Server #2）的点位数据与 3D 渲染完全正常推进**。
-2. **单点质量戳隔离**：校验 `tag.quality !== 'Good'` 或 `((tag.statusCode >>> 0) & 0xC0000000) !== 0`。坏点/不确定点仅在对应指标卡与 `EquipmentOpcDrawer` 单行标红（显示 `Bad` / `Uncertain` 与十六进制状态码），不污染健康点位聚合，也不阻塞 3D 交互。
+2. **单点质量戳隔离**：校验 `tag.quality !== 'Good'` 或 `((tag.statusCode >>> 0) & 0xC0000000) !== 0`。对应指标卡继续提示异常；精简后的 `EquipmentOpcDrawer` 不显示状态文字或 OPC 点名，坏点、缺失数据与断线测点的值显示 `--`，原因保留在数值悬停提示中，不用参考值冒充实时值。不污染健康点位聚合，也不阻塞 3D 交互。
 
 ### 5.3 历史趋势查询
 `compositeDataProvider.queryHistory(tagIds, preset)` 根据 `'24h'` / `'2h'` / `'1h'` 计算时间窗口，向 `POST /api/v1/opc/history/query` 发起 `UnifiedTelemetryQueryRequestDto` 请求（`sourcePreference: 'LivePreferred'`），自动穿透平台 `OPC.Gateway` 的 `RingBuffer` 热缓存与 `EtLogger` 归档存储。

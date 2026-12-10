@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentQaResponseDto } from '../../../contracts/data-source.contract';
 import type {
-  EquipmentInspectionMode,
   GasificationUnitId,
   ITwinSceneController,
   ProjectedMarkerCoord,
@@ -31,7 +30,6 @@ interface CenterTwinStageProps {
   selectedEquipCode: string | null;
   alertActive: boolean;
   onChangeLevel: (level: TwinFocusLevel) => void;
-  onChangeViewMode: (mode: TwinViewMode) => void;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
   onPickEquipment: (equipCode: string, unitId: GasificationUnitId) => void;
@@ -47,7 +45,6 @@ export function CenterTwinStage({
   selectedEquipCode,
   alertActive,
   onChangeLevel,
-  onChangeViewMode,
   onSelectPlant,
   onSelectUnit,
   onPickEquipment,
@@ -60,15 +57,13 @@ export function CenterTwinStage({
   const controllerRef = useRef<ITwinSceneController | null>(null);
   const projectorRef = useRef<MarkerProjectorFn | null>(null);
 
-  const [layers, setLayers] = useState<SceneLayerVisibility>({
+  const initialLayersRef = useRef({
     equipment: true,
     pipeline: true,
-    steel: true,
     pads: false,
     flow: true,
     hazard: true,
   });
-  const initialLayersRef = useRef(layers);
 
   const callbacksRef = useRef({ onSelectPlant, onSelectUnit, onPickEquipment, onStatsChange });
   callbacksRef.current = { onSelectPlant, onSelectUnit, onPickEquipment, onStatsChange };
@@ -122,11 +117,8 @@ export function CenterTwinStage({
     controllerRef.current?.setFocus(focusLevel, selectedUnit);
   }, [focusLevel, selectedUnit]);
 
-  /* 进入单元层级默认关闭钢架图层（保留设备与管线），返回上层时恢复 */
   useEffect(() => {
-    const steelVisible = focusLevel !== 'unit';
-    setLayers((prev) => (prev.steel === steelVisible ? prev : { ...prev, steel: steelVisible }));
-    controllerRef.current?.setLayerVisibility('steel', steelVisible);
+    if (focusLevel === 'unit') controllerRef.current?.setHoveredTarget(null);
   }, [focusLevel]);
 
   useEffect(() => {
@@ -144,20 +136,6 @@ export function CenterTwinStage({
   const registerProjector = useCallback((fn: MarkerProjectorFn) => {
     projectorRef.current = fn;
   }, []);
-
-  const handleToggleLayer = (layer: keyof SceneLayerVisibility) => {
-    const next = !layers[layer];
-    setLayers((prev) => ({ ...prev, [layer]: next }));
-    controllerRef.current?.setLayerVisibility(layer, next);
-  };
-
-  const handleInspection = (
-    equipCode: 'R1201' | 'T1301' | 'X1301',
-    mode: EquipmentInspectionMode,
-    clipZ?: number,
-  ) => {
-    controllerRef.current?.setEquipmentInspection(equipCode, mode, clipZ);
-  };
 
   const activeUnitName = GASIFICATION_UNITS.find((u) => u.id === selectedUnit)?.name ?? '气化';
 
@@ -178,7 +156,7 @@ export function CenterTwinStage({
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
           />
-        ) : (
+        ) : focusLevel === 'unit' ? null : (
           <ModelAgentMarkers
             stageRef={stageRef}
             level={focusLevel}
@@ -193,22 +171,13 @@ export function CenterTwinStage({
 
         <StageConsoleOverlay
           focusLevel={focusLevel}
-          viewMode={viewMode}
           activeUnitName={activeUnitName}
-          layers={layers}
           onChangeLevel={onChangeLevel}
-          onChangeViewMode={onChangeViewMode}
-          onToggleLayer={handleToggleLayer}
-          onResetView={() => controllerRef.current?.resetView()}
-          onFocusGasifier={() => controllerRef.current?.focusCameraPreset('gasifier')}
         />
 
         <EquipmentOpcDrawer
           equipCode={selectedEquipCode}
-          focusLevel={focusLevel}
           onClose={onCloseEquipment}
-          onEnterUnitView={() => onChangeLevel('unit')}
-          onSetInspection={handleInspection}
         />
 
         <QaFloatingPanel selectedUnit={selectedUnit} onAskAgent={onAskAgent} />

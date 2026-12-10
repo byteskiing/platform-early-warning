@@ -1,5 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
@@ -144,22 +142,13 @@ describe('Challenger Empirical Regression Probes', () => {
     expect(emptySub.values).toHaveLength(0);
   });
 
-  it('EquipmentOpcDrawer R1201 cutaway clipZ range must overlap R1201 unit Z bounds (~ -12.6 to -7.4)', async () => {
+  it('R1201 internal cutaway range must overlap the unit Z bounds (~ -12.6 to -7.4)', () => {
     const unit = buildUnitSubScene();
     const r1201Obj = unit.scene.getObjectByName('R1201-SHELL外壳')!;
     const r1201Box = new THREE.Box3().setFromObject(r1201Obj);
+    const { clip: defaultVal, slider: [min, max] } = unit.devs.R1201;
     disposeObject3D(unit.scene);
     unit.dispose();
-
-    const drawerSrc = await fs.readFile(
-      path.resolve(__dirname, '../../src/screens/coal-to-olefins/components/EquipmentOpcDrawer.tsx'),
-      'utf8',
-    );
-    const match = drawerSrc.match(/R1201:\s*\{\s*min:\s*([^,]+),\s*max:\s*([^,]+),\s*defaultVal:\s*([^}\s]+)/);
-    expect(match).not.toBeNull();
-    const min = Number(match![1]);
-    const max = Number(match![2]);
-    const defaultVal = Number(match![3]);
 
     // Plane is (0, 0, -1) => clips z > clipZ, so defaultVal must fall inside R1201 Z bounds
     expect(defaultVal).toBeGreaterThan(r1201Box.min.z);
