@@ -101,12 +101,11 @@ describe('single-cause diagnosis', () => {
   });
 
   it.each([null, { ...warning, causes: [] }])(
-    'uses one demo cause when no cause data is available (%j)',
+    'omits the cause section when no cause data is available (%j)',
     (activeWarning) => {
       const markup = renderDiagnosis({ activeWarning });
-      expect(markup).toContain('氧气流量偏高');
-      expect(markup).not.toContain('煤浆浓度波动');
-      expect(markup.match(/class="cause-row"/g)).toHaveLength(1);
+      expect(markup).not.toContain('氧气流量偏高');
+      expect(markup).not.toContain('cause-row');
     },
   );
 

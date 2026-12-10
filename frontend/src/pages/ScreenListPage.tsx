@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EarlyWarningBrand } from '../components/EarlyWarningBrand';
+import { CreatePlatformScreenDialog } from './CreatePlatformScreenDialog';
 import factoryOverview from '../../assets/factory-overview.webp';
 import {
   Button,
@@ -39,17 +40,23 @@ import {
   OpenInNewOutlined,
   SearchOutlined,
   ViewListOutlined,
-  WarningAmberOutlined,
-} from '@mui/icons-material';
+  WarningAmberOutlined, TuneOutlined } from '@mui/icons-material';
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
+import { screenRequestError } from '../providers/platformScreens';
+import { PlatformSessionRequiredError, startPlatformSignIn } from '../providers/platformSession';
+import { getMockPointAllowlist, isStandaloneMock } from '../providers/runtimeConfig';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
 
 export default function ScreenListPage() {
   const navigate = useNavigate();
   const screens = useEarlyWarningStore((state) => state.screens);
-  const [loading, setLoading] = useState(false);
+  const isMock = isStandaloneMock;
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ message: string; signInRequired: boolean } | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') ?? '';
   const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
@@ -76,23 +83,42 @@ export default function ScreenListPage() {
   const [deleteTarget, setDeleteTarget] = useState<ScreenSummaryDto | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const request = new AbortController();
     setLoading(true);
+    setLoadError(null);
     compositeDataProvider
-      .listScreens()
-      .catch(() => undefined)
+      .listScreens(request.signal)
+      .catch((error: unknown) => {
+        if (!request.signal.aborted) {
+          setLoadError({
+            message: screenRequestError(error, '无法读取驾驶舱列表'),
+            signInRequired: error instanceof PlatformSessionRequiredError,
+          });
+        }
+      })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!request.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+    return () => request.abort();
+  }, [loadAttempt]);
+
+  const connectPlatformSession = () => {
+    setConnecting(true);
+    void startPlatformSignIn().catch(() => {
+      setLoadError({ message: '无法启动平台登录，请重试', signInRequired: true });
+      setConnecting(false);
+    });
+  };
 
   const query = searchQuery.trim().toLowerCase();
   const filteredScreens = screens.filter((screen) =>
-    [screen.name, screen.plantName, screen.description].some((text) => text.toLowerCase().includes(query)),
+    [screen.name, screen.plantName, screen.description, String(screen.rootAssetId ?? '')]
+      .some((text) => text.toLowerCase().includes(query)),
   );
+
+  const statusLabel = (screen: ScreenSummaryDto) => isMock
+    ? (screen.status === 'active' ? '运行监测中' : '待命')
+    : (screen.status === 'active' ? '已发布' : '未发布');
 
   const handleOpenScreen = (screen: ScreenSummaryDto) => {
     navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}`);
@@ -183,11 +209,14 @@ export default function ScreenListPage() {
         <div className="ew-directory-heading">
           <div>
             <h1>预警驾驶舱</h1>
-            <p>{filteredScreens.length} 个监控大屏</p>
+            <p>{isMock ? 'Mock 演示' : getMockPointAllowlist().size > 0 ? '联调' : '现场数据'} · {filteredScreens.length} 个驾驶舱</p>
           </div>
-          <Button variant="contained" disableElevation startIcon={<AddOutlined />} onClick={() => setCreateOpen(true)}>
-            新建驾驶舱
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button variant="contained" disableElevation startIcon={<AddOutlined />}
+              disabled={loading || Boolean(loadError)} onClick={() => setCreateOpen(true)}>
+              新建驾驶舱
+            </Button>
+          </Stack>
         </div>
 
         <div className="ew-directory-toolbar">
@@ -214,37 +243,60 @@ export default function ScreenListPage() {
           </ToggleButtonGroup>
         </div>
 
-        {filteredScreens.length === 0 ? (
+        {loadError && (
+          <div className="ew-directory-empty" role="status">
+            <span>{loadError.message}</span>
+            {loadError.signInRequired ? (
+              <Button disabled={connecting} onClick={connectPlatformSession}>连接平台会话</Button>
+            ) : (
+              <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>重试</Button>
+            )}
+          </div>
+        )}
+        {loadError ? null : filteredScreens.length === 0 ? (
           <div className="ew-directory-empty" role="status">
             <WarningAmberOutlined />
             {loading ? '正在加载预警驾驶舱列表…' : '暂无匹配的预警驾驶舱'}
           </div>
         ) : viewMode === 'grid' ? (
           <div className="ew-directory-grid">
-            {filteredScreens.map((screen) => (
+            {filteredScreens.map((screen) => {
+              const bindingId = !isMock ? screen.id : undefined;
+              return (
               <Card key={screen.id} className="ew-screen-card" variant="outlined" data-testid={`screen-card-${screen.id}`}>
                 <CardActionArea onClick={() => handleOpenScreen(screen)} className="ew-screen-open">
                   <div className="ew-screen-preview">
                     <img src={factoryOverview} width="1920" height="914" alt="" />
                     <span className="ew-screen-status" data-active={screen.status === 'active'}>
-                      {screen.status === 'active' ? '运行监测中' : '待命'}
+                      {statusLabel(screen)}
                     </span>
                   </div>
                   <CardContent className="ew-screen-summary">
-                    <p className="ew-screen-plant">{screen.plantName}</p>
+                    {isMock && <p className="ew-screen-plant">{screen.plantName}</p>}
                     <h2>{screen.name}</h2>
                     <p>{screen.description}</p>
                   </CardContent>
                 </CardActionArea>
                 <div className="ew-screen-footer">
-                  <span>{screen.zoneCount} 工艺区 · {screen.unitCount} 核心单元</span>
+                  <span>{isMock ? `${screen.zoneCount} 工艺区 · ${screen.unitCount} 核心单元` : `根资产 ${screen.rootAssetId ?? '—'}`}</span>
                   <div className="ew-screen-actions">
                     <Tooltip title="打开驾驶舱">
                       <IconButton size="small" onClick={() => handleOpenScreen(screen)} aria-label="打开驾驶舱">
                         <OpenInNewOutlined fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title="更多操作">
+                    {bindingId && (
+                      <Tooltip title="驾驶舱数据配置">
+                        <IconButton
+                          size="small"
+                          onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(bindingId)}/opc-bindings`)}
+                          aria-label={`驾驶舱数据配置 · ${screen.name}`}
+                        >
+                          <TuneOutlined fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {isMock && <Tooltip title="更多操作">
                       <IconButton
                         size="small"
                         onClick={(e) => handleMenuOpen(e, screen)}
@@ -252,11 +304,12 @@ export default function ScreenListPage() {
                       >
                         <MoreVertOutlined fontSize="small" />
                       </IconButton>
-                    </Tooltip>
+                    </Tooltip>}
                   </div>
                 </div>
               </Card>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <TableContainer component={Paper} variant="outlined">
@@ -264,9 +317,9 @@ export default function ScreenListPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>驾驶舱名称</TableCell>
-                  <TableCell>所属工厂</TableCell>
+                  <TableCell>{isMock ? '所属工厂' : '根资产 ID'}</TableCell>
                   <TableCell>状态</TableCell>
-                  <TableCell>范围</TableCell>
+                  {isMock && <TableCell>范围</TableCell>}
                   <TableCell>更新时间</TableCell>
                   <TableCell align="right">操作</TableCell>
                 </TableRow>
@@ -277,16 +330,22 @@ export default function ScreenListPage() {
                     <TableCell>
                       <Button onClick={() => handleOpenScreen(screen)}>{screen.name}</Button>
                     </TableCell>
-                    <TableCell>{screen.plantName}</TableCell>
-                    <TableCell>{screen.status === 'active' ? '运行监测中' : '待命'}</TableCell>
-                    <TableCell>{screen.zoneCount} 区 · {screen.unitCount} 单元</TableCell>
+                    <TableCell>{isMock ? screen.plantName : screen.rootAssetId}</TableCell>
+                    <TableCell>{statusLabel(screen)}</TableCell>
+                    {isMock && <TableCell>{screen.zoneCount} 区 · {screen.unitCount} 单元</TableCell>}
                     <TableCell>{new Date(screen.updatedAt).toLocaleString('zh-CN')}</TableCell>
                     <TableCell align="right">
-                      <Tooltip title="更多操作">
-                        <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label={`操作 ${screen.name}`}>
-                          <MoreVertOutlined fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      {isMock ? (
+                        <Tooltip title="更多操作">
+                          <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label={`操作 ${screen.name}`}>
+                            <MoreVertOutlined fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      ) : (
+                        <Button size="small" onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`)}>
+                          驾驶舱数据配置
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -326,7 +385,8 @@ export default function ScreenListPage() {
         </MenuItem>
       </Menu>
 
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
+      {!isMock && createOpen && <CreatePlatformScreenDialog onClose={() => setCreateOpen(false)} />}
+      <Dialog open={isMock && createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>新建预警驾驶舱</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>

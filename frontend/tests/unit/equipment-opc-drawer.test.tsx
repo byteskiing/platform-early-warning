@@ -1,8 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TagValueDto } from '../../src/contracts/data-source.contract';
+import type { KeyPointConfig, TagValueDto } from '../../src/contracts/data-source.contract';
 import type { useEarlyWarningStore } from '../../src/stores/earlyWarningStore';
-import { KEY_POINTS } from '../../src/screens/coal-to-olefins/points';
 import { EquipmentOpcDrawer } from '../../src/screens/coal-to-olefins/components/EquipmentOpcDrawer';
 
 type StoreState = ReturnType<typeof useEarlyWarningStore.getState>;
@@ -13,8 +12,13 @@ vi.mock('../../src/stores/earlyWarningStore', () => ({
     selector({ tagsById: {}, serverStatesById: {}, resolveTagHealth }),
 }));
 
+const points: KeyPointConfig[] = [
+  { equipCode: 'R1201', pointKey: 'TEMPERATURE', tagId: 1001, serverId: 1, bindingStatus: 'bound',
+    source: 'real', label: 'Furnace temperature', address: 'test-address', unit: '°C', fractionDigits: 2 },
+];
+
 function renderDrawer(equipCode: string | null = 'R1201') {
-  return renderToStaticMarkup(<EquipmentOpcDrawer equipCode={equipCode} onClose={() => {}} />);
+  return renderToStaticMarkup(<EquipmentOpcDrawer equipCode={equipCode} points={points} onClose={() => {}} />);
 }
 
 function makeTag(value: TagValueDto['value']): TagValueDto {
@@ -42,8 +46,6 @@ describe('equipment realtime parameter card', () => {
 
   it('only renders the selected equipment parameters, units and reserved trend icons', () => {
     const markup = renderDrawer();
-    const points = KEY_POINTS.filter((pt) => pt.equipCode === 'R1201');
-    expect(points.length).toBeGreaterThan(0);
     for (const point of points) {
       expect(markup).toContain(point.label);
       expect(markup).toContain(`equip-value-${point.tagId}`);
@@ -56,6 +58,7 @@ describe('equipment realtime parameter card', () => {
     expect(markup).toContain('关闭设备抽屉');
     expect(markup).not.toMatch(/equip-inspect|equip-trend-card|equip-range-tabs|equip-tag-meta|status-pill/);
     expect(markup).not.toMatch(/资产编码|介质:|参考|Good|Bad|OPC Server|历史趋势|进入单元三维详图/);
+    expect(resolveTagHealth).toHaveBeenCalledWith(1001, 1, 'real');
   });
 
   it.each([
@@ -64,6 +67,7 @@ describe('equipment realtime parameter card', () => {
     { isHealthy: false, reason: 'Server disconnected' },
     { isHealthy: true, value: null },
     { isHealthy: true, value: undefined },
+    { isHealthy: true, value: 'invalid' },
     { isHealthy: true, value: Number.NaN },
     { isHealthy: true, value: Number.POSITIVE_INFINITY },
   ])('does not present missing or invalid values as live readings (%j)', ({ isHealthy, reason, ...reading }) => {
@@ -77,12 +81,12 @@ describe('equipment realtime parameter card', () => {
     expect(markup).not.toContain('123.45');
   });
 
-  it.each([0, 1000, 'live-value'])('preserves valid realtime values (%s)', (value) => {
+  it.each([0, 1000])('preserves valid realtime values (%s)', (value) => {
     resolveTagHealth.mockReturnValue({
       isHealthy: true,
       tag: makeTag(value),
     });
-    const expected = typeof value === 'number' ? value.toLocaleString('en-US') : value;
+    const expected = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     expect(renderDrawer()).toContain(`>${expected}</strong>`);
   });
 

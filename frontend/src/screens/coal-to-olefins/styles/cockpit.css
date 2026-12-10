@@ -173,83 +173,6 @@
   box-shadow: 0 0 0 4px rgba(232, 76, 87, 0.16);
 }
 
-.ew-cockpit-root .data-mode-wrap {
-  position: relative;
-}
-
-.ew-cockpit-root .data-mode-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid rgba(50, 200, 237, 0.32);
-  border-radius: 999px;
-  background: rgba(10, 27, 42, 0.92);
-  color: #bdeeff;
-  font-size: 11px;
-  font-family: ui-monospace, monospace;
-  white-space: nowrap;
-}
-
-.ew-cockpit-root .data-mode-pill:hover {
-  border-color: var(--ew-cyan);
-}
-
-.ew-cockpit-root .data-mode-popover {
-  width: 248px;
-  padding: 10px;
-  border: 1px solid rgba(50, 200, 237, 0.35);
-  border-radius: 10px;
-  background: #0b1e2e;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-  z-index: 40;
-}
-
-.ew-cockpit-root .data-mode-popover > div {
-  display: grid;
-  gap: 8px;
-}
-
-.ew-cockpit-root .data-mode-popover-title {
-  font-size: 11px;
-  color: var(--ew-muted);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.ew-cockpit-root .data-mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.ew-cockpit-root .data-mode-toggle {
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 2px;
-  border-radius: 7px;
-  background: #06131e;
-  border: 1px solid var(--ew-line);
-}
-
-.ew-cockpit-root .data-mode-toggle button {
-  border: 0;
-  border-radius: 5px;
-  padding: 3px 8px;
-  font-size: 11px;
-  color: var(--ew-muted);
-  background: transparent;
-}
-
-.ew-cockpit-root .data-mode-toggle button.active {
-  background: var(--ew-blue);
-  color: #ffffff;
-}
-
 .ew-cockpit-root .top-icon-btn {
   width: 34px;
   height: 34px;
@@ -1412,6 +1335,18 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.ew-cockpit-root .twin-fps {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 12px;
+  inset-block-end: 10px;
+  color: var(--ew-text);
+  opacity: 0.75;
+  font: 11px/1 ui-monospace, monospace;
+  text-shadow: 0 1px 2px var(--ew-surface-inset);
+  pointer-events: none;
 }
 
 .ew-cockpit-root .layer-console {

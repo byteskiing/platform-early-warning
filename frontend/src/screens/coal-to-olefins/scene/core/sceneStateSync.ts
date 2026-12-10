@@ -1,11 +1,28 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GasificationUnitId, SceneLayerVisibility } from '../../../../contracts/scene-controller.contract';
+import { GasificationUnitId, SceneLayerVisibility, SceneTelemetryStats } from '../../../../contracts/scene-controller.contract';
 import { disposeObject3D } from './geometryHelpers';
 import { PlantHighlightManager } from './plantHighlight';
 import { PlantSubScene } from '../plant/plantZoneRegistry';
 import { UnitSubScene } from '../units/gasification/gasificationPipesAndParticles';
 import { applyUnitZoneClipping } from '../units/gasification/unitZoneIsolation';
+
+export function readSceneStats(
+  renderer: THREE.WebGLRenderer | null,
+  fps: number,
+  paused: boolean,
+  disposed: boolean,
+): SceneTelemetryStats {
+  return {
+    drawCalls: renderer?.info.render.calls ?? 0,
+    triangles: renderer?.info.render.triangles ?? 0,
+    geometries: renderer?.info.memory.geometries ?? 0,
+    textures: renderer?.info.memory.textures ?? 0,
+    fps,
+    paused,
+    disposed,
+  };
+}
 
 export function applySubSceneVisibility(
   plant: PlantSubScene | null,

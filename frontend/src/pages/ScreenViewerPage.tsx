@@ -1,36 +1,51 @@
-import { Suspense, useCallback, useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Box, Button, CircularProgress } from '@mui/material';
 import { ArrowBackOutlined } from '@mui/icons-material';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
+import { useScreenRuntime } from '../providers/screenRuntime';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
-import { resolveScreenComponent } from '../screens/registry';
+import { listScreenTemplates } from '../screens/registry';
 
+const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefinsScreen'));
+
+/**
+ * The single cockpit entry: demo, hybrid and site mode all render the
+ * user-designed full screen through the same runtime layer. The demo session
+ * receives the mock runtime; a real session receives the resolved platform
+ * configuration and shows per-point availability.
+ */
 export default function ScreenViewerPage() {
   const { screenId = 'coal-to-olefins' } = useParams<{ screenId: string }>();
   const navigate = useNavigate();
+  const handleBack = useCallback(() => navigate('/early-warning'), [navigate]);
+
   const screens = useEarlyWarningStore((state) => state.screens);
   const matchedScreen = screens.find((item) => item.id === screenId);
 
   useEffect(() => {
-    if (!matchedScreen) {
-      void compositeDataProvider.listScreens().catch(() => undefined);
-    }
+    if (matchedScreen) return;
+    const request = new AbortController();
+    void compositeDataProvider.listScreens(request.signal).catch(() => undefined);
+    return () => request.abort();
   }, [screenId, matchedScreen]);
 
-  const ScreenComponent = resolveScreenComponent(screenId, matchedScreen?.templateKey);
+  const template = listScreenTemplates().find((item) => item.templateKey === screenId);
+  const screen = matchedScreen ?? {
+    id: screenId,
+    name: template?.label ?? screenId,
+    templateKey: template?.templateKey,
+  };
+  const runtime = useScreenRuntime(screen);
 
-  const handleBack = useCallback(() => {
-    navigate('/early-warning');
-  }, [navigate]);
-
-  if (!ScreenComponent) {
+  if (runtime.status === 'loading') {
+    return <div className="ew-route-state"><CircularProgress size={28} aria-label="正在加载驾驶舱配置" /></div>;
+  }
+  if (runtime.status === 'unavailable') {
     return (
-      <div className="ew-route-state">
-        <h1>未找到对应的预警驾驶舱</h1>
-        <Button variant="outlined" startIcon={<ArrowBackOutlined />} onClick={handleBack}>
-          返回驾驶舱列表
-        </Button>
+      <div className="ew-route-state" role="status">
+        <h1>{runtime.error ?? '无法读取驾驶舱运行配置'}</h1>
+        <Button startIcon={<ArrowBackOutlined />} onClick={handleBack}>返回驾驶舱列表</Button>
       </div>
     );
   }
@@ -62,9 +77,10 @@ export default function ScreenViewerPage() {
           </Box>
         }
       >
-        <ScreenComponent
-          screenId={screenId}
-          screenName={matchedScreen?.name}
+        <CockpitScreen
+          screenId={runtime.runtime?.screenId ?? screenId}
+          screenName={'name' in screen ? screen.name : undefined}
+          runtime={runtime}
           onBack={handleBack}
         />
       </Suspense>

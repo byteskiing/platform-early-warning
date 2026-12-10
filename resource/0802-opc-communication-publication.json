@@ -1,0 +1,73 @@
+{
+  "receipt": {
+    "version": 1,
+    "appliedBy": 1,
+    "appliedAt": "2026-12-10T11:58:56.1067939+08:00"
+  },
+  "screen": {
+    "id": "018a566b-413c-446f-b6cc-ec7433cff1e2",
+    "templateKey": "coal-to-olefins",
+    "name": "煤制烯烃驾驶舱",
+    "description": "本机开发联调，根资产为 0802 气化装置。",
+    "rootAssetId": 285,
+    "activeVersion": 1,
+    "updatedAt": "2026-12-10T11:58:56.1067939+08:00"
+  },
+  "scenes": [
+    {
+      "sceneKey": "R1201",
+      "assetId": 286,
+      "parameterTemplateId": 1
+    }
+  ],
+  "points": [
+    {
+      "sceneKey": "R1201",
+      "parameterKey": "GASIFIER_TEMP",
+      "label": "炉温卡 OPC 通讯验证",
+      "unit": "°C",
+      "tagId": 889,
+      "serverId": null,
+      "bindingStatus": "bound",
+      "referenceRevision": "49a551366c055c7a"
+    },
+    {
+      "sceneKey": "R1201",
+      "parameterKey": "BURNER_COOLING_FLOW",
+      "label": "流量卡 OPC 通讯验证",
+      "unit": "m³/h",
+      "tagId": 890,
+      "serverId": null,
+      "bindingStatus": "bound",
+      "referenceRevision": "53604978c4461bb4"
+    }
+  ],
+  "unconfiguredSceneKeys": [
+    "factory",
+    "gasification",
+    "M-01",
+    "R-02",
+    "T1301",
+    "V-01",
+    "V1303",
+    "V1403",
+    "X1301"
+  ],
+  "browserVerification": {
+    "url": "http://localhost:5199/early-warning/screens/018a566b-413c-446f-b6cc-ec7433cff1e2",
+    "listStatus": "已发布",
+    "view": "气化单元总览",
+    "values": [
+      {
+        "display": "0 °C",
+        "parameterKey": "GASIFIER_TEMP"
+      },
+      {
+        "display": "0.0 m³/h",
+        "parameterKey": "BURNER_COOLING_FLOW"
+      }
+    ],
+    "displayedSourceTime": "2026-12-10 11:58:13 +08:00",
+    "unconfiguredStatus": "场景待配置"
+  }
+}

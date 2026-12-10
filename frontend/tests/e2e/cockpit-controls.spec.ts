@@ -67,13 +67,13 @@ for (const level of ['factory', 'plant'] as const) {
     let activeRuns = 0;
     await page.route('**/api/v1/early-warning/agent/run?*', (route) => {
       const active = new URL(route.request().url()).searchParams.get('warningActive') === 'true';
-      if (active) activeRuns++;
+      if (!active) return route.continue();
+      activeRuns++;
       const run: AgentRunDto = {
-        status: active ? 'done' : 'working',
+        status: 'done',
         label: 'Current agent activity',
-        detail: active ? undefined : 'Patrol detail',
         startedAt: Date.now(),
-        steps: active && activeRuns > 1
+        steps: activeRuns > 1
           ? Array.from({ length: level === 'factory' ? 9 : 6 }, (_, index) => ({
               id: `agent-${index}`,
               label: `Agent ${index}: ${'Long diagnostic trace text '.repeat(8)}`,

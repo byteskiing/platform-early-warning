@@ -1,0 +1,129 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using EarlyWarning.Domain;
+
+namespace EarlyWarning.Application;
+
+public sealed record TemplateCardSource(string SceneKey, string ParameterKey);
+
+public sealed record TemplateCard(string Id, string Region, string Kind, int? FractionDigits, TemplateCardSource Source);
+
+/// <summary>
+/// The packed coal-to-olefins screen declaration. Runtime configuration and
+/// the OPC import workbook read the same validated card list, so a parameter
+/// referenced by several cards exports and resolves exactly once.
+/// </summary>
+public sealed class ScreenTemplateCatalog
+{
+    public const int SupportedSchemaVersion = 1;
+    public const string DefaultTemplateKey = "coal-to-olefins";
+    private const string TemplateFileName = "coal-to-olefins.json";
+
+    /// <summary>Regions the cockpit renders; new regions land with their renderer.</summary>
+    public static IReadOnlyDictionary<string, string> SectionLabels { get; } = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(
+        new Dictionary<string, string>
+        {
+            ["factory-overview"] = "全厂总览",
+            ["plant-overview"] = "装置总览",
+            ["plant-operations"] = "装置运行",
+            ["unit-parameters"] = "单元参数",
+            ["equipment-details"] = "设备详情",
+            ["analysis"] = "分析",
+        });
+    public static IReadOnlyList<string> Regions { get; } = Array.AsReadOnly(SectionLabels.Keys.ToArray());
+    /// <summary>Render kinds the cockpit renders; new kinds land with their renderer.</summary>
+    public static readonly IReadOnlyList<string> Kinds = ["number", "trend"];
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private ScreenTemplateCatalog(
+        string templateKey, int schemaVersion, string revision,
+        IReadOnlyList<string> scenes, IReadOnlyList<TemplateCard> cards)
+    {
+        TemplateKey = templateKey;
+        SchemaVersion = schemaVersion;
+        Revision = revision;
+        Scenes = scenes;
+        Cards = cards;
+    }
+
+    public string TemplateKey { get; }
+    public int SchemaVersion { get; }
+    /// <summary>Content identity of the packed declaration; exports and runtime reads carry it.</summary>
+    public string Revision { get; }
+    public IReadOnlyList<string> Scenes { get; }
+    public IReadOnlyList<TemplateCard> Cards { get; }
+
+    public IReadOnlyList<string> ParameterKeysForScene(string sceneKey) => Cards
+        .Where(card => card.Source.SceneKey == sceneKey)
+        .Select(card => card.Source.ParameterKey)
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
+
+    public IReadOnlyList<TemplateCardSource> DistinctSources() => Cards
+        .Select(card => card.Source)
+        .Distinct()
+        .ToArray();
+
+    /// <summary>Loads the declaration packed with the API from candidate roots; only dev hosts fall back to the module root.</summary>
+    public static ScreenTemplateCatalog LoadDefault(params string?[] candidateRoots)
+    {
+        var candidates = candidateRoots
+            .Where(root => !string.IsNullOrWhiteSpace(root))
+            .Select(root => Path.Combine(root!, "templates", TemplateFileName))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in candidates)
+        {
+            if (!File.Exists(path))
+                continue;
+            return FromJson(File.ReadAllText(path));
+        }
+        throw new InvalidOperationException(
+            $"The screen template '{TemplateFileName}' is not packed with the API. Expected under a 'templates' folder of the content root.");
+    }
+
+    public static ScreenTemplateCatalog FromJson(string json)
+    {
+        var doc = string.IsNullOrWhiteSpace(json)
+            ? throw EarlyWarningException.Invalid("The screen template declaration is empty.")
+            : JsonSerializer.Deserialize<TemplateDocument>(json, Json)
+              ?? throw EarlyWarningException.Invalid("The screen template declaration is not valid JSON.");
+
+        var revision = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)))[..16];
+
+        if (doc.SchemaVersion != SupportedSchemaVersion)
+            throw EarlyWarningException.Invalid($"The screen template schema {doc.SchemaVersion} is not supported; expected {SupportedSchemaVersion}.");
+        if (!string.Equals(doc.TemplateKey, DefaultTemplateKey, StringComparison.Ordinal))
+            throw EarlyWarningException.Invalid($"The screen template key '{doc.TemplateKey}' is not registered.");
+        if (doc.Scenes is not { Count: > 0 } scenes ||
+            scenes.Distinct(StringComparer.Ordinal).Count() != scenes.Count ||
+            scenes.Any(scene => scene is null || !CoalToOlefinsTemplate.SceneKeys.Contains(scene)))
+            throw EarlyWarningException.Invalid("The screen template must declare distinct known scenes.");
+        if (doc.Cards is not { Count: > 0 } cards || cards.Count > 500 ||
+            cards.Select(card => card?.Id).Distinct(StringComparer.Ordinal).Count() != cards.Count ||
+            cards.Any(card => card is null || string.IsNullOrEmpty(card.Id) || card.Id.Length > 100))
+            throw EarlyWarningException.Invalid("The screen template must declare up to 500 cards with unique ids.");
+
+        var sceneSet = scenes.ToHashSet(StringComparer.Ordinal);
+        var parsed = new List<TemplateCard>(cards.Count);
+        foreach (var card in cards)
+        {
+            var region = card.Region?.Trim();
+            var kind = card.Kind?.Trim();
+            var source = card.Source;
+            if (region is null || !Regions.Contains(region) || kind is null || !Kinds.Contains(kind))
+                throw EarlyWarningException.Invalid($"Card '{card.Id}' uses an unsupported region or render kind.");
+            if (source is null || !sceneSet.Contains(source.SceneKey) || string.IsNullOrWhiteSpace(source.ParameterKey)
+                || source.ParameterKey.Length > 100 || source.ParameterKey != source.ParameterKey.Trim())
+                throw EarlyWarningException.Invalid($"Card '{card.Id}' references an undeclared scene or invalid parameter key.");
+            if (card.FractionDigits is < 0 or > 10)
+                throw EarlyWarningException.Invalid($"Card '{card.Id}' declares an invalid fraction digit count.");
+            parsed.Add(new(card.Id, region, kind, card.FractionDigits, new(source.SceneKey, source.ParameterKey)));
+        }
+
+        return new(doc.TemplateKey!, doc.SchemaVersion, revision, Array.AsReadOnly(scenes.ToArray()), parsed);
+    }
+
+    private sealed record TemplateDocument(int SchemaVersion, string? TemplateKey, List<string>? Scenes, List<TemplateCardPayload>? Cards);
+    private sealed record TemplateCardPayload(string Id, string? Region, string? Kind, int? FractionDigits, TemplateCardSource? Source);
+}

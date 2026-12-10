@@ -16,6 +16,8 @@ import type {
   UnifiedTelemetryQueryResponseDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
+import { platformFetch, requirePlatformAccessToken } from './platformSession';
+import { getGatewayUrl } from './runtimeConfig';
 
 export class DoubleBufferedOpcDispatcher {
   private writeTags = new Map<number, TagValueDto>();
@@ -100,42 +102,36 @@ export class DoubleBufferedOpcDispatcher {
   }
 }
 
-function resolveRealApiBaseUrl(): string {
-  const configured =
-    import.meta.env.API_GATEWAY_URL ||
-    import.meta.env.API_URL ||
-    '';
-  return configured.replace(/\/$/, '');
-}
-
-function getStoredAccessToken(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return (
-      window.localStorage?.getItem('access_token') ||
-      window.sessionStorage?.getItem('access_token') ||
-      ''
-    );
-  } catch {
-    return '';
-  }
-}
-
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getStoredAccessToken();
   const headers = new Headers(init?.headers);
   if (!headers.has('Content-Type') && init?.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  const response = await fetch(url, { ...init, headers });
+  const response = await platformFetch(url, { ...init, headers });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(text || `HTTP ${response.status} ${response.statusText}`);
   }
   return (await response.json()) as T;
+}
+
+/** A one-shot, permission-checked read against the configured Equipment tag. */
+export async function readConfiguredTag(tagId: number, signal: AbortSignal): Promise<TagValueDto | null> {
+  signal.throwIfAborted();
+  const connection = new HubConnectionBuilder()
+    .withUrl(getGatewayUrl() + '/hubs/opc', { accessTokenFactory: requirePlatformAccessToken })
+    .configureLogging(LogLevel.Warning)
+    .build();
+  const stop = () => connection.stop().catch(() => undefined);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    await connection.start();
+    signal.throwIfAborted();
+    return await connection.invoke<TagValueDto | null>('ReadConfiguredTag', tagId);
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await stop();
+  }
 }
 
 export async function subscribeSignalROpc(
@@ -145,7 +141,9 @@ export async function subscribeSignalROpc(
   onBatch: (update: OpcBatchUpdate) => void,
   onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
   accessTokenFactory?: () => string | Promise<string>,
+  signal?: AbortSignal,
 ): Promise<() => Promise<void>> {
+  signal?.throwIfAborted();
   const dispatcher = new DoubleBufferedOpcDispatcher(onBatch, 500);
   let stopped = false;
 
@@ -154,7 +152,7 @@ export async function subscribeSignalROpc(
       hubUrl,
       accessTokenFactory
         ? { accessTokenFactory }
-        : {},
+        : { withCredentials: false },
     )
     .withAutomaticReconnect()
     .configureLogging(LogLevel.Warning)
@@ -190,44 +188,54 @@ export async function subscribeSignalROpc(
   });
 
   connection.onreconnecting((err) => {
+    dispatcher.flush();
     onTransportStatus?.('reconnecting', err?.message);
   });
 
   connection.onreconnected(async () => {
-    onTransportStatus?.('connected');
     try {
       await applySubscriptions();
+      if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       onTransportStatus?.('disconnected', msg);
+      await stop();
     }
   });
 
   connection.onclose((err) => {
     if (!stopped) {
+      dispatcher.flush();
       onTransportStatus?.('disconnected', err?.message);
     }
   });
 
+  let shutdown: Promise<void> | undefined;
+  const stop = () => {
+    stopped = true;
+    dispatcher.dispose();
+    return shutdown ??= connection.stop().catch(() => undefined);
+  };
+  const abort = () => { void stop(); };
+  signal?.addEventListener('abort', abort, { once: true });
   dispatcher.start();
 
   try {
     await connection.start();
-    onTransportStatus?.('connected');
+    signal?.throwIfAborted();
     await applySubscriptions();
+    if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     onTransportStatus?.('disconnected', msg);
-    dispatcher.dispose();
+    signal?.removeEventListener('abort', abort);
+    await stop();
     throw err;
   }
 
   return async () => {
-    stopped = true;
-    dispatcher.dispose();
-    if (connection.state !== HubConnectionState.Disconnected) {
-      await connection.stop().catch(() => undefined);
-    }
+    signal?.removeEventListener('abort', abort);
+    await stop();
     onTransportStatus?.('disconnected');
   };
 }
@@ -240,8 +248,9 @@ export class RealOpcProvider implements IDataSourceProvider {
     tagIds: number[],
     onBatch: (update: OpcBatchUpdate) => void,
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const hubUrl = base ? `${base}/hubs/opc` : '/hubs/opc';
     return subscribeSignalROpc(
       hubUrl,
@@ -249,14 +258,15 @@ export class RealOpcProvider implements IDataSourceProvider {
       tagIds,
       onBatch,
       onTransportStatus,
-      () => getStoredAccessToken(),
+      requirePlatformAccessToken,
+      signal,
     );
   }
 
   async queryHistory(
     request: UnifiedTelemetryQueryRequestDto,
   ): Promise<UnifiedTelemetryQueryResponseDto> {
-    const base = resolveRealApiBaseUrl();
+    const base = getGatewayUrl();
     const url = base ? `${base}/api/v1/opc/history/query` : '/api/v1/opc/history/query';
     return fetchJson<UnifiedTelemetryQueryResponseDto>(url, {
       method: 'POST',
@@ -270,49 +280,14 @@ export class RealOpcProvider implements IDataSourceProvider {
     });
   }
 
-  async fetchWarnings(unitId?: string): Promise<WarningEventDto[]> {
-    const base = resolveRealApiBaseUrl();
-    const query = unitId ? `?unitId=${encodeURIComponent(unitId)}` : '';
-    const url = `${base}/api/v1/early-warning/warnings${query}`;
-    return fetchJson<WarningEventDto[]>(url);
+  async fetchWarnings(): Promise<WarningEventDto[]> {
+    throw new Error('请通过已发布画面读取预警记录');
   }
 
-  async triggerWarning(equipCode?: string): Promise<WarningEventDto> {
-    const base = resolveRealApiBaseUrl();
-    return fetchJson<WarningEventDto>(`${base}/api/v1/early-warning/warnings/trigger`, {
-      method: 'POST',
-      body: JSON.stringify({ equipCode }),
-    });
-  }
-
-  async recoverWarnings(): Promise<void> {
-    const base = resolveRealApiBaseUrl();
-    await fetchJson<{ ok: boolean }>(`${base}/api/v1/early-warning/warnings/recover`, {
-      method: 'POST',
-    });
-  }
-
-  async fetchAgentRun(
-    level: 'factory' | 'plant' | 'unit',
-    unitId: string,
-    warningActive: boolean,
-  ): Promise<AgentRunDto> {
-    const base = resolveRealApiBaseUrl();
-    const params = new URLSearchParams({
-      level,
-      unitId,
-      warningActive: String(warningActive),
-    });
-    return fetchJson<AgentRunDto>(`${base}/api/v1/early-warning/agent/run?${params.toString()}`);
-  }
-
-  async askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto> {
-    const base = resolveRealApiBaseUrl();
-    return fetchJson<AgentQaResponseDto>(`${base}/api/v1/early-warning/agent/qa`, {
-      method: 'POST',
-      body: JSON.stringify({ prompt, unitId }),
-    });
-  }
+  async triggerWarning(): Promise<WarningEventDto> { throw new Error('预警演练仅用于演示'); }
+  async recoverWarnings(): Promise<void> { throw new Error('预警演练仅用于演示'); }
+  async fetchAgentRun(): Promise<AgentRunDto> { throw new Error('智能体未配置'); }
+  async askAgent(): Promise<AgentQaResponseDto> { throw new Error('智能体未配置'); }
 }
 
 export const realOpcProvider = new RealOpcProvider();

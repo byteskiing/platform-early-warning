@@ -1,35 +1,25 @@
-import { useMemo } from 'react';
 import { TrendingUp, X } from 'lucide-react';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
-import { useEarlyWarningStore } from '../../../stores/earlyWarningStore';
-import { EQUIP_TO_ASSET, KEY_POINTS } from '../points';
+import { EQUIPMENT_PRESENTATION } from '../points';
+import { useRuntimeReadings } from './runtimeReadings';
+
+const SHARED_SCENES: Record<string, string> = { V1207A: 'R1201', V1207B: 'R1201', V1210: 'R1201', V1305: 'V1303', V1309: 'V1403', 'R-03': 'R-02' };
 
 interface EquipmentOpcDrawerProps {
   equipCode: string | null;
+  points?: KeyPointConfig[];
   onClose: () => void;
 }
 
 export function EquipmentOpcDrawer({
   equipCode,
+  points = [],
   onClose,
 }: EquipmentOpcDrawerProps) {
-  const tagsById = useEarlyWarningStore((s) => s.tagsById);
-  const serverStatesById = useEarlyWarningStore((s) => s.serverStatesById);
-  const resolveTagHealth = useEarlyWarningStore((s) => s.resolveTagHealth);
-  void tagsById;
-  void serverStatesById;
-
-  const equipMeta = equipCode ? EQUIP_TO_ASSET[equipCode] : undefined;
-
-  const equipPoints = useMemo<KeyPointConfig[]>(() => {
-    if (!equipCode) return [];
-    const byEquip = KEY_POINTS.filter((pt) => pt.equipCode === equipCode);
-    if (byEquip.length > 0) return byEquip;
-    if (equipMeta) {
-      return KEY_POINTS.filter((pt) => equipMeta.tagIds.includes(pt.tagId));
-    }
-    return KEY_POINTS.filter((pt) => pt.equipCode === 'R1201').slice(0, 3);
-  }, [equipCode, equipMeta]);
+  const { read } = useRuntimeReadings(points);
+  const equipMeta = equipCode ? EQUIPMENT_PRESENTATION[equipCode] : undefined;
+  const sceneKey = equipCode ? SHARED_SCENES[equipCode] ?? equipCode : null;
+  const equipPoints = points.filter((point) => point.equipCode === sceneKey);
 
   if (!equipCode) return null;
 
@@ -42,33 +32,24 @@ export function EquipmentOpcDrawer({
           </h4>
         </div>
         <button type="button" className="qa-close-btn" aria-label="关闭设备抽屉" onClick={onClose}>
-          <X size={14} />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
       <div className="equip-drawer-body">
         <div className="equip-tag-list">
+          {equipPoints.length === 0 && <p role="status">暂无已声明点位</p>}
           {equipPoints.map((pt) => {
-            const health = resolveTagHealth(pt.tagId);
-            const rawVal = health.tag?.value;
-            const formattedVal =
-              !health.isHealthy || rawVal === undefined || rawVal === null
-                ? '--'
-                : typeof rawVal === 'number'
-                  ? !Number.isFinite(rawVal)
-                    ? '--'
-                    : Number.isInteger(rawVal)
-                      ? rawVal.toLocaleString('en-US')
-                      : rawVal.toFixed(2)
-                  : String(rawVal);
+            const reading = read(pt);
+            const formattedVal = reading.value === null ? '--' : reading.display;
 
             return (
               <div
-                key={pt.tagId}
+                key={pt.pointKey}
                 className="equip-tag-row"
                 data-testid={`equip-tag-${pt.tagId}`}
               >
-                <span className="equip-tag-label">{pt.label}</span>
-                <div className="equip-tag-val" title={health.reason}>
+                <span className="equip-tag-label">{pt.label}{reading.mock && ' · 演示'}</span>
+                <div className="equip-tag-val" title={reading.status || undefined}>
                   <strong data-testid={`equip-value-${pt.tagId}`}>
                     {formattedVal}
                   </strong>

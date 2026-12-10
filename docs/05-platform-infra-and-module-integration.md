@@ -1,10 +1,10 @@
 # 05 · 平台基础设施与模块集成
 
-## 1. 构建与联邦
+## 1. 独立应用
 
-- [rsbuild.config.mjs](../frontend/rsbuild.config.mjs) 通过 `Platform.Modules/core/shared-config/createPlatformRsbuildConfig.mjs` 与 `createRemoteShared()` 构建，联邦名 `earlyWarning`，暴露 `./Routes`（`EarlyWarningModule.tsx`）与 `./Navigation`（`navigation.tsx`），产出 `mf-manifest.json`。
-- 平台约束同样适用：联邦应用禁用持久 `buildCache`、暴露远程时 `dev.lazyCompilation: false`、共享单例保持与 `Platform.Modules/node_modules` 版本一致（参见 `platform-rsbuild-mf2` 约定）。
-- 构建模式：`build`（联邦，`prodAssetPrefix: 'auto'`）与 `build:standalone`。
+- IIS 目标 `early-warning-frontend` 由 [rsbuild.config.mjs](../frontend/rsbuild.config.mjs) 生成独立 SPA。应用挂在 `/early-warning/`，深链接由 IIS 返回本应用的入口文件。
+- Shell 首页卡片和「浏览模块」入口按模块开关及 `early-warning/screen/read` 授权，点击后在新标签页打开应用。Shell 开发模式默认打开 `http://localhost:5199/early-warning/`，可用 `EARLY_WARNING_URL` 指定其他地址。
+- IIS 运行配置提供 Gateway 地址和 `platform-early-warning-spa` 客户端。页面通过 `/early-warning/auth/silent-renew` 复用平台会话读取现场数据。静默授权失败时，点击「连接平台会话」从当前标签页发起平台授权，完成后返回驾驶舱目录。
 
 ## 2. 路由与外壳
 
@@ -12,15 +12,15 @@
 
 | 路径 | 页面 | 外壳 |
 | --- | --- | --- |
-| `/early-warning`（index） | `ScreenListPage` | `PlatformWorkspaceLayout`（`hideNavigationWhenHosted`） |
-| `/early-warning/settings/appearance` | `PlatformThemeSettingsPage` | 同上 |
+| `/early-warning` | `ScreenListPage` | 驾驶舱目录 |
 | `/early-warning/screens/:screenId` | `ScreenViewerPage` | 无工作区外壳（全视口） |
+| `/early-warning/auth/callback` | 平台授权回调 | OIDC 回调 |
+| `/early-warning/auth/silent-renew` | 静默会话回调 | OIDC 回调 |
 
-## 3. 接入平台待办（当前仓库未对根仓做任何改动）
+## 3. 现场和演示数据
 
-1. **独立仓库登记**：根仓 `.gitignore` 增加 `/Platform.Modules/early-warning/`；`modules/module-manifest.json` 增加 `early-warning` 条目（`azureRepository: platform-early-warning`、`localPath: Platform.Modules/early-warning`、`branch: main`、`pinnedSha`、`frontendPackages: ["Platform.Modules/early-warning/frontend/package.json"]`、`deploymentServices: ["early-warning-frontend"]`）；运行 `scripts/general/module-workspace.ps1 -Action verify`。
-2. **工作区与端口**：`Platform.Modules/package.json` 的 `workspaces` 增加 `early-warning/frontend`；`core/shared-config/ports.config*.json` 登记前端端口 `5199`。
-3. **Shell 宿主**：`shell/src/shared/federation/moduleRemotes.ts` 增加 `EARLY_WARNING_REMOTE`（`scope: 'earlyWarning'`、`fallbackPort: 5199`、`assetDir: 'early-warning'`、`runtimeEnvKeys: ['EARLY_WARNING_URL']`）；`shell/src/router/remoteRouteDescriptors.tsx` 增加 `/early-warning/*` 描述符，`resolveChrome` 对 `/early-warning/screens/` 返回 `'none'`，其余返回 `'workspace'`（参照 `sbc`）。
-4. **部署清单**：`utilities/DevStackLauncher/Deployment/frontend-config.json` 增加 `early-warning-frontend`（`type: federated`、`subPath: /early-warning`、`spaFallback: shell`、`allowCors: true`、端口 `5199`），并通过 `hostedRouteContract` 测试校验。
-5. **可选后端**：如需持久化驾驶舱元数据与预警聚合，新增分层 .NET 服务 `EarlyWarning.Api`（Domain / Application / Infrastructure / Api），遵循 EF Core 仅 schema 迁移、`DatabaseMigrationPolicy.ApplyAtStartupAsync` 与 NSwag 离线客户端生成，并在 API Gateway 配置路由；此时 `warning` / `agent` 域的 `real` 模式指向该服务（接口路径已由 `realOpcProvider` 约定为 `/api/v1/early-warning/*`）。
-6. **点表落地**：按现场 `Equipment` 资产与 OPC Tag 通过 `window.__EW_POINTS_OVERRIDE__` 或 `localStorage['ew:points-override']` 覆盖 `points.ts` 中的 `assetId` / `tagId` / `address`，再将 `opc` 域切到 `real` 联调。
+- 现场模式读取授权目录和已发布的运行配置。实时流仅订阅该配置返回的 Tag ID，趋势与隐患状态经 EarlyWarning.Api 读取。后端开发端口为 `8202`，联调需要配置数据库、Auth 和上游服务。参见 [数据源与后端调用](06-data-source-inventory-and-platform-api-extension.md)。
+- 开发服务器的「Mock／现场」切换保留同一个驾驶舱目录和画面地址。内置驾驶舱在现场模式读取账号可访问的同模板现场配置。只有一个匹配实例时才自动关联，缺少配置时画面显示待绑定，已绑定点位使用真实 OPC。
+- IIS 构建使用现场来源。平台开发通过点位清单启用未绑定点的 Mock 占位。 [Mock 服务与本地开发](03-mock-server-and-local-dev.md#3-rsbuild-代理与模式)
+- 本地 Demo 使用 `start-mock-demo.bat` 一键拉起前端与 Mock Server。平台开发可单独使用 `start-mock-server.bat` 启动 Mock Server，通过部署或开发配置启用演示域。现场域使用平台会话。
+- 独立开发双击 `start-mock-demo.bat`，页面固定使用本机 Mock。参见 [模拟数据使用手册](manual/mock-data-user-guide.md)。

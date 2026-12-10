@@ -1,19 +1,25 @@
 import { ArrowUpRight } from 'lucide-react';
 import type { AgentRunDto, WarningEventDto } from '../../../contracts/data-source.contract';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
+import type { HazardEventContext } from './HazardEventRecords';
 import { AgentAvatar, AgentStatusPanel, AgentThinking, StatusPill } from './AgentAvatar';
-import { FactoryRiskPanel, GASIFICATION_UNITS, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
+import { FactoryRiskPanel, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
 
 interface RightAnalysisPanelProps {
   level: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
+  activeWarningCount: number;
+  warningIssue?: string;
+  diagnosisWarning: WarningEventDto | null;
+  hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
   diagnosisActive: boolean;
   visibleAnalysisStep: number;
   showRecoveredAnalysis: boolean;
-  onReportHazard: () => void;
+  demoAgent: boolean;
+  onReportHazard?: () => void;
   onStartDiagnosis: () => void;
   onToggleRecovered: () => void;
 }
@@ -73,17 +79,20 @@ export function RightAnalysisPanel({
   selectedUnit,
   alertActive,
   activeWarning,
+  activeWarningCount,
+  warningIssue,
+  diagnosisWarning,
+  hazardEventContext,
   agentRun,
   diagnosisActive,
   visibleAnalysisStep,
   showRecoveredAnalysis,
   onReportHazard,
+  demoAgent,
   onStartDiagnosis,
   onToggleRecovered,
 }: RightAnalysisPanelProps) {
-  const unitMeta = GASIFICATION_UNITS.find((u) => u.id === selectedUnit) ?? GASIFICATION_UNITS[2];
-  const agentCount = level === 'factory' ? 38 : level === 'plant' ? 6 : unitMeta.agents;
-
+  const agentActive = agentRun.status === 'working' || agentRun.status === 'done';
   return (
     <section className="ew-shell right-workspace">
       <div className={`ew-panel agent-hero ${alertActive ? 'is-alerting' : ''}`}>
@@ -91,37 +100,27 @@ export function RightAnalysisPanel({
           type="button"
           className="agent-orbit"
           onClick={onReportHazard}
-          title={alertActive ? '点击恢复正常工况' : '点击智能体，模拟播报气化单元隐患'}
-          aria-label="点击智能体触发或恢复隐患播报"
+          disabled={!onReportHazard}
+          title={onReportHazard ? (alertActive ? '点击恢复正常工况' : '点击智能体，模拟播报气化单元隐患') : '隐患状态'}
+          aria-label={onReportHazard ? "点击智能体触发或恢复隐患播报" : "隐患状态"}
         >
           <i />
-          <AgentAvatar name="预警协同智能体" size="lg" status={alertActive ? 'warning' : 'working'} />
+          <AgentAvatar name="预警协同智能体" size="lg" status={alertActive ? 'warning' : agentActive ? 'working' : 'idle'} />
         </button>
 
         <div className="agent-copy" aria-live="polite">
-          <span>预警协同智能体</span>
-          {alertActive ? (
-            <>
-              <h3>隐患播报：气化单元氧煤比偏高</h3>
-              <p>已调用 {agentCount} 个专业智能体</p>
-            </>
-          ) : (
-            <>
-              <h3>
-                正在智能监测隐患 <AgentThinking />
-              </h3>
-              <p>已调用 {agentCount} 个专业智能体</p>
-            </>
-          )}
+          <span>预警协同智能体 {demoAgent && '· 演示'}</span>
+          <h3>{alertActive && activeWarning ? `${activeWarning.title}${onReportHazard ? ' · 演示' : ''}` : agentRun.label} {agentActive && <AgentThinking />}</h3>
+          {agentRun.detail && <p>{agentRun.detail}</p>}
         </div>
 
-        {alertActive ? (
+        {alertActive && demoAgent ? (
           <button type="button" className="agent-enter-analysis" onClick={onStartDiagnosis}>
             启动诊断
             <ArrowUpRight size={12} />
           </button>
         ) : (
-          <StatusPill tone="brand">运行中</StatusPill>
+          <StatusPill tone={agentActive ? "brand" : "neutral"}>{agentActive ? "运行中" : "待接入"}</StatusPill>
         )}
       </div>
 
@@ -131,6 +130,7 @@ export function RightAnalysisPanel({
         <div className="ew-panel tuff-status-wrap">
           <div className="tuff-label">
             <span>智能体协同状态</span>
+            {demoAgent && <em>演示</em>}
             <em>实时协同轨迹</em>
           </div>
           <AgentStatusPanel
@@ -141,17 +141,22 @@ export function RightAnalysisPanel({
       )}
 
       {level === 'factory' ? (
-        <FactoryRiskPanel />
+        <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} />
       ) : level === 'plant' ? (
-        <PlantOverviewPanel
-          selectedUnit={selectedUnit}
-          alertActive={alertActive}
-          activeWarning={activeWarning}
-        />
+        <>
+          {warningIssue && <p role="status">{warningIssue}</p>}
+          <PlantOverviewPanel
+            selectedUnit={selectedUnit}
+            alertActive={alertActive}
+            activeWarning={activeWarning}
+          />
+        </>
       ) : (
         <UnitDiagnosisPanel
-          alertActive={alertActive}
-          activeWarning={activeWarning}
+          alertActive={diagnosisWarning?.status === 'active'}
+          activeWarning={diagnosisWarning}
+          warningIssue={warningIssue}
+          hazardEventContext={hazardEventContext}
           visibleStep={visibleAnalysisStep}
           showRecovered={showRecoveredAnalysis}
           onToggleRecovered={onToggleRecovered}

@@ -26,7 +26,6 @@ if (typeof document === 'undefined') {
 
 import { CompositeDataProvider } from '@/providers/compositeDataProvider';
 import type { IDataSourceProvider } from '@/contracts/data-source.contract';
-import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 import { buildPlantSubScene } from '@/screens/coal-to-olefins/scene/plant/plantZoneRegistry';
 import {
   buildUnitSubScene,
@@ -83,51 +82,6 @@ describe('Challenger Empirical Regression Probes', () => {
     } finally {
       if (stop2) await (stop2 as () => Promise<void>)();
     }
-  });
-
-  it('Rapid ABA mode toggle (mock -> real -> mock) must not leak an orphan OPC subscription', async () => {
-    const activeMock = new Set<number>();
-    const activeReal = new Set<number>();
-    let mSeq = 0;
-    let rSeq = 0;
-
-    const makeProv = (
-      kind: 'mock' | 'real',
-      set: Set<number>,
-      nextId: () => number,
-      delay: number,
-    ): IDataSourceProvider => ({
-      kind,
-      async subscribeOpc() {
-        const id = nextId();
-        await new Promise((r) => setTimeout(r, delay));
-        set.add(id);
-        return async () => {
-          set.delete(id);
-        };
-      },
-      queryHistory: vi.fn(),
-      fetchWarnings: vi.fn(),
-      triggerWarning: vi.fn(),
-      recoverWarnings: vi.fn(),
-      fetchAgentRun: vi.fn(),
-      askAgent: vi.fn(),
-    });
-
-    const composite = new CompositeDataProvider({
-      mock: makeProv('mock', activeMock, () => ++mSeq, 30),
-      real: makeProv('real', activeReal, () => ++rSeq, 10),
-    });
-
-    useEarlyWarningStore.getState().setDomainMode('opc', 'mock');
-    const stop = await composite.startOpcStream([302], [1001]);
-
-    composite.setMode({ opc: 'real' });
-    composite.setMode({ opc: 'mock' });
-    await new Promise((r) => setTimeout(r, 60));
-
-    await stop();
-    expect(activeMock.size + activeReal.size).toBe(0);
   });
 
   it('mock-server opcSimulator.getSnapshot with explicit empty subscription filters returns 0 tags', async () => {

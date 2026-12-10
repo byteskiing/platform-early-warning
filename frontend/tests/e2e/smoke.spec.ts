@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import * as THREE from 'three';
 
 const UNIT_FRUSTUM = 108;
@@ -171,6 +171,9 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     expect(factoryStats.hasGl).toBe(true);
     expect(factoryStats.stats?.drawCalls).toBeGreaterThan(0);
     expect(factoryStats.stats?.drawCalls).toBeLessThanOrEqual(150);
+    const fpsReadout = page.getByTestId('twin-fps');
+    await expect(fpsReadout).toBeVisible();
+    await expect(fpsReadout).toHaveText(/^[1-9]\d* FPS$/);
 
     // 4. Switch across factory -> plant -> unit and verify ModelAgentMarkers transforms update without DOM churn
     await expect(page.locator('.model-anchor-layer .model-anchor')).toHaveCount(5);
@@ -264,7 +267,9 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-1010')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
 
-    await clickUnitEquipment(page, canvasBox, 'T1301', [
+    await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'T1301', [
+      [13.5, 11.5, -12],
+      [14.4, 9.6, -11.4],
       [13.5, 7.2, -12],
       [13.5, 6.3, -12],
       [13.5, 10.2, -12],
@@ -272,7 +277,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-tag-1008')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
 
-    await clickUnitEquipment(page, canvasBox, 'R1201', [
+    await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'R1201', [
       [-0.8, 21.0, -9.2],
       [-0.8, 17.0, -9.2],
       [0.8, 25.0, -10.8],
@@ -321,7 +326,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
     await page.getByTestId('level-plant').click();
     await page.getByRole('tab', { name: /闪蒸/ }).click();
-    await page.getByRole('button', { name: '进入单元 ›' }).click();
+    await page.getByTestId('level-unit').click();
     await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'flash');
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'unit');
     await page.waitForTimeout(300);
@@ -347,7 +352,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
     await page.getByTestId('level-plant').click();
     await page.getByRole('tab', { name: /气化/ }).click();
-    await page.getByRole('button', { name: '进入单元 ›' }).click();
+    await page.getByTestId('level-unit').click();
     await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'gas');
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'unit');
     await page.waitForTimeout(300);

@@ -52,6 +52,7 @@ flowchart LR
 | 静态几何合批 | `mergePlantStaticMeshes` 按 `(zoneId, layer, material.uuid)` 合并；`mergeUnitStaticMeshes` 按子装配/管线/钢构/辅件分桶（容器桶额外按 `eoZone` 分区拆键）；`factory` 总览目标 `drawCalls <= 150`（E2E 断言） |
 | 拾取 | 分区代理盒 + 单 `Raycaster`；预警环/`noPick` 对象排除（`HAZARD_NAME_RE`）；装置/单元层级射线穿透扫描（`scanUnitHits`，上限 12 次命中）：合并网格不可解析时继续取其后第一个可解析设备，装置层级首个命中网格回退 `eoZone` 触发分区高亮 |
 | 分辨率 | `pixelRatio <= 1.5` |
-| 帧率 | 交互/聚焦动画全速；静置按 `IDLE_FRAME_INTERVAL_MS = 34`（约 30fps）；页面不可见（`visibilitychange`）暂停 |
+| 帧率 | 交互和聚焦动画按屏幕刷新节奏渲染；静置按连续的 30 FPS 时间点调度；页面不可见（`visibilitychange`）时暂停 |
+| 渲染统计 | 3D 画布左下角显示 FPS。统计直接更新读数、浏览器诊断信息和驾驶舱的 `data-*` 属性 |
 | 日志 | 渲染循环内无 `console.log` |
 | 显存回收 | `disposeTwinResources()`：移除 canvas、`controls.dispose()`、释放几何/材质/纹理、`renderer.dispose()` + `forceContextLoss()`；`dispose()` 幂等 |

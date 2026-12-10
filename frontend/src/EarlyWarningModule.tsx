@@ -5,6 +5,7 @@ import './early-warning.css';
 
 const ScreenListPage = lazy(() => import('./pages/ScreenListPage'));
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
+const OpcBindingsPage = lazy(() => import('./pages/OpcBindingsPage'));
 
 const cockpitTheme = createTheme({
   palette: {
@@ -30,6 +31,7 @@ export default function EarlyWarningModule() {
           <Routes>
             <Route index element={<ScreenListPage />} />
             <Route path="screens/:screenId" element={<ScreenViewerPage />} />
+            <Route path="screens/:screenId/opc-bindings" element={<OpcBindingsPage />} />
             <Route path="*" element={<Navigate to="/early-warning" replace />} />
           </Routes>
         </Suspense>

@@ -9,7 +9,7 @@ export function AgentAvatar({
   size = 'md',
 }: {
   name: string;
-  status?: 'working' | 'online' | 'warning';
+  status?: 'working' | 'online' | 'warning' | 'idle';
   size?: 'sm' | 'md' | 'lg';
 }) {
   const px = sizeMap[size];
@@ -18,7 +18,7 @@ export function AgentAvatar({
     <span
       className="agent-avatar"
       role="img"
-      aria-label={`${name}，${status === 'working' ? '分析中' : status === 'warning' ? '预警' : '在线'}`}
+      aria-label={`${name}，${status === 'working' ? '分析中' : status === 'warning' ? '预警' : status === 'idle' ? '待接入' : '在线'}`}
       style={{ width: px, height: px }}
     >
       <span className="agent-face" aria-hidden="true">
@@ -141,7 +141,7 @@ export function AgentStatusPanel({
     ? latestStep.durationMs !== undefined
       ? `步骤耗时 ${formatElapsed(latestStep.durationMs)}`
       : undefined
-    : undefined;
+    : data.detail;
 
   return (
     <div className="ew-agent-status" role="region" aria-label="预警协同智能体状态">
@@ -160,8 +160,8 @@ export function AgentStatusPanel({
       )}
       {showCurrent && (
         <div className="ew-agent-current">
-          <StatusPill tone={working ? 'brand' : data.status === 'error' ? 'negative' : 'positive'}>
-            {working ? '协同中' : data.status === 'error' ? '异常' : '完成'}
+          <StatusPill tone={working ? 'brand' : data.status === 'error' ? 'negative' : data.status === 'done' ? 'positive' : 'neutral'}>
+            {working ? '协同中' : data.status === 'error' ? '异常' : data.status === 'done' ? '完成' : '待接入'}
           </StatusPill>
           <div className="ew-agent-current-copy">
             <p>{currentLabel}</p>
