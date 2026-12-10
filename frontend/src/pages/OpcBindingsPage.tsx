@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Divider, IconButton, InputAdornment, MenuItem, Paper, Stack,
-  TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  TablePagination, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
   ArrowBackOutlined, CloseOutlined, DownloadOutlined, RefreshOutlined, SearchOutlined,
@@ -30,6 +30,8 @@ const statusLabels = {
 } as const;
 
 type StatusFilter = keyof typeof statusLabels;
+const pageSizes = [10, 25, 50, 100];
+const pageActionLabels = { first: '第一页', previous: '上一页', next: '下一页', last: '最后一页' };
 
 function normalizeStatusFilter(value: string | null): StatusFilter {
   return value && Object.prototype.hasOwnProperty.call(statusLabels, value) ? value as StatusFilter : 'all';
@@ -127,6 +129,33 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   }, [scopedRows]);
   const rows = useMemo(() => scopedRows.filter((row) => statusFilter === 'all' || rowStatus(row.status) === statusFilter),
     [scopedRows, statusFilter]);
+  const pageParam = params.get('page');
+  const pageSizeParam = params.get('pageSize');
+  const requestedPage = Number(pageParam ?? 1);
+  const requestedPageSize = Number(pageSizeParam);
+  const pageSize = pageSizes.includes(requestedPageSize) ? requestedPageSize : pageSizes[0];
+  const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, lastPage)) : 1;
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (showScenes || !inventory.data) return;
+    const correctPage = pageParam !== null && pageParam !== String(page);
+    const correctPageSize = pageSizeParam !== null && pageSizeParam !== String(pageSize);
+    if (!correctPage && !correctPageSize) return;
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (correctPage) next.set('page', String(page));
+      if (correctPageSize) next.set('pageSize', String(pageSize));
+      return next;
+    }, { replace: true });
+  }, [inventory.data, page, pageParam, pageSize, pageSizeParam, setParams, showScenes]);
+
+  useEffect(() => {
+    if (tableScrollRef.current) tableScrollRef.current.scrollTop = 0;
+  }, [page, pageSize, focusScene, section, statusFilter, needle]);
+
   const hasFilters = Boolean(focusScene || section || statusFilter !== 'all' || needle);
   const validReferenceKeys = useMemo(
     () => new Set(allRows.map((row) => row.referenceKey).filter((key): key is string => Boolean(key))),
@@ -159,6 +188,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       const next = new URLSearchParams(current);
       if (value) next.set(name, value);
       else next.delete(name);
+      if (name === 'scene' || name === 'status' || name === 'q' || name === 'pageSize') next.delete('page');
       return next;
     }, { replace });
   }
@@ -182,6 +212,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       else next.delete('scene');
       if (unmappedOnly) next.set('scope', 'unmapped');
       else next.delete('scope');
+      if (sceneKey !== (current.get('scene') || undefined)) next.delete('page');
       return next;
     });
   }
@@ -198,6 +229,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       next.delete('scope');
       next.delete('section');
       next.delete('q');
+      next.delete('page');
       if (status === 'unbound') next.set('status', 'unbound');
       else next.delete('status');
       next.delete('batch');
@@ -223,6 +255,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       next.delete('section');
       next.delete('status');
       next.delete('q');
+      next.delete('page');
       return next;
     }, { replace: true });
   }
@@ -304,11 +337,11 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   }
 
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: '#071521' }}>
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box
         component="header"
         sx={{
-          px: { xs: 1.5, sm: 3 },
+          px: 1.5,
           py: 1.25,
           borderBottom: '1px solid',
           borderColor: 'divider',
@@ -316,7 +349,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
           flexShrink: 0,
         }}
       >
-        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap" sx={{ maxWidth: 1600, mx: 'auto' }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
           <Stack direction="row" alignItems="center" spacing={1.25}>
             <Button
               size="small"
@@ -352,283 +385,305 @@ function ScreenBindings({ screenId }: { screenId: string }) {
         </Stack>
       </Box>
 
-      <Box sx={{ flex: 1, overflow: 'auto', px: { xs: 1.5, sm: 3 }, py: 2, boxSizing: 'border-box' }}>
-        <Stack spacing={2} sx={{ maxWidth: 1600, mx: 'auto' }}>
-          {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+      <Stack component="main" sx={{ flex: 1, minHeight: 0, overflow: 'auto', bgcolor: 'background.paper' }}>
+        {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
 
-          {showScenes ? (
-            <ScreenSceneConfiguration
-              screenId={screenId}
-              highlightScene={focusScene}
-              unmappedOnly={params.get('scope') === 'unmapped'}
-              onShowAllScenes={() => changeParam('scope', null)}
-              requirements={inventory.data?.rows}
-              onDirtyChange={setSceneDirty}
-              onPublishingChange={setScenePublishing}
-              onViewPoints={(sceneKey) => { if (canLeaveScene()) openScenePoints(sceneKey); }}
-              onPublished={showPublishedPoints}
-            />
-          ) : (
-            <>
-              {inventory.data && (
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    px: 2,
-                    py: 1.25,
-                    borderColor: 'divider',
-                    bgcolor: 'background.paper',
+        {showScenes ? (
+          <ScreenSceneConfiguration
+            screenId={screenId}
+            highlightScene={focusScene}
+            unmappedOnly={params.get('scope') === 'unmapped'}
+            onShowAllScenes={() => changeParam('scope', null)}
+            requirements={inventory.data?.rows}
+            onDirtyChange={setSceneDirty}
+            onPublishingChange={setScenePublishing}
+            onViewPoints={(sceneKey) => { if (canLeaveScene()) openScenePoints(sceneKey); }}
+            onPublished={showPublishedPoints}
+          />
+        ) : (
+          <>
+            {inventory.data && (
+              <Stack
+                direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap"
+                sx={{ px: 1.5, py: 1, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}
+              >
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={statusFilter}
+                  onChange={(_, value: StatusFilter | null) => {
+                    if (value) changeParam('status', value === 'all' ? null : value);
                   }}
+                  aria-label="点位任务筛选"
+                  sx={{ flexWrap: 'wrap' }}
                 >
-                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-                    <ToggleButtonGroup
+                  {(Object.keys(statusLabels) as StatusFilter[]).map((key) => (
+                    <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.5 }}>
+                      {statusLabels[key]} ({counts[key]})
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                {unmappedScenes.size > 0 && (
+                  <Button size="small" disabled={busy} onClick={() => openView('scenes', undefined, true)}>
+                    映射 {unmappedScenes.size} 个场景（影响 {unmappedRows.length} 项）
+                  </Button>
+                )}
+              </Stack>
+            )}
+
+            <Box sx={(theme) => ({
+              flex: 1,
+              minHeight: 0,
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: `${theme.spacing(30)} minmax(0, 1fr)` },
+              gridTemplateRows: { xs: 'auto minmax(0, 1fr)', lg: 'minmax(0, 1fr)' },
+            })}>
+              <OpcBindingSectionNavigation options={sectionOptions} />
+              <Stack sx={{ minWidth: 0 }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap"
+                  sx={{ px: 1.5, py: 1.25, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
+                  <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto', minWidth: 0 }}>
+                    <TextField
                       size="small"
-                      exclusive
-                      value={statusFilter}
-                      onChange={(_, value: StatusFilter | null) => {
-                        if (value) changeParam('status', value === 'all' ? null : value);
-                      }}
-                      aria-label="点位任务筛选"
-                      sx={{ flexWrap: 'wrap' }}
+                      select
+                      label="场景"
+                      value={focusScene}
+                      sx={{ minWidth: 126 }}
+                      onChange={(event) => changeParam('scene', event.target.value || null)}
+                      slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
                     >
-                      {(Object.keys(statusLabels) as StatusFilter[]).map((key) => (
-                        <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.5 }}>
-                          {statusLabels[key]} ({counts[key]})
-                        </ToggleButton>
-                      ))}
-                    </ToggleButtonGroup>
-                    {unmappedScenes.size > 0 && (
-                      <Button size="small" disabled={busy} onClick={() => openView('scenes', undefined, true)}>
-                        映射 {unmappedScenes.size} 个场景（影响 {unmappedRows.length} 项）
-                      </Button>
+                      <MenuItem value="">全部场景</MenuItem>
+                      {focusScene && !sceneKeys.includes(focusScene) && <MenuItem value={focusScene}>{focusScene}</MenuItem>}
+                      {sceneKeys.map((key) => <MenuItem key={key} value={key}>{sceneDisplayName(key)}</MenuItem>)}
+                    </TextField>
+                    <TextField
+                      size="small"
+                      placeholder="搜索参数、场景、资产或 Tag"
+                      value={search}
+                      sx={{ flex: '1 1 160px', minWidth: 0, maxWidth: 280 }}
+                      onChange={(event) => changeParam('q', event.target.value || null, true)}
+                      slotProps={{
+                        htmlInput: { 'aria-label': '搜索参数、场景、资产或 Tag' },
+                        input: {
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <SearchOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
+                            </InputAdornment>
+                          ),
+                          endAdornment: search ? (
+                            <InputAdornment position="end">
+                              <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
+                                <CloseOutlined fontSize="small" />
+                              </IconButton>
+                            </InputAdornment>
+                          ) : undefined,
+                        },
+                      }}
+                    />
+
+                    <Typography role="status" variant="caption" color="text.secondary">
+                      {hasFilters ? `匹配 ${rows.length} / ${allRows.length} 项` : ''}
+                    </Typography>
+                    {hasFilters && <Button size="small" onClick={clearFilters}>重置筛选</Button>}
+                  </Stack>
+
+                  <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                    {selectedKeys.length > 0 && (
+                      <>
+                        <Typography variant="body2" color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                          已选 {selectedKeys.length} 项
+                        </Typography>
+                        <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>
+                          取消选择
+                        </Button>
+                      </>
                     )}
-                  </Stack>
-                </Paper>
-              )}
-
-              <Box sx={(theme) => ({
-                display: 'grid',
-                gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: `${theme.spacing(30)} minmax(0, 1fr)` },
-                columnGap: 2,
-                rowGap: 1.5,
-                justifyItems: { xs: 'start', lg: 'stretch' },
-              })}>
-                <OpcBindingSectionNavigation options={sectionOptions} />
-                <Stack spacing={2} sx={{ width: '100%', minWidth: 0 }}>
-                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto' }}>
-                      <TextField
-                        size="small"
-                        select
-                        label="场景"
-                        value={focusScene}
-                        sx={{ minWidth: 126 }}
-                        onChange={(event) => changeParam('scene', event.target.value || null)}
-                        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-                      >
-                        <MenuItem value="">全部场景</MenuItem>
-                        {focusScene && !sceneKeys.includes(focusScene) && <MenuItem value={focusScene}>{focusScene}</MenuItem>}
-                        {sceneKeys.map((key) => <MenuItem key={key} value={key}>{sceneDisplayName(key)}</MenuItem>)}
-                      </TextField>
-                      <TextField
-                        size="small"
-                        placeholder="搜索参数、场景、资产或 Tag"
-                        value={search}
-                        sx={{ minWidth: { xs: 200, sm: 260 } }}
-                        onChange={(event) => changeParam('q', event.target.value || null, true)}
-                        slotProps={{
-                          htmlInput: { 'aria-label': '搜索参数、场景、资产或 Tag' },
-                          input: {
-                            startAdornment: (
-                              <InputAdornment position="start">
-                                <SearchOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
-                              </InputAdornment>
-                            ),
-                            endAdornment: search ? (
-                              <InputAdornment position="end">
-                                <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
-                                  <CloseOutlined fontSize="small" />
-                                </IconButton>
-                              </InputAdornment>
-                            ) : undefined,
-                          },
-                        }}
-                      />
-
-                      <Typography role="status" variant="caption" color="text.secondary">
-                        {hasFilters ? `匹配 ${rows.length} / ${allRows.length} 项` : ''}
-                      </Typography>
-                      {hasFilters && <Button size="small" onClick={clearFilters}>重置筛选</Button>}
-                    </Stack>
-
-                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-                      {selectedKeys.length > 0 && (
-                        <>
-                          <Typography variant="body2" color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                            已选 {selectedKeys.length} 项
-                          </Typography>
-                          <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>
-                            取消选择
-                          </Button>
-                        </>
-                      )}
-                      <Tooltip title="刷新清单">
-                        <span>
-                          <IconButton
-                            size="small"
-                            aria-label="刷新清单"
-                            disabled={busy || inventory.isFetching}
-                            onClick={() => void inventory.refetch()}
-                            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
-                          >
-                            <RefreshOutlined fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<DownloadOutlined fontSize="small" />}
-                        disabled={busy}
-                        onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
-                      >
-                        {selectedKeys.length > 0 ? `导出所选点位表（${selectedKeys.length} 项）` : '导出全部点位表（Excel）'}
-                      </Button>
-                      <Button
-                        variant="contained"
-                        disableElevation
-                        size="small"
-                        startIcon={<UploadOutlined fontSize="small" />}
-                        component="label"
-                        role={undefined}
-                        tabIndex={-1}
-                        disabled={busy}
-                        sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
-                      >
-                        导入点位表
-                        <input
-                          type="file"
-                          accept=".xlsx"
-                          disabled={busy}
-                          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = '';
-                            if (file) upload(file);
-                          }}
-                        />
-                      </Button>
-                    </Stack>
-                  </Stack>
-
-                  {showBatch && (
-                    <Paper
-                      component="section"
+                    <Tooltip title="刷新清单">
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="刷新清单"
+                          disabled={busy || inventory.isFetching}
+                          onClick={() => void inventory.refetch()}
+                          sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+                        >
+                          <RefreshOutlined fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Button
                       variant="outlined"
-                      sx={{
-                        p: 2,
-                        borderColor: 'divider',
-                        borderLeftWidth: 3,
-                        borderLeftColor: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)),
-                      }}
+                      size="small"
+                      startIcon={<DownloadOutlined fontSize="small" />}
+                      disabled={busy}
+                      onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
                     >
-                      <Stack spacing={1.5}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
-                          <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
-                            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
-                              {batch ? '绑定批次' : '导入预览'}
-                            </Typography>
-                            {batch && (
-                              <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>
-                                {batch}
-                              </Typography>
-                            )}
-                            <Typography variant="body2" sx={{ color: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)) }}>
-                              {status ? bindingStatus(status) : matchingPreview ? '待应用' : '查询批次状态'}
-                            </Typography>
-                            {diff && diff.length > 0 && (
-                              <Typography variant="caption" color="text.secondary">
-                                共 {diff.length} 项（通过 {diffPassCount}{diffIssueCount > 0 ? ` · 未通过 ${diffIssueCount}` : ''}）
-                              </Typography>
-                            )}
-                          </Stack>
-                          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-                            {batch && (
-                              <Button size="small" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>
-                                查询批次
-                              </Button>
-                            )}
-                            {status === 'applied' && (
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                disabled={busy}
-                                onClick={() => void run(
-                                  async () => receivePreview(await restoreBindingImport(screenId, batch)),
-                                  '无法生成回退预览',
-                                )}
-                              >
-                                预览回退
-                              </Button>
-                            )}
-                            {canApply && (
-                              <Button size="small" variant="contained" disableElevation disabled={busy} onClick={apply}>
-                                应用绑定
-                              </Button>
-                            )}
-                            <Button size="small" color="inherit" disabled={busy} onClick={closeBatch}>关闭</Button>
-                          </Stack>
-                        </Stack>
-                        {receipt.isError && <Alert severity="error">{screenRequestError(receipt.error, '无法查询批次状态')}</Alert>}
-                        {canApply && (
-                          <Typography variant="body2" color="text.secondary">
-                            应用后，引用这些 Equipment 参数的驾驶舱将立即使用新绑定。
-                          </Typography>
-                        )}
-                        {diff && <BindingDiffTable rows={diff} />}
-                      </Stack>
-                    </Paper>
-                  )}
-
-                  {inventory.isError && <Alert severity="error">{screenRequestError(inventory.error, '无法读取绑定清单')}</Alert>}
-                  {inventory.isPending && <Typography role="status" color="text.secondary">正在读取绑定清单…</Typography>}
-                  {inventory.data && (
-                    <Paper variant="outlined" sx={{ borderColor: 'divider', overflow: 'hidden' }}>
-                      <BindingRequirementsTable
-                        rows={rows}
-                        sectionNames={sectionNames}
+                      {selectedKeys.length > 0 ? `导出所选点位表（${selectedKeys.length} 项）` : '导出全部点位表（Excel）'}
+                    </Button>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      size="small"
+                      startIcon={<UploadOutlined fontSize="small" />}
+                      component="label"
+                      role={undefined}
+                      tabIndex={-1}
+                      disabled={busy}
+                      sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
+                    >
+                      导入点位表
+                      <input
+                        type="file"
+                        accept=".xlsx"
                         disabled={busy}
-                        hasFilters={hasFilters}
-                        selectedKeys={selectedKeys}
-                        onToggleSelect={toggleSelect}
-                        onToggleSelectAll={toggleSelectAll}
-                        onClearFilters={clearFilters}
-                        onConfigureScene={(sceneKey) => openView('scenes', sceneKey)}
-                        onEdit={(row) => {
-                          setError('');
-                          closeBatch();
-                          setPointRevision(inventory.data.bindingRevision!);
-                          setPoint(row);
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          if (file) upload(file);
                         }}
                       />
-                    </Paper>
-                  )}
+                    </Button>
+                  </Stack>
                 </Stack>
-              </Box>
-            </>
-          )}
 
-          {point && (
-            <PointBindingDialog
-              screenId={screenId}
-              point={point}
-              bindingRevision={pointRevision}
-              onClose={() => setPoint(null)}
-              onPreview={receivePreview}
-            />
-          )}
-        </Stack>
-      </Box>
+                {showBatch && (
+                  <Paper
+                    component="section"
+                    variant="outlined"
+                    sx={{
+                      p: 2,
+                      m: 1.5,
+                      flexShrink: 0,
+                      borderColor: 'divider',
+                      borderLeftWidth: 3,
+                      borderLeftColor: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)),
+                    }}
+                  >
+                    <Stack spacing={1.5}>
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                        <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
+                          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
+                            {batch ? '绑定批次' : '导入预览'}
+                          </Typography>
+                          {batch && (
+                            <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>
+                              {batch}
+                            </Typography>
+                          )}
+                          <Typography variant="body2" sx={{ color: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)) }}>
+                            {status ? bindingStatus(status) : matchingPreview ? '待应用' : '查询批次状态'}
+                          </Typography>
+                          {diff && diff.length > 0 && (
+                            <Typography variant="caption" color="text.secondary">
+                              共 {diff.length} 项（通过 {diffPassCount}{diffIssueCount > 0 ? ` · 未通过 ${diffIssueCount}` : ''}）
+                            </Typography>
+                          )}
+                        </Stack>
+                        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+                          {batch && (
+                            <Button size="small" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>
+                              查询批次
+                            </Button>
+                          )}
+                          {status === 'applied' && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              disabled={busy}
+                              onClick={() => void run(
+                                async () => receivePreview(await restoreBindingImport(screenId, batch)),
+                                '无法生成回退预览',
+                              )}
+                            >
+                              预览回退
+                            </Button>
+                          )}
+                          {canApply && (
+                            <Button size="small" variant="contained" disableElevation disabled={busy} onClick={apply}>
+                              应用绑定
+                            </Button>
+                          )}
+                          <Button size="small" color="inherit" disabled={busy} onClick={closeBatch}>关闭</Button>
+                        </Stack>
+                      </Stack>
+                      {receipt.isError && <Alert severity="error">{screenRequestError(receipt.error, '无法查询批次状态')}</Alert>}
+                      {canApply && (
+                        <Typography variant="body2" color="text.secondary">
+                          应用后，引用这些 Equipment 参数的驾驶舱将立即使用新绑定。
+                        </Typography>
+                      )}
+                      {diff && <BindingDiffTable rows={diff} />}
+                    </Stack>
+                  </Paper>
+                )}
+
+                {inventory.isError && <Alert severity="error">{screenRequestError(inventory.error, '无法读取绑定清单')}</Alert>}
+                {inventory.isPending && <Typography role="status" color="text.secondary" sx={{ p: 1.5 }}>正在读取绑定清单…</Typography>}
+                {inventory.data && <>
+                  <BindingRequirementsTable
+                    scrollRef={tableScrollRef}
+                    rows={pageRows}
+                    sectionNames={sectionNames}
+                    disabled={busy}
+                    hasFilters={hasFilters}
+                    selectedKeys={selectedKeys}
+                    onToggleSelect={toggleSelect}
+                    onToggleSelectAll={toggleSelectAll}
+                    onClearFilters={clearFilters}
+                    onConfigureScene={(sceneKey) => openView('scenes', sceneKey)}
+                    onEdit={(row) => {
+                      setError('');
+                      closeBatch();
+                      setPointRevision(inventory.data.bindingRevision!);
+                      setPoint(row);
+                    }}
+                  />
+                  <TablePagination
+                    component="nav"
+                    aria-label="点位分页"
+                    count={rows.length}
+                    page={page - 1}
+                    rowsPerPage={pageSize}
+                    rowsPerPageOptions={pageSizes}
+                    labelRowsPerPage="每页行数"
+                    labelDisplayedRows={({ from, to, count }) => count ? `${from}–${to} / 共 ${count} 项` : '共 0 项'}
+                    getItemAriaLabel={(type) => pageActionLabels[type]}
+                    onPageChange={(_, nextPage) => changeParam('page', String(nextPage + 1))}
+                    onRowsPerPageChange={(event) => changeParam('pageSize', event.target.value)}
+                    slotProps={{
+                      displayedRows: { role: 'status' },
+                      spacer: { sx: { display: 'none' } },
+                    }}
+                    sx={{
+                      flexShrink: 0,
+                      borderTop: 1,
+                      borderBottom: 0,
+                      borderColor: 'divider',
+                      '& .MuiTablePagination-toolbar': {
+                        px: 1.5, minHeight: 44, flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1,
+                      },
+                      '& .MuiTablePagination-input': { mx: 0 },
+                      '& .MuiTablePagination-actions': { ml: 0 },
+                      '& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': { my: 0 },
+                    }}
+                  />
+                </>}
+              </Stack>
+            </Box>
+          </>
+        )}
+
+        {point && (
+          <PointBindingDialog
+            screenId={screenId}
+            point={point}
+            bindingRevision={pointRevision}
+            onClose={() => setPoint(null)}
+            onPreview={receivePreview}
+          />
+        )}
+      </Stack>
     </Box>
   );
 }

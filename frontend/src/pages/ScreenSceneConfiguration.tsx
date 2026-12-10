@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Button, CircularProgress, Paper, Stack, Table, TableBody, TableCell, TableContainer,
+  Alert, Button, CircularProgress, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Typography,
 } from '@mui/material';
 import { platformBindings, screenRequestError } from '../providers/platformScreens';
@@ -177,65 +177,63 @@ function SceneConfigurationForm({
   }
 
   return (
-    <Stack component="form" onSubmit={publish} spacing={2} aria-label="场景映射">
+    <Stack component="form" onSubmit={publish} aria-label="场景映射" sx={{ flex: 1, minHeight: 0 }}>
       {error && <Alert severity="error" action={<Button size="small" color="inherit" onClick={() => {
         setEdits(undefined); setError(undefined); void configuration.refetch();
       }}>{dirty ? '放弃修改并重新读取' : '重新读取'}</Button>}>{error}</Alert>}
       {configuration.isError && <Alert severity="error" action={<Button onClick={() => void configuration.refetch()}>重试</Button>}>
         {screenRequestError(configuration.error, '场景配置刷新失败')}
       </Alert>}
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}
-          sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
-          <Stack direction="row" alignItems="baseline" spacing={1.5}>
-            <Typography component="h2" variant="subtitle1">{unmappedOnly ? '待映射场景' : '场景与资产映射'}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {unmappedOnly ? visible.length + ' 个场景' : '已映射 ' + mapped + ' / ' + scenes.length}
-            </Typography>
-            {unmappedOnly && onShowAllScenes && <Button size="small" onClick={onShowAllScenes}>全部场景</Button>}
-          </Stack>
-          <Stack direction="row" spacing={1}>
-            {(dirty || editingScene) && <Button size="small" disabled={publishing}
-              onClick={() => { setEdits(undefined); setEditingScene(undefined); setError(undefined); }}>
-              取消修改
-            </Button>}
-            {(dirty || autoEdit || editingScene) && <Button type="submit" size="small" variant="contained"
-              disabled={publishing || !selected.length}>
-              保存并发布
-            </Button>}
-          </Stack>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}
+        sx={{ px: 1.5, py: 1.25, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
+        <Stack direction="row" alignItems="baseline" spacing={1.5}>
+          <Typography component="h2" variant="subtitle1">{unmappedOnly ? '待映射场景' : '场景与资产映射'}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {unmappedOnly ? visible.length + ' 个场景' : '已映射 ' + mapped + ' / ' + scenes.length}
+          </Typography>
+          {unmappedOnly && onShowAllScenes && <Button size="small" onClick={onShowAllScenes}>全部场景</Button>}
         </Stack>
-        <TableContainer role="region" aria-label="场景映射表" tabIndex={0} sx={{ maxHeight: '70vh' }}>
-          <Table size="small" stickyHeader sx={{ minWidth: 890, '& thead th': { whiteSpace: 'nowrap', bgcolor: 'background.paper' } }}>
-            <TableHead>
-              <TableRow>
-                <TableCell scope="col">场景</TableCell>
-                <TableCell scope="col" sx={{ width: '24%' }}>实际资产</TableCell>
-                <TableCell scope="col" sx={{ width: '23%' }}>参数模板</TableCell>
-                <TableCell scope="col">模板覆盖</TableCell>
-                <TableCell scope="col">已绑定 / 已覆盖</TableCell>
-                <TableCell scope="col" align="right">操作</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} sceneKey={sceneKey}
-                binding={selected.find((row) => row.sceneKey === sceneKey)}
-                assets={options.assets ?? []} templates={options.templates ?? []}
-                requirements={requirements?.filter((row) => row.sceneKeys?.includes(sceneKey)) ?? []}
-                editing={Boolean(autoEdit || editingScene === sceneKey || edits?.changed.has(sceneKey))}
-                highlighted={sceneKey === highlightScene} publishing={publishing} dirty={dirty}
-                onUpdate={(assetId, templateId) => update(sceneKey, assetId, templateId)}
-                onEdit={() => setEditingScene(sceneKey)}
-                onViewPoints={onViewPoints && (() => onViewPoints(sceneKey))}
-                onOpenCatalog={() => { catalogOpened.current = true; }}
-              />)}
-              {!visible.length && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4 }}>
-                {unmappedOnly ? '全部场景均已映射' : '当前驾驶舱暂无场景'}
-              </TableCell></TableRow>}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
+        <Stack direction="row" spacing={1}>
+          {(dirty || editingScene) && <Button size="small" disabled={publishing}
+            onClick={() => { setEdits(undefined); setEditingScene(undefined); setError(undefined); }}>
+            取消修改
+          </Button>}
+          {(dirty || autoEdit || editingScene) && <Button type="submit" size="small" variant="contained"
+            disabled={publishing || !selected.length}>
+            保存并发布
+          </Button>}
+        </Stack>
+      </Stack>
+      <TableContainer role="region" aria-label="场景映射表" tabIndex={0} sx={{ flex: 1, minHeight: 120, overflow: 'auto' }}>
+        <Table size="small" stickyHeader sx={{ minWidth: 890, '& thead th': { whiteSpace: 'nowrap', bgcolor: 'background.paper' } }}>
+          <TableHead>
+            <TableRow>
+              <TableCell scope="col">场景</TableCell>
+              <TableCell scope="col" sx={{ width: '24%' }}>实际资产</TableCell>
+              <TableCell scope="col" sx={{ width: '23%' }}>参数模板</TableCell>
+              <TableCell scope="col">模板覆盖</TableCell>
+              <TableCell scope="col">已绑定 / 已覆盖</TableCell>
+              <TableCell scope="col" align="right">操作</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} sceneKey={sceneKey}
+              binding={selected.find((row) => row.sceneKey === sceneKey)}
+              assets={options.assets ?? []} templates={options.templates ?? []}
+              requirements={requirements?.filter((row) => row.sceneKeys?.includes(sceneKey)) ?? []}
+              editing={Boolean(autoEdit || editingScene === sceneKey || edits?.changed.has(sceneKey))}
+              highlighted={sceneKey === highlightScene} publishing={publishing} dirty={dirty}
+              onUpdate={(assetId, templateId) => update(sceneKey, assetId, templateId)}
+              onEdit={() => setEditingScene(sceneKey)}
+              onViewPoints={onViewPoints && (() => onViewPoints(sceneKey))}
+              onOpenCatalog={() => { catalogOpened.current = true; }}
+            />)}
+            {!visible.length && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4 }}>
+              {unmappedOnly ? '全部场景均已映射' : '当前驾驶舱暂无场景'}
+            </TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </TableContainer>
     </Stack>
   );
 }

@@ -18,9 +18,9 @@ const requirements: PointRequirements = {
   ],
 };
 
-function render(search: string, batch?: BindingImportReceipt) {
+function render(search: string, batch?: BindingImportReceipt, inventory = requirements) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(['early-warning-binding-requirements', 'site1'], requirements);
+  client.setQueryData(['early-warning-binding-requirements', 'site1'], inventory);
   if (batch) client.setQueryData(['early-warning-binding-batch', 'site1', batch.batchId], batch);
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
@@ -106,8 +106,25 @@ describe('binding maintenance links', () => {
   });
   it('renders multi-select checkboxes for bindable rows and disables unconfigured rows', () => {
     const html = render('');
-    expect(html).toContain('全选可导出点位');
+    expect(html).toContain('全选本页可导出点位');
     expect(html).toContain('选择点位 气化炉温度');
     expect(html).toContain('不可选择 SYNGAS_OUTPUT');
+  });
+  it('restores the requested page after filtering and counts every matching point', () => {
+    const rows = Array.from({ length: 24 }, (_, index) => ({
+      referenceKey: 'point-' + index, label: '测点 ' + (101 + index), status: 'bound',
+      section: index < 12 ? 'unit' : 'factory',
+    }));
+    const html = render('?section=factory&page=2&pageSize=10', undefined, { ...requirements, rows });
+    expect(html).toContain('11–12 / 共 12 项');
+    expect(html).toContain('测点 123');
+    expect(html).not.toContain('测点 113');
+    expect(html).toContain('href="/screens/site1?section=unit&amp;pageSize=10"');
+  });
+  it('shows the last valid page when the requested page exceeds the available matches', () => {
+    const html = render('?scene=R1201&page=9');
+    expect(html).toContain('1–2 / 共 2 项');
+    expect(html).toContain('气化炉温度');
+    expect(html).not.toContain('没有匹配的点位');
   });
 });

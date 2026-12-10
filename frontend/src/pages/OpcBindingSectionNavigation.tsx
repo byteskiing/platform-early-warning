@@ -13,7 +13,7 @@ export function OpcBindingSectionNavigation({ options }: { options: SectionOptio
   if (!wide) return <SectionDrawer options={options} />;
 
   return (
-    <Box sx={{ bgcolor: 'background.paper', borderRight: 1, borderColor: 'divider' }}>
+    <Box sx={{ overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
       <Typography component="h2" variant="subtitle2" sx={{ px: 2, py: 1.5 }}>
         画面分区
       </Typography>
@@ -41,6 +41,7 @@ function SectionDrawer({ options }: { options: SectionOption[] }) {
         aria-expanded={open}
         aria-controls={open ? drawerId : undefined}
         onClick={() => setOpen(true)}
+        sx={{ justifySelf: 'start', mx: 1.5, mt: 1 }}
       >
         画面分区 · {label}
       </Button>
@@ -79,6 +80,7 @@ function SectionLinks({ options, onSelect }: { options: SectionOption[]; onSelec
           if (key) next.set('section', key);
           else next.delete('section');
           const selected = section === key;
+          if (!selected) next.delete('page');
 
           return (
             <ListItem key={key} disablePadding>

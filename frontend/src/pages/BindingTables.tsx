@@ -1,4 +1,5 @@
 import { Box, Button, Checkbox, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
+import type { Ref } from 'react';
 import type { BindingImportRow, ImportRequirement } from '../providers/generated/early-warning-api-client';
 import { sceneDisplayName } from '../screens/coal-to-olefins/points';
 
@@ -68,10 +69,11 @@ function StatusCell({ code }: { code?: string | null }) {
 }
 
 export function BindingRequirementsTable({
-  rows, sectionNames, disabled, hasFilters, selectedKeys = [], onToggleSelect, onToggleSelectAll,
+  scrollRef, rows, sectionNames, disabled, hasFilters, selectedKeys = [], onToggleSelect, onToggleSelectAll,
   onClearFilters, onConfigureScene, onEdit,
 }: {
   rows: ImportRequirement[];
+  scrollRef: Ref<HTMLDivElement>;
   sectionNames: Record<string, string>;
   disabled: boolean;
   hasFilters?: boolean;
@@ -90,10 +92,11 @@ export function BindingRequirementsTable({
 
   return (
     <TableContainer
+      ref={scrollRef}
       tabIndex={0}
       role="region"
       aria-label="当前点位绑定"
-      sx={{ maxHeight: 'calc(100vh - 300px)', minHeight: 240 }}
+      sx={{ flex: 1, minHeight: 120, overflow: 'auto' }}
     >
       <Table size="small" stickyHeader aria-label="当前点位绑定" sx={{ minWidth: 960 }}>
         <TableHead>
@@ -105,7 +108,7 @@ export function BindingRequirementsTable({
                 indeterminate={someVisibleSelected}
                 disabled={disabled || selectableKeys.length === 0 || !onToggleSelectAll}
                 onChange={(_, checked) => onToggleSelectAll?.(selectableKeys, checked)}
-                inputProps={{ 'aria-label': '全选可导出点位' }}
+                inputProps={{ 'aria-label': '全选本页可导出点位' }}
               />
             </TableCell>
             <TableCell scope="col" sx={headerCellSx}>参数</TableCell>
