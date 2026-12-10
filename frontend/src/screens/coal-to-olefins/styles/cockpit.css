@@ -1511,9 +1511,37 @@
   background: var(--ew-line);
 }
 
+.ew-cockpit-root .layer-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 3px;
+  border: none;
+  background: transparent;
+  color: #8fa7b8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ew-cockpit-root .layer-section-toggle em {
+  font-style: normal;
+  font: 600 11px ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+
+.ew-cockpit-root .layer-section-toggle svg {
+  color: #7d94a5;
+}
+
+.ew-cockpit-root .layer-section-toggle:hover {
+  color: #c9dde8;
+}
+
 .ew-cockpit-root .layer-toggles {
   display: grid;
   gap: 5px;
+  margin-top: 4px;
 }
 
 .ew-cockpit-root .layer-toggles button {

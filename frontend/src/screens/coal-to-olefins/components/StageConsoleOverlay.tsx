@@ -1,4 +1,5 @@
-import { Crosshair, Home, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, Crosshair, Home, RotateCcw } from 'lucide-react';
 import type {
   SceneLayerVisibility,
   TwinFocusLevel,
@@ -37,6 +38,12 @@ export function StageConsoleOverlay({
   onResetView,
   onFocusGasifier,
 }: StageConsoleOverlayProps) {
+  // 图层开关默认折叠，切换空间层级（工厂总览/装置/单元）后重新收回，需手动展开
+  const [layersOpen, setLayersOpen] = useState(false);
+  useEffect(() => {
+    setLayersOpen(false);
+  }, [focusLevel]);
+
   return (
     <>
       <div className="layer-console">
@@ -83,21 +90,33 @@ export function StageConsoleOverlay({
         </div>
 
         <div className="layer-divider" />
-        <div className="layer-toggles">
-          {LAYER_LABELS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={layers[item.key] ? 'on' : ''}
-              onClick={() => onToggleLayer(item.key)}
-            >
-              <em>{item.label}</em>
-              <span>
-                <i />
-              </span>
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className={layersOpen ? 'layer-section-toggle open' : 'layer-section-toggle'}
+          data-testid="layer-section-toggle"
+          aria-expanded={layersOpen}
+          onClick={() => setLayersOpen((v) => !v)}
+        >
+          <em>图层</em>
+          {layersOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </button>
+        {layersOpen && (
+          <div className="layer-toggles">
+            {LAYER_LABELS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={layers[item.key] ? 'on' : ''}
+                onClick={() => onToggleLayer(item.key)}
+              >
+                <em>{item.label}</em>
+                <span>
+                  <i />
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="view-switch" role="group" aria-label="三维与二维视图切换">
