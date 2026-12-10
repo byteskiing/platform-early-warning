@@ -6,6 +6,12 @@ export interface EquipmentPresentation {
   media: string;
 }
 
+export function sceneDisplayName(sceneKey: string): string {
+  if (sceneKey === 'factory') return '全厂';
+  if (sceneKey === 'gasification') return '气化装置';
+  return EQUIPMENT_PRESENTATION[sceneKey]?.name ?? sceneKey;
+}
+
 export const EQUIPMENT_PRESENTATION: Record<string, EquipmentPresentation> = {
   R1201: {
     unitId: 'gas',

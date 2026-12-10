@@ -1,10 +1,11 @@
 import { Box, Button, Checkbox, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import type { BindingImportRow, ImportRequirement } from '../providers/generated/early-warning-api-client';
+import { sceneDisplayName } from '../screens/coal-to-olefins/points';
 
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 const STATUS: Record<string, string> = {
-  bound: '已绑定', unbound: '未绑定', scene_unbound: '场景未配置', parameter_missing: '缺少目录参数',
+  bound: '已绑定', unbound: '待绑 Tag', scene_unbound: '场景未映射', parameter_missing: '模板缺参数',
   tag_missing: '点位已删除', tag_inactive: '点位已停用', unavailable: '上游不可用', unauthorized: '无权限',
   previewed: '待应用', applied: '已应用', conflict: '版本冲突', expired: '已过期', restore_preview: '回退预览', rejected: '未通过',
 };
@@ -37,7 +38,7 @@ export function bindingStatusColor(code: string | undefined | null): string {
 }
 
 const ISSUES: Record<string, string> = {
-  unknown_or_stale_reference: '行引用已过期，请重新下载模板', duplicate_reference: '重复行', wrong_section: '请在指定的主工作表填写 Tag',
+  unknown_or_stale_reference: '行引用已过期，请重新导出点位表', duplicate_reference: '重复行', wrong_section: '请在指定的主工作表填写 Tag',
   tag_not_found_or_ambiguous: 'Tag 名称不存在或不唯一', tag_out_of_scope: 'Tag 超出资产范围',
   tag_not_readable: '点位不可读', data_type_mismatch: '数据类型不兼容', engineering_unit_mismatch: '工程单位不匹配',
   unauthorized: '无权修改该行', template_item_missing: '参数模板项缺失', asset_not_found: '资产不存在',
@@ -121,6 +122,7 @@ export function BindingRequirementsTable({
             const hasDistinctLabel = Boolean(row.label && row.label !== row.parameterKey);
             const firstSceneKey = row.sceneKeys?.[0];
             const tagDisplay = row.currentTagName || row.currentTagId;
+            const editLabel = row.currentTagId ? '更换 Tag' : '绑定 Tag';
             const selectable = Boolean(row.referenceKey);
             const isSelected = Boolean(row.referenceKey && selectedSet.has(row.referenceKey));
             return (
@@ -140,7 +142,7 @@ export function BindingRequirementsTable({
                       inputProps={{ 'aria-label': '选择点位 ' + (row.label || row.parameterKey) }}
                     />
                   ) : (
-                    <Tooltip title="需先完成场景与模板配置后方可导出">
+                    <Tooltip title={`${bindingStatus(row.status)}，无法单独导出此项`}>
                       <span>
                         <Checkbox
                           size="small"
@@ -169,16 +171,14 @@ export function BindingRequirementsTable({
                   {(row.usedSections?.length ? row.usedSections : [row.section]).map((key) => sectionNames[key] || key).join('、')}
                 </TableCell>
                 <TableCell sx={{ py: 1 }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontFamily: MONO_FONT,
-                      fontSize: '0.8125rem',
-                      color: row.assetPath ? 'text.primary' : 'text.secondary',
-                    }}
-                  >
-                    {row.assetPath || row.sceneKeys?.join('、') || '—'}
+                  <Typography variant="body2" sx={{ fontFamily: MONO_FONT, overflowWrap: 'anywhere' }}>
+                    {row.sceneKeys?.map(sceneDisplayName).join('、') || '—'}
                   </Typography>
+                  {row.assetPath && (
+                    <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                      {row.assetPath}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap', color: row.unit ? 'text.primary' : 'text.secondary', py: 1 }}>
                   {row.unit || '—'}
@@ -204,9 +204,9 @@ export function BindingRequirementsTable({
                       size="small"
                       disabled={disabled}
                       onClick={() => onEdit(row)}
-                      aria-label={'维护点位 ' + (row.label || row.parameterKey)}
+                      aria-label={editLabel + ' ' + (row.label || row.parameterKey)}
                     >
-                      {row.currentTagId ? '维护' : '绑定'}
+                      {editLabel}
                     </Button>
                   ) : row.status === 'scene_unbound' && onConfigureScene ? (
                     <Button
@@ -214,24 +214,19 @@ export function BindingRequirementsTable({
                       color="warning"
                       disabled={disabled}
                       onClick={() => onConfigureScene(firstSceneKey)}
-                      aria-label={'配置场景 ' + (firstSceneKey || row.parameterKey)}
+                      aria-label={'映射场景 ' + (firstSceneKey || row.parameterKey)}
                     >
-                      配置场景
+                      映射场景
                     </Button>
                   ) : row.status === 'parameter_missing' && onConfigureScene ? (
-                    <Tooltip title="所选参数模板缺少此参数，可在场景配置中更换模板">
-                      <span>
-                        <Button
-                          size="small"
-                          color="inherit"
-                          disabled={disabled}
-                          onClick={() => onConfigureScene(firstSceneKey)}
-                          sx={{ color: 'text.secondary' }}
-                        >
-                          检查模板
-                        </Button>
-                      </span>
-                    </Tooltip>
+                    <Button
+                      size="small"
+                      disabled={disabled}
+                      onClick={() => onConfigureScene(firstSceneKey)}
+                      aria-label={'查看模板缺项 ' + (firstSceneKey || '') + ' ' + row.parameterKey}
+                    >
+                      查看模板缺项
+                    </Button>
                   ) : (
                     <Typography variant="caption" color="text.secondary">—</Typography>
                   )}
@@ -266,7 +261,7 @@ export function BindingDiffTable({ rows }: { rows: BindingImportRow[] }) {
           <TableRow>
             <TableCell scope="col" sx={headerCellSx}>位置</TableCell>
             <TableCell scope="col" sx={headerCellSx}>参数</TableCell>
-            <TableCell scope="col" sx={headerCellSx}>资产 / 场景</TableCell>
+            <TableCell scope="col" sx={headerCellSx}>场景 / 资产</TableCell>
             <TableCell scope="col" sx={headerCellSx}>原 Tag</TableCell>
             <TableCell scope="col" sx={headerCellSx}>目标 Tag</TableCell>
             <TableCell scope="col" sx={headerCellSx}>校验结果</TableCell>
@@ -279,8 +274,11 @@ export function BindingDiffTable({ rows }: { rows: BindingImportRow[] }) {
                 {[row.sheet, row.row ? '第 ' + row.row + ' 行' : null].filter(Boolean).join(' · ') || '—'}
               </TableCell>
               <TableCell component="th" scope="row">{row.label || row.parameterKey || '—'}</TableCell>
-              <TableCell sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem', color: 'text.secondary' }}>
-                {row.assetPath || row.scenes || '—'}
+              <TableCell sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem', overflowWrap: 'anywhere' }}>
+                {row.scenes || '—'}
+                {row.assetPath && (
+                  <Typography variant="caption" color="text.secondary" display="block">{row.assetPath}</Typography>
+                )}
               </TableCell>
               <TableCell sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem', color: 'text.secondary' }}>
                 {row.currentTagName || row.currentTagId || '—'}

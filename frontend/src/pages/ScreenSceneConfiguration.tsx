@@ -1,29 +1,23 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Autocomplete, Box, Button, CircularProgress, MenuItem, Paper, Stack, Table, TableBody,
-  TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert, Button, CircularProgress, Paper, Stack, Table, TableBody, TableCell, TableContainer,
+  TableHead, TableRow, Typography,
 } from '@mui/material';
 import { platformBindings, screenRequestError } from '../providers/platformScreens';
-import type { SceneBinding } from '../providers/generated/early-warning-api-client';
-
-const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-
-const headerCellSx = {
-  bgcolor: '#102a40',
-  color: 'text.secondary',
-  fontSize: '0.75rem',
-  fontWeight: 500,
-  whiteSpace: 'nowrap',
-  borderBottom: '1px solid',
-  borderColor: 'divider',
-  py: 1,
-};
+import type { BindingDraft, ImportRequirement, SceneBinding } from '../providers/generated/early-warning-api-client';
+import { SceneMappingRow } from './SceneMappingRow';
 
 interface ScreenSceneConfigurationProps {
   screenId: string;
   highlightScene?: string;
-  onPublished: () => void;
+  unmappedOnly?: boolean;
+  requirements?: ImportRequirement[];
+  onPublished: (sceneKey?: string) => void | Promise<void>;
+  onViewPoints?: (sceneKey: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onPublishingChange?: (publishing: boolean) => void;
+  onShowAllScenes?: () => void;
 }
 
 const SCENE_ISSUES: Record<string, string> = {
@@ -39,11 +33,20 @@ const SCENE_ISSUES: Record<string, string> = {
   upstream_unavailable: '暂时无法读取上游配置',
 };
 
-export function ScreenSceneConfiguration({ screenId, highlightScene, onPublished }: ScreenSceneConfigurationProps) {
-  return <SceneConfigurationForm key={screenId} screenId={screenId} highlightScene={highlightScene} onPublished={onPublished} />;
+export function ScreenSceneConfiguration(props: ScreenSceneConfigurationProps) {
+  return <SceneConfigurationForm key={props.screenId} {...props} />;
 }
 
-function SceneConfigurationForm({ screenId, highlightScene, onPublished }: ScreenSceneConfigurationProps) {
+interface SceneEdits {
+  base: BindingDraft;
+  scenes: SceneBinding[];
+  changed: Set<string>;
+  saved?: boolean;
+}
+
+function SceneConfigurationForm({
+  screenId, highlightScene, unmappedOnly, requirements, onPublished, onViewPoints, onDirtyChange, onPublishingChange, onShowAllScenes,
+}: ScreenSceneConfigurationProps) {
   const queryClient = useQueryClient();
   const configKey = ['early-warning-scene-configuration', screenId];
   const configuration = useQuery({
@@ -55,207 +58,180 @@ function SceneConfigurationForm({ screenId, highlightScene, onPublished }: Scree
     },
     retry: false,
   });
-  const [changes, setChanges] = useState<SceneBinding[] | null>(null);
+  const [edits, setEdits] = useState(() => queryClient.getQueryData<SceneEdits>(['early-warning-scene-edits', screenId]));
+  const [editingScene, setEditingScene] = useState<string | undefined>(highlightScene);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string>();
+  const catalogOpened = useRef(false);
+  const mounted = useRef(true);
+  const dirty = Boolean(edits);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { setEditingScene(highlightScene); }, [highlightScene]);
+  useEffect(() => {
+    const key = ['early-warning-scene-edits', screenId];
+    if (edits) queryClient.setQueryData(key, edits);
+    else queryClient.removeQueries({ queryKey: key, exact: true });
+  }, [edits, queryClient, screenId]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  useEffect(() => { onPublishingChange?.(publishing); }, [publishing, onPublishingChange]);
+  useEffect(() => () => onPublishingChange?.(false), [onPublishingChange]);
+  useEffect(() => {
+    function refreshCatalog() {
+      if (!catalogOpened.current || document.visibilityState === 'hidden') return;
+      catalogOpened.current = false;
+      void queryClient.invalidateQueries({ queryKey: ['early-warning-template-coverage', screenId] });
+      void queryClient.invalidateQueries({ queryKey: ['early-warning-scene-configuration', screenId] });
+      void queryClient.invalidateQueries({ queryKey: ['early-warning-binding-requirements', screenId] });
+    }
+    window.addEventListener('focus', refreshCatalog);
+    document.addEventListener('visibilitychange', refreshCatalog);
+    return () => {
+      window.removeEventListener('focus', refreshCatalog);
+      document.removeEventListener('visibilitychange', refreshCatalog);
+    };
+  }, [screenId, queryClient]);
 
-  if (configuration.isPending) {
-    return (
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ py: 3 }}>
-        <CircularProgress size={20} aria-label="正在读取场景配置" />
-        <Typography variant="body2" color="text.secondary">正在读取场景配置…</Typography>
-      </Stack>
-    );
-  }
-  if (configuration.isError) {
-    return (
+  if (!configuration.data) {
+    if (configuration.isError) return (
       <Alert severity="error" action={<Button onClick={() => void configuration.refetch()}>重试</Button>}>
-        {screenRequestError(configuration.error, '无法读取场景配置')}
+        {screenRequestError(configuration.error, '无法读取场景映射')}
       </Alert>
     );
+    return <Stack direction="row" alignItems="center" spacing={1.5} sx={{ py: 3 }}>
+      <CircularProgress size={20} aria-label="正在读取场景映射" />
+      <Typography variant="body2">正在读取场景映射…</Typography>
+    </Stack>;
   }
 
   const { draft, options } = configuration.data;
-  const assets = options.assets ?? [];
-  const templates = options.templates ?? [];
+  const existing = (edits?.base ?? draft).bindings?.scenes ?? [];
+  const selected = edits?.scenes ?? existing;
   const scenes = options.scenes ?? [];
-  const existing = draft.bindings?.scenes ?? [];
-  const editing = changes !== null || existing.length === 0 || Boolean(highlightScene);
-  const selected = changes ?? existing;
-  const configuredCount = scenes.filter((sceneKey) => {
-    const row = selected.find((item) => item.sceneKey === sceneKey);
-    return Boolean(row?.assetId && row?.parameterTemplateId);
-  }).length;
+  const unmapped = new Set(requirements?.filter((row) => row.status === 'scene_unbound').flatMap((row) => row.sceneKeys ?? []));
+  const visible = unmappedOnly ? scenes.filter((key) => requirements?.length
+    ? unmapped.has(key) : !existing.some((row) => row.sceneKey === key && row.assetId && row.parameterTemplateId)) : scenes;
+  const autoEdit = !existing.length || unmappedOnly;
+  const mapped = selected.filter((row) => row.assetId && row.parameterTemplateId).length;
 
-  const update = (sceneKey: string, assetId: number | null, parameterTemplateId: number | null) => {
+  function update(sceneKey: string, assetId: number | null, parameterTemplateId: number | null) {
     setError(undefined);
-    const rows = selected.filter((row) => row.sceneKey !== sceneKey);
-    if (assetId !== null) rows.push({ sceneKey, assetId, parameterTemplateId });
-    setChanges(rows);
-  };
+    setEdits((current) => {
+      const base = current?.base ?? draft;
+      const scenes = (current?.scenes ?? base.bindings?.scenes ?? []).filter((row) => row.sceneKey !== sceneKey);
+      if (assetId !== null) scenes.push({ sceneKey, assetId, parameterTemplateId });
+      const changed = new Set(current?.changed);
+      const original = base.bindings?.scenes?.find((row) => row.sceneKey === sceneKey);
+      if ((original?.assetId ?? null) === assetId && (original?.parameterTemplateId ?? null) === parameterTemplateId) {
+        changed.delete(sceneKey);
+      } else {
+        changed.add(sceneKey);
+      }
+      return changed.size ? { base, scenes, changed } : undefined;
+    });
+  }
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (publishing) return;
-    if (selected.length === 0 || selected.some((row) => !row.parameterTemplateId)) {
-      setError('请至少配置一个场景，并为每个已选设备选择参数模板');
+    if (!selected.length || selected.some((row) => !row.parameterTemplateId)) {
+      setError('请至少配置一个场景，并为每个已选资产选择参数模板');
       return;
     }
     setPublishing(true);
     setError(undefined);
     try {
       const client = platformBindings();
-      const saved = await client.draftPUT(screenId, {
-        draftId: draft.draftId,
-        bindings: { scenes: selected, hazards: draft.bindings?.hazards ?? [] },
-      });
+      const base = edits?.base ?? draft;
+      const saved = edits && !edits.saved ? await client.draftPUT(screenId, {
+        draftId: base.draftId, bindings: { scenes: selected, hazards: base.bindings?.hazards ?? [] },
+      }) : base;
       queryClient.setQueryData(configKey, { draft: saved, options });
+      // Keep the saved revision for a retry if publication fails after the draft was accepted.
+      if (edits) {
+        const accepted = { ...edits, base: saved, saved: true };
+        queryClient.setQueryData(['early-warning-scene-edits', screenId], accepted);
+        if (mounted.current) setEdits(accepted);
+      }
       await client.apply(screenId, { draftId: saved.draftId });
-      setChanges(null);
-      await queryClient.invalidateQueries({ queryKey: ['early-warning-runtime', screenId] });
-      onPublished();
+      const target = edits?.changed.size === 1 ? Array.from(edits.changed)[0] : highlightScene;
+      queryClient.removeQueries({ queryKey: ['early-warning-scene-edits', screenId], exact: true });
+      if (mounted.current) {
+        setEdits(undefined);
+        onDirtyChange?.(false);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['early-warning-runtime', screenId] }),
+        queryClient.invalidateQueries({ queryKey: configKey }),
+        queryClient.invalidateQueries({ queryKey: ['early-warning-binding-requirements', screenId], refetchType: mounted.current ? 'none' : 'active' }),
+      ]);
+      if (mounted.current) await onPublished(selected.some((row) => row.sceneKey === target) ? target : undefined);
     } catch (failure) {
-      setError(screenRequestError(failure, '无法发布场景配置', '当前账号没有维护场景的权限', SCENE_ISSUES));
+      setError(screenRequestError(failure, '无法发布场景映射', '当前账号没有维护场景的权限', SCENE_ISSUES));
     } finally {
       setPublishing(false);
     }
   }
 
   return (
-    <Stack component="form" onSubmit={publish} spacing={2} aria-label="场景配置">
-      {error && (
-        <Alert
-          severity="error"
-          action={<Button type="button" color="inherit" size="small" onClick={() => void configuration.refetch()}>重新读取</Button>}
-        >
-          {error}
-        </Alert>
-      )}
-      <Paper variant="outlined" sx={{ borderColor: 'divider', overflow: 'hidden' }}>
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          gap={1.5}
-          flexWrap="wrap"
-          sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}
-        >
+    <Stack component="form" onSubmit={publish} spacing={2} aria-label="场景映射">
+      {error && <Alert severity="error" action={<Button size="small" color="inherit" onClick={() => {
+        setEdits(undefined); setError(undefined); void configuration.refetch();
+      }}>{dirty ? '放弃修改并重新读取' : '重新读取'}</Button>}>{error}</Alert>}
+      {configuration.isError && <Alert severity="error" action={<Button onClick={() => void configuration.refetch()}>重试</Button>}>
+        {screenRequestError(configuration.error, '场景配置刷新失败')}
+      </Alert>}
+      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}
+          sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" alignItems="baseline" spacing={1.5}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>场景与资产映射</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-              已配置 {configuredCount} / {scenes.length}
+            <Typography component="h2" variant="subtitle1">{unmappedOnly ? '待映射场景' : '场景与资产映射'}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {unmappedOnly ? visible.length + ' 个场景' : '已映射 ' + mapped + ' / ' + scenes.length}
             </Typography>
+            {unmappedOnly && onShowAllScenes && <Button size="small" onClick={onShowAllScenes}>全部场景</Button>}
           </Stack>
           <Stack direction="row" spacing={1}>
-            {editing ? (
-              <>
-                {changes && (
-                  <Button
-                    type="button"
-                    size="small"
-                    disabled={publishing}
-                    onClick={() => {
-                      setChanges(null);
-                      setError(undefined);
-                    }}
-                  >
-                    取消修改
-                  </Button>
-                )}
-                <Button type="submit" size="small" variant="contained" disableElevation disabled={publishing}>
-                  保存并发布
-                </Button>
-              </>
-            ) : (
-              <Button type="button" size="small" variant="outlined" onClick={() => setChanges(existing)}>
-                编辑场景
-              </Button>
-            )}
+            {(dirty || editingScene) && <Button size="small" disabled={publishing}
+              onClick={() => { setEdits(undefined); setEditingScene(undefined); setError(undefined); }}>
+              取消修改
+            </Button>}
+            {(dirty || autoEdit || editingScene) && <Button type="submit" size="small" variant="contained"
+              disabled={publishing || !selected.length}>
+              保存并发布
+            </Button>}
           </Stack>
         </Stack>
-
-        <TableContainer role="region" aria-label="场景和设备" tabIndex={0} sx={{ maxHeight: 'calc(100vh - 240px)' }}>
-          <Table size="small" stickyHeader sx={{ minWidth: 560 }}>
+        <TableContainer role="region" aria-label="场景映射表" tabIndex={0} sx={{ maxHeight: '70vh' }}>
+          <Table size="small" stickyHeader sx={{ minWidth: 890, '& thead th': { whiteSpace: 'nowrap', bgcolor: 'background.paper' } }}>
             <TableHead>
               <TableRow>
-                <TableCell scope="col" sx={{ ...headerCellSx, width: 200 }}>场景</TableCell>
-                <TableCell scope="col" sx={headerCellSx}>实际资产</TableCell>
-                <TableCell scope="col" sx={headerCellSx}>参数模板</TableCell>
+                <TableCell scope="col">场景</TableCell>
+                <TableCell scope="col" sx={{ width: '24%' }}>实际资产</TableCell>
+                <TableCell scope="col" sx={{ width: '23%' }}>参数模板</TableCell>
+                <TableCell scope="col">模板覆盖</TableCell>
+                <TableCell scope="col">已绑定 / 已覆盖</TableCell>
+                <TableCell scope="col" align="right">操作</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {scenes.map((sceneKey) => {
-                const scene = selected.find((row) => row.sceneKey === sceneKey);
-                const asset = assets.find((row) => row.id === scene?.assetId) ?? null;
-                const template = templates.find((row) => row.id === scene?.parameterTemplateId);
-                const compatible = templates.filter((row) => !row.targetAssetNodeTypeCode ||
-                  row.targetAssetNodeTypeCode.toLowerCase() === asset?.assetNodeTypeCode?.toLowerCase());
-                const isHighlighted = Boolean(highlightScene && highlightScene === sceneKey);
-                return (
-                  <TableRow
-                    key={sceneKey}
-                    hover
-                    sx={{
-                      bgcolor: isHighlighted ? 'rgba(97, 217, 245, 0.08)' : undefined,
-                      '&:last-child td, &:last-child th': { borderBottom: 0 },
-                    }}
-                  >
-                    <TableCell component="th" scope="row" sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem', py: 1.25 }}>
-                      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                        <Box
-                          component="span"
-                          sx={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            bgcolor: asset && template ? 'success.main' : 'warning.main',
-                            flexShrink: 0,
-                          }}
-                        />
-                        {sceneKey}
-                      </Box>
-                    </TableCell>
-                    <TableCell sx={{ py: 1.25 }}>
-                      {editing ? (
-                        <Autocomplete
-                          size="small"
-                          options={assets}
-                          value={asset}
-                          disabled={publishing}
-                          getOptionLabel={(row) => row.path === row.name ? row.name : `${row.name} · ${row.path}`}
-                          getOptionKey={(row) => row.id}
-                          onChange={(_, value) => update(sceneKey, value?.id ?? null, null)}
-                          renderInput={(params) => <TextField {...params} label={`${sceneKey} 资产`} />}
-                        />
-                      ) : (
-                        <Typography variant="body2" color={asset ? 'text.primary' : 'text.secondary'}>
-                          {asset ? (asset.path === asset.name ? asset.name : `${asset.name} · ${asset.path}`) : '未配置'}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell sx={{ py: 1.25 }}>
-                      {editing && asset ? (
-                        <TextField
-                          fullWidth
-                          select
-                          size="small"
-                          label={`${sceneKey} 参数模板`}
-                          value={compatible.find((row) => row.id === template?.id)?.id ?? ''}
-                          disabled={publishing}
-                          onChange={(event) => update(sceneKey, asset.id, Number(event.target.value) || null)}
-                        >
-                          {compatible.length === 0 && <MenuItem value="" disabled>无可用模板</MenuItem>}
-                          {compatible.map((row) => <MenuItem value={row.id} key={row.id}>{row.name}</MenuItem>)}
-                        </TextField>
-                      ) : (
-                        <Typography variant="body2" color={template ? 'text.primary' : 'text.secondary'}>
-                          {!editing ? (template?.name ?? (scene ? '模板不可用' : '—')) : '请先选择资产'}
-                        </Typography>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+              {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} sceneKey={sceneKey}
+                binding={selected.find((row) => row.sceneKey === sceneKey)}
+                assets={options.assets ?? []} templates={options.templates ?? []}
+                requirements={requirements?.filter((row) => row.sceneKeys?.includes(sceneKey)) ?? []}
+                editing={Boolean(autoEdit || editingScene === sceneKey || edits?.changed.has(sceneKey))}
+                highlighted={sceneKey === highlightScene} publishing={publishing} dirty={dirty}
+                onUpdate={(assetId, templateId) => update(sceneKey, assetId, templateId)}
+                onEdit={() => setEditingScene(sceneKey)}
+                onViewPoints={onViewPoints && (() => onViewPoints(sceneKey))}
+                onOpenCatalog={() => { catalogOpened.current = true; }}
+              />)}
+              {!visible.length && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4 }}>
+                {unmappedOnly ? '全部场景均已映射' : '当前驾驶舱暂无场景'}
+              </TableCell></TableRow>}
             </TableBody>
           </Table>
         </TableContainer>

@@ -2,6 +2,7 @@ interface EarlyWarningRuntimeConfig {
   API_GATEWAY_URL?: string;
   AUTH_AUTHORITY?: string;
   AUTH_CLIENT_ID?: string;
+  SHELL_ORIGIN?: string;
 }
 
 function runtimeConfig(): EarlyWarningRuntimeConfig | undefined {
@@ -11,6 +12,12 @@ function runtimeConfig(): EarlyWarningRuntimeConfig | undefined {
 }
 
 export const isStandaloneMock = import.meta.env.EW_STANDALONE === 'true';
+export function equipmentParameterTemplateUrl(templateId?: number): string {
+  const origin = runtimeConfig()?.SHELL_ORIGIN || import.meta.env.SHELL_ORIGIN || '';
+  const route = templateId === undefined ? 'new' : `${templateId}/edit`;
+  return origin.replace(/\/$/, '') + `/equipment/config/parameter-catalog/${route}`;
+}
+
 export function getGatewayUrl(): string {
   return (runtimeConfig()?.API_GATEWAY_URL || import.meta.env.API_GATEWAY_URL || '').replace(/\/$/, '');
 }

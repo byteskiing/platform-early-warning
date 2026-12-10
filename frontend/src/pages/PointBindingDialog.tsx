@@ -5,6 +5,7 @@ import { RefreshOutlined } from '@mui/icons-material';
 import type { BindingImportPreview, ImportRequirement, PointTagChoice } from '../providers/generated/early-warning-api-client';
 import { platformBindings, screenRequestError } from '../providers/platformScreens';
 import { readConfiguredTag } from '../providers/realOpcProvider';
+import { sceneDisplayName } from '../screens/coal-to-olefins/points';
 
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
@@ -58,7 +59,7 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
   const unit = tag ? tag.engineeringUnits : point.unit;
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="bind-point-title">
-      <DialogTitle id="bind-point-title">{point.label || point.parameterKey} · 绑定点位</DialogTitle>
+      <DialogTitle id="bind-point-title">{point.label || point.parameterKey} · {point.currentTagId ? '更换 Tag' : '绑定 Tag'}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <Box
@@ -74,7 +75,8 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
             }}
           >
             <Box>
-              <Typography variant="caption" color="text.secondary" display="block">资产路径</Typography>
+              <Typography variant="caption" color="text.secondary" display="block">场景 / 资产</Typography>
+              <Typography variant="body2">{point.sceneKeys?.map(sceneDisplayName).join('、') || '—'}</Typography>
               <Typography variant="body2" sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem' }}>
                 {point.assetPath || '—'}
               </Typography>

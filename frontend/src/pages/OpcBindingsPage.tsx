@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Divider, IconButton, InputAdornment, LinearProgress, Paper, Stack,
+  Alert, Box, Button, Divider, IconButton, InputAdornment, MenuItem, Paper, Stack,
   TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
@@ -18,16 +18,33 @@ import { BindingDiffTable, BindingRequirementsTable, bindingStatus, bindingStatu
 import { OpcBindingSectionNavigation } from './OpcBindingSectionNavigation';
 import { PointBindingDialog } from './PointBindingDialog';
 import { ScreenSceneConfiguration } from './ScreenSceneConfiguration';
+import { sceneDisplayName } from '../screens/coal-to-olefins/points';
 
-type StatusFilter = 'all' | 'bound' | 'unbound' | 'issue';
+const statusLabels = {
+  all: '全部',
+  scene_unbound: '待映射',
+  parameter_missing: '模板缺项',
+  unbound: '待绑 Tag',
+  bound: '已绑定',
+  issue: '其他异常',
+} as const;
+
+type StatusFilter = keyof typeof statusLabels;
 
 function normalizeStatusFilter(value: string | null): StatusFilter {
-  if (value === 'bound' || value === 'unbound' || value === 'issue') return value;
-  return 'all';
+  return value && Object.prototype.hasOwnProperty.call(statusLabels, value) ? value as StatusFilter : 'all';
 }
 
-function isIssueStatus(status?: string | null) {
-  return status !== 'bound' && status !== 'unbound';
+function rowStatus(status?: string | null): Exclude<StatusFilter, 'all'> {
+  switch (status) {
+    case 'scene_unbound':
+    case 'parameter_missing':
+    case 'bound':
+    case 'unbound':
+      return status;
+    default:
+      return 'issue';
+  }
 }
 
 export default function OpcBindingsPage() {
@@ -37,12 +54,29 @@ export default function OpcBindingsPage() {
 
 function ScreenBindings({ screenId }: { screenId: string }) {
   const [params, setParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const activeLocation = useRef<string | undefined>(locationKey);
+  useEffect(() => {
+    activeLocation.current = locationKey;
+    return () => { activeLocation.current = undefined; };
+  }, [locationKey]);
   const section = params.get('section') || '';
   const statusFilter = normalizeStatusFilter(params.get('status'));
   const search = params.get('q') || '';
   const batch = params.get('batch') || '';
   const showScenes = params.get('view') === 'scenes';
   const focusScene = params.get('scene') || '';
+  const [sceneDirty, setSceneDirty] = useState(false);
+  const [scenePublishing, setScenePublishing] = useState(false);
+  useEffect(() => {
+    if (!showScenes || (!sceneDirty && !scenePublishing)) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [sceneDirty, scenePublishing, showScenes]);
   const [point, setPoint] = useState<ImportRequirement | null>(null);
   const [pointRevision, setPointRevision] = useState('');
   const [preview, setPreview] = useState<BindingImportPreview | null>(null);
@@ -54,7 +88,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   const receiptKey = ['early-warning-binding-batch', screenId, batch];
   const inventory = useQuery({
     queryKey: requirementsKey, queryFn: ({ signal }) => platformBindings().requirements(screenId, signal),
-    enabled: !showScenes, retry: false,
+    retry: false,
   });
   const receipt = useQuery({
     queryKey: receiptKey, queryFn: () => getBindingImport(screenId, batch),
@@ -75,35 +109,25 @@ function ScreenBindings({ screenId }: { screenId: string }) {
     sectionOptions.push({ key: section, label: sectionNames[section] || section });
   }
 
-  const counts = useMemo(() => {
-    let bound = 0;
-    let unbound = 0;
-    let issue = 0;
-    const unconfiguredScenes = new Set<string>();
-    for (const row of allRows) {
-      if (row.status === 'bound') bound += 1;
-      else if (row.status === 'unbound') unbound += 1;
-      else {
-        issue += 1;
-        if (row.status === 'scene_unbound') {
-          for (const key of row.sceneKeys ?? []) unconfiguredScenes.add(key);
-        }
-      }
-    }
-    return { total: allRows.length, bound, unbound, issue, unconfiguredSceneCount: unconfiguredScenes.size };
-  }, [allRows]);
-
+  const sceneKeys = useMemo(() => [...new Set(allRows.flatMap((row) => row.sceneKeys ?? []))].sort(), [allRows]);
+  const unmappedRows = allRows.filter((row) => row.status === 'scene_unbound');
+  const unmappedScenes = new Set(unmappedRows.flatMap((row) => row.sceneKeys ?? []));
   const needle = search.trim().toLowerCase();
-  const rows = useMemo(() => allRows.filter((row) => (
+  const scopedRows = useMemo(() => allRows.filter((row) => (
+    (!focusScene || row.sceneKeys?.includes(focusScene)) &&
     (!section || row.section === section || row.usedSections?.includes(section)) &&
-    (statusFilter === 'bound' ? row.status === 'bound'
-      : statusFilter === 'unbound' ? row.status === 'unbound'
-      : statusFilter === 'issue' ? isIssueStatus(row.status) : true) &&
-    (!needle || [row.label, row.parameterKey, row.assetPath, row.currentTagName, ...row.sceneKeys ?? []]
+    (!needle || [row.label, row.parameterKey, row.assetPath, row.currentTagName,
+      ...(row.sceneKeys ?? []).flatMap((key) => [key, sceneDisplayName(key)])]
       .some((value) => value?.toLowerCase().includes(needle)))
-  )), [allRows, section, statusFilter, needle]);
-
-  const hasFilters = Boolean(section || statusFilter !== 'all' || needle);
+  )), [allRows, focusScene, section, needle]);
+  const counts = useMemo(() => {
+    const groups = { all: scopedRows.length, scene_unbound: 0, parameter_missing: 0, bound: 0, unbound: 0, issue: 0 };
+    for (const row of scopedRows) groups[rowStatus(row.status)]++;
+    return groups;
+  }, [scopedRows]);
+  const rows = useMemo(() => scopedRows.filter((row) => statusFilter === 'all' || rowStatus(row.status) === statusFilter),
+    [scopedRows, statusFilter]);
+  const hasFilters = Boolean(focusScene || section || statusFilter !== 'all' || needle);
   const validReferenceKeys = useMemo(
     () => new Set(allRows.map((row) => row.referenceKey).filter((key): key is string => Boolean(key))),
     [allRows],
@@ -138,24 +162,64 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       return next;
     }, { replace });
   }
-  function openView(nextView: 'bindings' | 'scenes', sceneKey?: string) {
+  function canLeaveScene() {
+    if (!showScenes) return true;
+    if (scenePublishing) return false;
+    if (!sceneDirty) return true;
+    if (!window.confirm('放弃尚未保存的场景映射？')) return false;
+    client.removeQueries({ queryKey: ['early-warning-scene-edits', screenId] });
+    return true;
+  }
+
+  function openView(nextView: 'bindings' | 'scenes', sceneKey?: string, unmappedOnly = false) {
+    if (!canLeaveScene()) return;
+    setSceneDirty(false);
     setError('');
     setParams((current) => {
       const next = new URLSearchParams(current);
-      if (nextView === 'scenes') {
-        next.set('view', 'scenes');
-        if (sceneKey) next.set('scene', sceneKey);
-        else next.delete('scene');
-      } else {
-        next.delete('view');
-        next.delete('scene');
-      }
+      next.set('view', nextView);
+      if (sceneKey) next.set('scene', sceneKey);
+      else next.delete('scene');
+      if (unmappedOnly) next.set('scope', 'unmapped');
+      else next.delete('scope');
       return next;
     });
   }
+
+  function openScenePoints(sceneKey?: string, status: 'all' | 'unbound' = 'all') {
+    setPreview(null);
+    setSceneDirty(false);
+    setError('');
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('view', 'bindings');
+      if (sceneKey) next.set('scene', sceneKey);
+      else next.delete('scene');
+      next.delete('scope');
+      next.delete('section');
+      next.delete('q');
+      if (status === 'unbound') next.set('status', 'unbound');
+      else next.delete('status');
+      next.delete('batch');
+      return next;
+    });
+  }
+
+  async function showPublishedPoints(sceneKey?: string) {
+    const refreshed = await inventory.refetch();
+    if (activeLocation.current !== locationKey) return;
+    const hasPending = refreshed.isSuccess && sceneKey && refreshed.data.rows?.some(
+      (row) => row.status === 'unbound' && row.sceneKeys?.includes(sceneKey),
+    );
+    setScenePublishing(false);
+    openScenePoints(sceneKey, hasPending ? 'unbound' : 'all');
+  }
+
   function clearFilters() {
     setParams((current) => {
       const next = new URLSearchParams(current);
+      next.set('view', 'bindings');
+      next.delete('scene');
       next.delete('section');
       next.delete('status');
       next.delete('q');
@@ -187,7 +251,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   function upload(file: File) {
     // Drop the previous file's batch before parsing its replacement, including on HTTP failure.
     closeBatch();
-    void run(async () => receivePreview(await previewBindingImport(screenId, file)), '无法解析工作簿，请重新下载模板');
+    void run(async () => receivePreview(await previewBindingImport(screenId, file)), '无法解析工作簿，请重新导出点位表');
   }
   function download(keys?: readonly string[]) {
     const targetKeys = keys?.length ? keys : undefined;
@@ -195,8 +259,8 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       const response = await downloadBindingTemplate(screenId, targetKeys);
       if (!response.ok) {
         if (response.status === 401) throw new Error('平台会话已失效，请重新登录');
-        if (response.status === 403) throw new Error('当前账号没有导出绑定模板的权限');
-        throw new Error('下载点位模板失败（HTTP ' + response.status + '）');
+        if (response.status === 403) throw new Error('当前账号没有导出点位表的权限');
+        throw new Error('导出点位表失败（HTTP ' + response.status + '）');
       }
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
@@ -204,7 +268,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       link.download = targetKeys ? 'opc-parameter-bindings-selected.xlsx' : 'opc-parameter-bindings.xlsx';
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    }, '无法下载点位模板');
+    }, '无法导出点位表');
   }
   function apply() {
     void run(async () => {
@@ -235,7 +299,9 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   const diff = status === 'applied' ? receipt.data?.rows : matchingPreview?.rows ?? receipt.data?.rows;
   const diffPassCount = diff ? diff.filter((row) => !row.issueCode).length : 0;
   const diffIssueCount = diff ? diff.length - diffPassCount : 0;
-  const boundPercent = counts.total > 0 ? Math.round((counts.bound / counts.total) * 100) : 0;
+  if (params.size === 0 && allRows.length > 0 && unmappedRows.length === allRows.length) {
+    return <Navigate replace to={{ search: '?view=scenes' }} />;
+  }
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: '#071521' }}>
@@ -256,45 +322,31 @@ function ScreenBindings({ screenId }: { screenId: string }) {
               size="small"
               component={Link}
               to={'/early-warning/screens/' + encodeURIComponent(screenId)}
+              disabled={showScenes && scenePublishing}
+              onClick={(event) => { if (!canLeaveScene()) event.preventDefault(); }}
               startIcon={<ArrowBackOutlined fontSize="small" />}
             >
               返回驾驶舱
             </Button>
             <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
             <Typography variant="h6" component="h1" sx={{ fontSize: '1.05rem', fontWeight: 500, lineHeight: 1.2 }}>
-              点位配置
+              驾驶舱数据配置
             </Typography>
           </Stack>
           <ToggleButtonGroup
             size="small"
             exclusive
             value={showScenes ? 'scenes' : 'bindings'}
-            onChange={(_, value) => { if (value) openView(value); }}
+            onChange={(_, value) => { if (value) openView(value, focusScene); }}
             aria-label="配置视图切换"
           >
-            <ToggleButton value="bindings" disabled={busy} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
-              <TuneOutlined fontSize="small" />
-              点位维护
-            </ToggleButton>
-            <ToggleButton value="scenes" disabled={busy} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+            <ToggleButton value="scenes" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
               <SettingsOutlined fontSize="small" />
-              场景配置
-              {!showScenes && counts.unconfiguredSceneCount > 0 && (
-                <Box
-                  component="span"
-                  sx={{
-                    ml: 0.25,
-                    px: 0.75,
-                    borderRadius: 1,
-                    bgcolor: 'rgba(255, 167, 38, 0.16)',
-                    color: 'warning.main',
-                    fontSize: '0.75rem',
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {counts.unconfiguredSceneCount}
-                </Box>
-              )}
+              场景映射
+            </ToggleButton>
+            <ToggleButton value="bindings" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+              <TuneOutlined fontSize="small" />
+              点位绑定
             </ToggleButton>
           </ToggleButtonGroup>
         </Stack>
@@ -308,17 +360,13 @@ function ScreenBindings({ screenId }: { screenId: string }) {
             <ScreenSceneConfiguration
               screenId={screenId}
               highlightScene={focusScene}
-              onPublished={() => {
-                setPreview(null);
-                setParams((current) => {
-                  const next = new URLSearchParams(current);
-                  next.delete('view');
-                  next.delete('scene');
-                  next.delete('batch');
-                  return next;
-                });
-                void refreshBindings();
-              }}
+              unmappedOnly={params.get('scope') === 'unmapped'}
+              onShowAllScenes={() => changeParam('scope', null)}
+              requirements={inventory.data?.rows}
+              onDirtyChange={setSceneDirty}
+              onPublishingChange={setScenePublishing}
+              onViewPoints={(sceneKey) => { if (canLeaveScene()) openScenePoints(sceneKey); }}
+              onPublished={showPublishedPoints}
             />
           ) : (
             <>
@@ -332,7 +380,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                     bgcolor: 'background.paper',
                   }}
                 >
-                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} flexWrap="wrap">
+                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
                     <ToggleButtonGroup
                       size="small"
                       exclusive
@@ -340,55 +388,22 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                       onChange={(_, value: StatusFilter | null) => {
                         if (value) changeParam('status', value === 'all' ? null : value);
                       }}
-                      aria-label="绑定状态筛选"
+                      aria-label="点位任务筛选"
+                      sx={{ flexWrap: 'wrap' }}
                     >
-                      <ToggleButton value="all" sx={{ px: 1.5, py: 0.5 }}>
-                        全部 ({counts.total})
-                      </ToggleButton>
-                      <ToggleButton value="bound" sx={{ px: 1.5, py: 0.5 }}>
-                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'success.main', mr: 0.75 }} />
-                        已绑定 ({counts.bound})
-                      </ToggleButton>
-                      <ToggleButton value="unbound" sx={{ px: 1.5, py: 0.5 }}>
-                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'text.secondary', mr: 0.75 }} />
-                        未绑定 ({counts.unbound})
-                      </ToggleButton>
-                      <ToggleButton value="issue" sx={{ px: 1.5, py: 0.5 }}>
-                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'warning.main', mr: 0.75 }} />
-                        异常 ({counts.issue})
-                      </ToggleButton>
+                      {(Object.keys(statusLabels) as StatusFilter[]).map((key) => (
+                        <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.5 }}>
+                          {statusLabels[key]} ({counts[key]})
+                        </ToggleButton>
+                      ))}
                     </ToggleButtonGroup>
-
-                    <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 180 }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                        已绑定 <Box component="span" sx={{ color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>{counts.bound} / {counts.total}</Box>
-                      </Typography>
-                      <LinearProgress
-                        variant="determinate"
-                        value={boundPercent}
-                        color={boundPercent === 100 ? 'success' : 'primary'}
-                        aria-label="点位绑定进度"
-                        sx={{ width: 96, height: 6, borderRadius: 3, bgcolor: 'rgba(158, 182, 201, 0.16)' }}
-                      />
-                      <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', minWidth: 32, textAlign: 'right' }}>
-                        {boundPercent}%
-                      </Typography>
-                    </Stack>
+                    {unmappedScenes.size > 0 && (
+                      <Button size="small" disabled={busy} onClick={() => openView('scenes', undefined, true)}>
+                        映射 {unmappedScenes.size} 个场景（影响 {unmappedRows.length} 项）
+                      </Button>
+                    )}
                   </Stack>
                 </Paper>
-              )}
-
-              {inventory.data && counts.unconfiguredSceneCount > 0 && (
-                <Alert
-                  severity="info"
-                  action={
-                    <Button color="inherit" size="small" disabled={busy} onClick={() => openView('scenes')}>
-                      前往场景配置
-                    </Button>
-                  }
-                >
-                  有 {counts.unconfiguredSceneCount} 个场景尚未配置资产与参数模板，需先在「场景配置」中完成映射。
-                </Alert>
               )}
 
               <Box sx={(theme) => ({
@@ -404,12 +419,25 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto' }}>
                       <TextField
                         size="small"
-                        placeholder="搜索参数、资产或 Tag"
-                        aria-label="搜索参数、资产或 Tag"
+                        select
+                        label="场景"
+                        value={focusScene}
+                        sx={{ minWidth: 126 }}
+                        onChange={(event) => changeParam('scene', event.target.value || null)}
+                        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                      >
+                        <MenuItem value="">全部场景</MenuItem>
+                        {focusScene && !sceneKeys.includes(focusScene) && <MenuItem value={focusScene}>{focusScene}</MenuItem>}
+                        {sceneKeys.map((key) => <MenuItem key={key} value={key}>{sceneDisplayName(key)}</MenuItem>)}
+                      </TextField>
+                      <TextField
+                        size="small"
+                        placeholder="搜索参数、场景、资产或 Tag"
                         value={search}
                         sx={{ minWidth: { xs: 200, sm: 260 } }}
                         onChange={(event) => changeParam('q', event.target.value || null, true)}
                         slotProps={{
+                          htmlInput: { 'aria-label': '搜索参数、场景、资产或 Tag' },
                           input: {
                             startAdornment: (
                               <InputAdornment position="start">
@@ -427,14 +455,10 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                         }}
                       />
 
-                      {hasFilters && (
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
-                          <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
-                            匹配 {rows.length} / {counts.total}
-                          </Typography>
-                          <Button size="small" onClick={clearFilters}>重置筛选</Button>
-                        </Stack>
-                      )}
+                      <Typography role="status" variant="caption" color="text.secondary">
+                        {hasFilters ? `匹配 ${rows.length} / ${allRows.length} 项` : ''}
+                      </Typography>
+                      {hasFilters && <Button size="small" onClick={clearFilters}>重置筛选</Button>}
                     </Stack>
 
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
@@ -468,7 +492,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                         disabled={busy}
                         onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
                       >
-                        {selectedKeys.length > 0 ? `导出所选 (${selectedKeys.length})` : '下载全部模板'}
+                        {selectedKeys.length > 0 ? `导出所选点位表（${selectedKeys.length} 项）` : '导出全部点位表（Excel）'}
                       </Button>
                       <Button
                         variant="contained"
@@ -481,7 +505,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                         disabled={busy}
                         sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
                       >
-                        上传预览
+                        导入点位表
                         <input
                           type="file"
                           accept=".xlsx"
@@ -512,7 +536,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
                           <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
                             <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
-                              {batch ? '绑定批次' : '上传预览'}
+                              {batch ? '绑定批次' : '导入预览'}
                             </Typography>
                             {batch && (
                               <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>

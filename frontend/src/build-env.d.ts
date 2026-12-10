@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly EARLY_WARNING_MOCK_POINTS?: string;
   readonly AUTH_AUTHORITY?: string;
   readonly API_GATEWAY_URL?: string;
+  readonly SHELL_ORIGIN?: string;
 }
 
 interface ImportMeta {

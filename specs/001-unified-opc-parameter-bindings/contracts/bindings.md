@@ -77,6 +77,7 @@ Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 | Early Warning 相对路径 | 行为 |
 | --- | --- |
 | `GET /options/scenes` | 返回模板场景、根资产下可用资产和已启用的参数模板。 |
+| `GET /options/scenes/{sceneKey}/assets/{assetId}/coverage` | 在驾驶舱资产范围内预览一个场景的去重参数键，并列出每个适用模板缺少的键和该资产已绑定的数量。候选模板读取失败时单独返回错误。 |
 | `GET /opc-bindings/requirements` | 返回绑定版本与按业务分区投影的当前参数需求。 |
 | `GET /opc-bindings/options/{referenceKey}/tags` | 在该参数的资产范围内搜索可选 Tag。 |
 | `POST /opc-bindings/preview-point` | 提交参数行引用、目标 Tag、预期旧值和绑定版本，沿用同一批次预览。 |

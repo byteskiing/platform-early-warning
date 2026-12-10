@@ -361,6 +361,52 @@ export class BindingsClient {
     /**
      * @return OK
      */
+    coverage(id: string, sceneKey: string, assetId: number, signal?: AbortSignal): Promise<SceneTemplateCoverage> {
+        let url_ = this.baseUrl + "/api/v1/early-warning/screens/{id}/bindings/options/scenes/{sceneKey}/assets/{assetId}/coverage";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        if (sceneKey === undefined || sceneKey === null)
+            throw new globalThis.Error("The parameter 'sceneKey' must be defined.");
+        url_ = url_.replace("{sceneKey}", encodeURIComponent("" + sceneKey));
+        if (assetId === undefined || assetId === null)
+            throw new globalThis.Error("The parameter 'assetId' must be defined.");
+        url_ = url_.replace("{assetId}", encodeURIComponent("" + assetId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCoverage(_response);
+        });
+    }
+
+    protected processCoverage(response: Response): Promise<SceneTemplateCoverage> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SceneTemplateCoverage;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SceneTemplateCoverage>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
     requirements(id: string, signal?: AbortSignal): Promise<PointRequirements> {
         let url_ = this.baseUrl + "/api/v1/early-warning/screens/{id}/bindings/opc-bindings/requirements";
         if (id === undefined || id === null)
@@ -492,13 +538,18 @@ export class BindingsClient {
     }
 
     /**
+     * @param referenceKey (optional) Selected point references. Omit to export all points.
      * @return OK
      */
-    template(id: string, signal?: AbortSignal): Promise<void> {
-        let url_ = this.baseUrl + "/api/v1/early-warning/screens/{id}/bindings/opc-bindings/template";
+    template(id: string, referenceKey?: string[] | undefined, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/v1/early-warning/screens/{id}/bindings/opc-bindings/template?";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
         url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        if (referenceKey === null)
+            throw new globalThis.Error("The parameter 'referenceKey' cannot be null.");
+        else if (referenceKey !== undefined)
+            referenceKey && referenceKey.forEach(item => { url_ += "referenceKey=" + encodeURIComponent("" + item) + "&"; });
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -1264,6 +1315,18 @@ export interface SceneConfigurationOptions {
     scenes?: string[] | null;
     assets?: AssetChoice[] | null;
     templates?: EquipmentParameterTemplate[] | null;
+}
+
+export interface SceneTemplateCoverage {
+    requiredParameterKeys?: string[] | null;
+    templates?: SceneTemplateMatch[] | null;
+}
+
+export interface SceneTemplateMatch {
+    templateId?: number;
+    missingParameterKeys?: string[] | null;
+    boundCount?: number;
+    error?: string | null;
 }
 
 export interface ScreenBindings {

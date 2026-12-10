@@ -8,10 +8,12 @@ import type { BindingImportReceipt, PointRequirements } from '@/providers/genera
 const requirements: PointRequirements = {
   bindingRevision: 'v1', sections: { unit: '单元参数', factory: '全厂总览', details: '设备详情' },
   rows: [
-    { referenceKey: 'gasifier', label: '气化炉温度', currentTagName: 'TC101', status: 'bound',
+    { referenceKey: 'gasifier', currentTagId: 101, label: '气化炉温度', currentTagName: 'TC101', status: 'bound',
       section: 'unit', usedSections: ['unit', 'details'], sceneKeys: ['R1201'] },
-    { referenceKey: 'load', label: '全厂负荷', status: 'unbound', section: 'factory', usedSections: ['factory'] },
+    { referenceKey: 'load', label: '全厂负荷', status: 'unbound', section: 'factory', usedSections: ['factory'], sceneKeys: ['factory'] },
     { referenceKey: 'drive', label: '驱动电流', status: 'tag_inactive', section: 'factory', usedSections: ['factory'] },
+    { parameterKey: 'GASIFIER_PRESSURE', status: 'parameter_missing', section: 'unit', sceneKeys: ['R1201'] },
+    { parameterKey: 'SCRUBBER_LEVEL', status: 'scene_unbound', section: 'unit', sceneKeys: ['T1301'] },
     { parameterKey: 'SYNGAS_OUTPUT', status: 'scene_unbound', section: 'unit', usedSections: ['unit'], sceneKeys: ['T1301'] },
   ],
 };
@@ -42,7 +44,7 @@ describe('binding maintenance links', () => {
   it('shows shared points once in the full list and describes the unselected export scope', () => {
     const html = render('');
     expect(html.split('scope="row"').filter((row) => row.includes('>气化炉温度</'))).toHaveLength(1);
-    expect(html).toContain('下载全部模板');
+    expect(html).toContain('导出全部点位表（Excel）');
   });
   it('combines the section and status in shared links', () => {
     const pending = render('?section=factory&status=unbound');
@@ -51,6 +53,30 @@ describe('binding maintenance links', () => {
     const issues = render('?section=factory&status=issue');
     expect(issues).toContain('驱动电流');
     expect(issues).not.toContain('全厂负荷');
+  });
+  it('distinguishes unmapped scenes and missing template keys from actual point issues', () => {
+    expect(render('')).toContain('映射 1 个场景（影响 2 项）');
+    const missing = render('?status=parameter_missing');
+    expect(missing).toContain('GASIFIER_PRESSURE');
+    expect(missing).not.toContain('SYNGAS_OUTPUT');
+    const unmapped = render('?status=scene_unbound');
+    expect(unmapped).toContain('SCRUBBER_LEVEL');
+    expect(unmapped).toContain('SYNGAS_OUTPUT');
+    expect(unmapped).not.toContain('GASIFIER_PRESSURE');
+    const issues = render('?status=issue');
+    expect(issues).toContain('驱动电流');
+    expect(issues).not.toContain('SYNGAS_OUTPUT');
+    expect(issues).not.toContain('GASIFIER_PRESSURE');
+  });
+  it('shows only parameters used by the selected scene and combines it with status', () => {
+    const points = render('?view=bindings&scene=R1201');
+    expect(points).toContain('气化炉温度');
+    expect(points).toContain('GASIFIER_PRESSURE');
+    expect(points).not.toContain('全厂负荷');
+    const pending = render('?view=bindings&scene=factory&status=unbound');
+    expect(pending).toContain('全厂负荷');
+    expect(pending).not.toContain('气化炉温度');
+    expect(pending).not.toContain('GASIFIER_PRESSURE');
   });
   it('opens an applied receipt with only the reverse preview action', () => {
     const html = render('?batch=recent', { batchId: 'recent', status: 'applied', rows: [
@@ -75,7 +101,7 @@ describe('binding maintenance links', () => {
 
     const searched = render('?q=SYNGAS');
     expect(searched).toContain('SYNGAS_OUTPUT');
-    expect(searched).toContain('配置场景');
+    expect(searched).toContain('映射场景');
     expect(searched).not.toContain('气化炉温度');
   });
   it('renders multi-select checkboxes for bindable rows and disables unconfigured rows', () => {

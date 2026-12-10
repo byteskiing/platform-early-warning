@@ -28,6 +28,8 @@ public sealed record PointTagChoice(int Id, string Name, string AssetPath, strin
 public sealed record PointBindingInput(string ReferenceKey, int TagId, int? ExpectedTagId, string BindingRevision);
 public sealed record SceneConfigurationOptions(IReadOnlyList<string> Scenes, IReadOnlyList<AssetChoice> Assets,
     IReadOnlyList<EquipmentParameterTemplate> Templates);
+public sealed record SceneTemplateCoverage(IReadOnlyList<string> RequiredParameterKeys, IReadOnlyList<SceneTemplateMatch> Templates);
+public sealed record SceneTemplateMatch(int TemplateId, IReadOnlyList<string> MissingParameterKeys, int BoundCount, string? Error);
 
 /// <summary>One Tag input read from the workbook, bound to its deduplicated requirement.</summary>
 public sealed record WorkbookChange(int Row, ImportRequirement Requirement, string TagInput, string? Sheet = null)
@@ -136,6 +138,54 @@ public sealed partial class BindingManagement(
         var templates = await equipmentCatalog.GetParameterTemplatesAsync(ct);
         return new(template.Scenes, assets.Choices, templates.Where(item => item.IsEnabled).ToArray());
     }
+
+    public async Task<SceneTemplateCoverage> SceneTemplateCoverageAsync(Guid id, string sceneKey, int assetId, CancellationToken ct)
+    {
+        var screen = await screens.RequireAsync(id, edit: true, ct);
+        var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
+        if (!template.Scenes.Contains(sceneKey) || !assets.Contains(assetId))
+            throw EarlyWarningException.Missing("The scene or asset is unavailable for this screen.");
+
+        var requiredKeys = template.ParameterKeysForScene(sceneKey);
+        var assetType = assets.GetAssetType(assetId);
+        var candidates = (await equipmentCatalog.GetParameterTemplatesAsync(ct))
+            .Where(item => item.IsEnabled && IsApplicable(item, assetType))
+            .Select(item => new SceneBinding(sceneKey, assetId, item.Id)).ToArray();
+        if (requiredKeys.Count == 0)
+            return new(requiredKeys, candidates.Select(scene => new SceneTemplateMatch(scene.ParameterTemplateId!.Value, [], 0, null)).ToArray());
+
+        var resolved = await SourceReads.ByParameterTemplateAsync(candidates, template, equipmentBindings, ct);
+        var matches = new List<SceneTemplateMatch>(candidates.Length);
+        foreach (var candidate in candidates)
+        {
+            var templateId = candidate.ParameterTemplateId!.Value;
+            var group = resolved[(assetId, templateId)];
+            var asset = group.Items.FirstOrDefault(item => item.AssetNodeId == assetId);
+            if (asset is null || asset.Error is not null)
+            {
+                matches.Add(new(templateId, [], 0, group.Error ?? asset?.Error ?? CockpitQueries.StatusUnavailable));
+                continue;
+            }
+            if (asset.Parameters.Any(parameter => IsUnauthorized(parameter, assets, assetId)))
+            {
+                matches.Add(new(templateId, [], 0, CockpitQueries.StatusUnauthorized));
+                continue;
+            }
+            var available = asset.Parameters.Where(item => item.TemplateItemId > 0).ToDictionary(item => item.Key, StringComparer.Ordinal);
+            var missing = requiredKeys.Where(key => !available.ContainsKey(key)).ToArray();
+            var boundCount = requiredKeys.Count(key => available.TryGetValue(key, out var item) &&
+                item.Status == CockpitQueries.StatusBound && item.TagId is not null);
+            matches.Add(new(templateId, missing, boundCount, null));
+        }
+        return new(requiredKeys, matches);
+    }
+
+    private static bool IsApplicable(EquipmentParameterTemplate item, string? assetType) =>
+        string.IsNullOrEmpty(item.TargetAssetNodeTypeCode) || string.Equals(item.TargetAssetNodeTypeCode, assetType, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUnauthorized(EquipmentResolvedParameter parameter, AssetCatalog assets, int assetId) =>
+        parameter.Status == CockpitQueries.StatusUnauthorized ||
+        (parameter.TagId is not null && (parameter.TagAssetNodeId is not int ownerId || !assets.IsWithin(ownerId, assetId)));
 
     public async Task<PointRequirements> PointRequirementsAsync(Guid id, CancellationToken ct)
     {
@@ -255,8 +305,7 @@ public sealed partial class BindingManagement(
                 };
                 continue;
             }
-            var disallowed = parameter.Status == CockpitQueries.StatusUnauthorized ||
-                (parameter.TagId is not null && (parameter.TagAssetNodeId is not int ownerId || !assets.IsWithin(ownerId, scene.AssetId)));
+            var disallowed = IsUnauthorized(parameter, assets, scene.AssetId);
             requirements[key] = new(
                 disallowed ? "" : $"a{scene.AssetId}-t{scene.ParameterTemplateId.Value}-p{parameter.TemplateItemId}",
                 [source.SceneKey], scene.AssetId, assets.GetPath(scene.AssetId),
@@ -569,8 +618,7 @@ public sealed partial class BindingManagement(
         {
             if (!templates.TryGetValue(scene.ParameterTemplateId!.Value, out var parameterTemplate))
                 issues.Add(new("Scenes", scene.SceneKey, "template_unavailable"));
-            else if (parameterTemplate.TargetAssetNodeTypeCode is { Length: > 0 } type &&
-                !string.Equals(type, assets.GetAssetType(scene.AssetId), StringComparison.OrdinalIgnoreCase))
+            else if (!IsApplicable(parameterTemplate, assets.GetAssetType(scene.AssetId)))
                 issues.Add(new("Scenes", scene.SceneKey, "template_asset_type_mismatch"));
         }
         if (issues.Count > 0)

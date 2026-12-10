@@ -286,11 +286,11 @@ export default function ScreenListPage() {
                       </IconButton>
                     </Tooltip>
                     {bindingId && (
-                      <Tooltip title="OPC 点位绑定">
+                      <Tooltip title="驾驶舱数据配置">
                         <IconButton
                           size="small"
                           onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(bindingId)}/opc-bindings`)}
-                          aria-label="OPC 点位绑定"
+                          aria-label={`驾驶舱数据配置 · ${screen.name}`}
                         >
                           <TuneOutlined fontSize="small" />
                         </IconButton>
@@ -343,7 +343,7 @@ export default function ScreenListPage() {
                         </Tooltip>
                       ) : (
                         <Button size="small" onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`)}>
-                          点位配置
+                          驾驶舱数据配置
                         </Button>
                       )}
                     </TableCell>

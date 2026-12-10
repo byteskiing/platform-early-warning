@@ -179,6 +179,38 @@ public sealed class CockpitDataTests
     }
 
     [Fact]
+    public async Task SceneCoverageChecksDraftChoicesBeforePublishAndIsolatesUnavailableTemplates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sameSceneCards = TemplateJson.Replace("\"sceneKey\": \"T1301\"", "\"sceneKey\": \"R1201\"", StringComparison.Ordinal);
+        await using var setup = await TestCockpit.CreateAsync(sameSceneCards);
+        setup.Sources.ParameterTemplates = [
+            new(1, "Gasifier", true), new(2, "Scrubber", true),
+            new(3, "Disabled", false), new(4, "Plant only", true, "plant")
+        ];
+        var coverage = await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "R1201", 2, ct);
+        Assert.Equal(["GASIFIER_TEMP", "SCRUBBER_LEVEL"], coverage.RequiredParameterKeys);
+        Assert.Equal([1, 2], coverage.Templates.Select(match => match.TemplateId));
+        var gasifier = coverage.Templates[0];
+        Assert.Null(gasifier.Error);
+        Assert.Empty(gasifier.MissingParameterKeys);
+        Assert.Equal(1, gasifier.BoundCount);
+        Assert.Equal(["GASIFIER_TEMP"], coverage.Templates[1].MissingParameterKeys);
+        Assert.Equal(0, coverage.Templates[1].BoundCount);
+
+        setup.Bindings.UnavailableTemplateId = 2;
+        var otherAsset = await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "R1201", 3, ct);
+        Assert.Equal(0, otherAsset.Templates[0].BoundCount);
+        Assert.Empty(otherAsset.Templates[0].MissingParameterKeys);
+        Assert.Equal("not_found", otherAsset.Templates[1].Error);
+        var unknownAsset = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.SceneTemplateCoverageAsync(setup.Id, "R1201", 100, ct));
+        Assert.Equal(404, unknownAsset.StatusCode);
+        var unknownScene = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.SceneTemplateCoverageAsync(setup.Id, "unlisted", 2, ct));
+        Assert.Equal(404, unknownScene.StatusCode);
+        Assert.Empty(setup.Bindings.Previews);
+    }
+
+    [Fact]
     public async Task ScenePublishRejectsUnknownTemplateAndPointPreviewUsesEquipmentBatch()
     {
         await using var setup = await TestCockpit.CreateAsync();
@@ -392,7 +424,7 @@ public sealed class CockpitDataTests
         public BindingWorkbook Workbook { get; } = new();
         public Guid Id => Screen.Screen.Id;
 
-        public static async Task<TestCockpit> CreateAsync()
+        public static async Task<TestCockpit> CreateAsync(string templateJson = TemplateJson)
         {
             var ct = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<EarlyWarningDbContext>()
@@ -403,7 +435,7 @@ public sealed class CockpitDataTests
             try
             {
                 await db.Database.MigrateAsync(ct);
-                var template = ScreenTemplateCatalog.FromJson(TemplateJson);
+                var template = ScreenTemplateCatalog.FromJson(templateJson);
                 var access = new TestAccess();
                 var store = new ScreenStore(db, TimeProvider.System);
                 var screenService = new ScreenService(store, access, setup.Sources);
@@ -497,9 +529,10 @@ public sealed class CockpitDataTests
             Task.FromResult<IReadOnlyList<EquipmentAsset>>(Assets);
         public Task<EquipmentAsset> GetAssetAsync(int assetId, CancellationToken ct) =>
             Task.FromResult(Assets.Single(item => item.Id == assetId));
+        public IReadOnlyList<EquipmentParameterTemplate> ParameterTemplates { get; set; } =
+            [new(1, "Gasifier parameters", true), new(2, "Scrubber parameters", true)];
         public Task<IReadOnlyList<EquipmentParameterTemplate>> GetParameterTemplatesAsync(CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<EquipmentParameterTemplate>>(
-                [new(1, "Gasifier parameters", true), new(2, "Scrubber parameters", true)]);
+            Task.FromResult(ParameterTemplates);
         private int tagReads;
         public Task<IReadOnlyList<EquipmentTag>> GetTagsAsync(int assetId, CancellationToken ct)
         {
@@ -560,7 +593,9 @@ public sealed class CockpitDataTests
                 throw EarlyWarningException.Missing("Parameter template not found.");
             var assets = assetIds.Select(assetId =>
             {
-                var parameters = keys.Select(key => MakeParameter(assetId, key)).ToArray();
+                var parameters = keys.Select(key => templateId == 2 && key == "GASIFIER_TEMP"
+                    ? MakeParameter(assetId, key) with { TemplateItemId = 0, Status = "template_item_missing", TagId = null }
+                    : MakeParameter(assetId, key)).ToArray();
                 return new EquipmentBatchAsset(assetId,
                     assetId switch { 2 => "R1201", 3 => "T1301", _ => "ROOT" }, null, parameters,
                     versions.TryGetValue(assetId, out var revision) ? assetId : null,

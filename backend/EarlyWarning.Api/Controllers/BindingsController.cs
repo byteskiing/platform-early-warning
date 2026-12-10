@@ -58,6 +58,10 @@ public sealed class BindingsController(
     public Task<SceneConfigurationOptions> SceneOptions(Guid id, CancellationToken ct) =>
         bindings.SceneOptionsAsync(id, ct);
 
+    [HttpGet("options/scenes/{sceneKey}/assets/{assetId:int}/coverage")]
+    public Task<SceneTemplateCoverage> Coverage(Guid id, string sceneKey, int assetId, CancellationToken ct) =>
+        bindings.SceneTemplateCoverageAsync(id, sceneKey, assetId, ct);
+
     [HttpGet("opc-bindings/requirements")]
     public Task<PointRequirements> Requirements(Guid id, CancellationToken ct) =>
         bindings.PointRequirementsAsync(id, ct);
@@ -75,7 +79,9 @@ public sealed class BindingsController(
     /// <summary>Downloads the parameter workbook generated from the packed declaration and the current scene bindings.</summary>
     [HttpGet("opc-bindings/template")]
     [Produces(Xlsx)]
-    public async Task<FileContentResult> Template(Guid id, [FromQuery(Name = "referenceKey")] string[]? referenceKeys, CancellationToken ct)
+    public async Task<FileContentResult> Template(Guid id,
+        [FromQuery(Name = "referenceKey"), System.ComponentModel.Description("Selected point references. Omit to export all points.")]
+        string[]? referenceKeys, CancellationToken ct)
     {
         var hasSelection = referenceKeys?.Any(key => !string.IsNullOrWhiteSpace(key)) == true;
         var fileName = hasSelection ? "opc-parameter-bindings-selected.xlsx" : "opc-parameter-bindings.xlsx";

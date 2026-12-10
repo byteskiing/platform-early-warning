@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createPlatformRsbuildConfig,
   createWorkspaceSingletonAliases,
+  portsConfig,
   WORKSPACE_ROOT,
 } from '../../core/shared-config/createPlatformRsbuildConfig.mjs';
 
@@ -68,6 +69,9 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
       EARLY_WARNING_MOCK_POINTS: JSON.stringify(mockPoints),
       API_GATEWAY_URL: isDev ? '' : (process.env.API_GATEWAY_URL || ''),
       AUTH_AUTHORITY: process.env.AUTH_AUTHORITY || (isDev ? gatewayUrl : ''),
+      SHELL_ORIGIN: process.env.SHELL_ORIGIN || (isDev
+        ? `${portsConfig.protocols.frontend.development}://${process.env.DEV_PUBLIC_HOST || 'localhost'}:${portsConfig.ports.frontend.shell}`
+        : ''),
     },
   };
 });
