@@ -31,6 +31,7 @@ public interface IEquipmentCatalog
     Task<IReadOnlyList<EquipmentAsset>> GetAssetsAsync(CancellationToken ct);
     Task<EquipmentAsset> GetAssetAsync(int assetId, CancellationToken ct);
     Task<IReadOnlyList<EquipmentTag>> GetTagsAsync(int assetId, CancellationToken ct);
+    Task<IReadOnlyList<EquipmentParameterTemplate>> GetParameterTemplatesAsync(CancellationToken ct);
 }
 
 public interface IHazardSource

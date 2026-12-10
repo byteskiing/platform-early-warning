@@ -40,6 +40,8 @@ public sealed class CockpitDataTests
         var first = await setup.ApplyAsync(saved.DraftId);
         var emptyDraft = await setup.Manager.SaveAsync(setup.Id, saved.DraftId, ScreenBindings.Empty, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<EarlyWarningException>(() => setup.SaveAsync());
+        var emptyPublish = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.ApplyAsync(emptyDraft.DraftId));
+        Assert.Equal(422, emptyPublish.StatusCode);
         Assert.Equal(first, await setup.ApplyAsync(saved.DraftId));
         Assert.Equal(2, (await setup.Queries.RuntimeAsync(setup.Id, TestContext.Current.CancellationToken)).Scenes.Count);
 
@@ -51,13 +53,34 @@ public sealed class CockpitDataTests
     }
 
     [Fact]
+    public async Task PublishResolvesConfiguredSceneAndReportsUnconfiguredScene()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var draft = await setup.Manager.SaveAsync(setup.Id, setup.Screen.Draft.DraftId,
+            new([new("R1201", 2, 1)], []), ct);
+
+        var version = await setup.ApplyAsync(draft.DraftId);
+
+        var runtime = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(version.Version, runtime.Screen.ActiveVersion);
+        var scene = Assert.Single(runtime.Scenes);
+        Assert.Equal("R1201", scene.SceneKey);
+        Assert.Equal(1, scene.ParameterTemplateId);
+        var point = Assert.Single(runtime.Points);
+        Assert.Equal("GASIFIER_TEMP", point.ParameterKey);
+        Assert.Equal(101, point.TagId);
+        Assert.Equal(new SourceIssue("T1301/SCRUBBER_LEVEL", "scene_unbound"), Assert.Single(runtime.Issues));
+    }
+
+    [Fact]
     public async Task WorkbookDeduplicatesSharedParameterIncludesUnboundAndPreviewWritesNothing()
     {
         await using var setup = await TestCockpit.CreateAsync();
         var ct = TestContext.Current.CancellationToken;
         await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
 
-        var requirements = await setup.Manager.RequirementsAsync(setup.Id, ct);
+        var requirements = (await setup.Manager.PointRequirementsAsync(setup.Id, ct)).Rows;
         // Two cards share R1201/GASIFIER_TEMP → one requirement; T1301/SCRUBBER_LEVEL stays unbound.
         var bound = Assert.Single(requirements, item => item.ParameterKey == "GASIFIER_TEMP");
         Assert.Equal(["R1201"], bound.SceneKeys);
@@ -68,9 +91,13 @@ public sealed class CockpitDataTests
 
         var bytes = await setup.Manager.ExportImportAsync(setup.Id, ct);
         using var book = new XLWorkbook(new MemoryStream(bytes));
-        var dataRows = book.Worksheet("Points").RowsUsed().Where(row => row.RowNumber() > 1).ToArray();
+        var dataRows = book.Worksheet("单元参数").RowsUsed().Where(row => row.RowNumber() > 1).ToArray();
         Assert.Equal(2, dataRows.Length);
-        Assert.Equal("", dataRows.Single(row => row.Cell(5).GetString() == "SCRUBBER_LEVEL").Cell(9).GetString());
+        Assert.Equal("", dataRows.Single(row => row.Cell(5).GetString() == "SCRUBBER_LEVEL").Cell(10).GetString());
+        Assert.Equal("unit-parameters", bound.Section);
+        Assert.Equal(["unit-parameters", "equipment-details"], bound.UsedSections);
+        Assert.Equal("Gasifier parameters", bound.TemplateName);
+        Assert.Equal("FurnaceTemp", dataRows.Single(row => row.Cell(5).GetString() == "GASIFIER_TEMP").Cell(9).GetString());
         var configuration = book.Worksheet("Configuration");
         Assert.Equal(setup.Id.ToString(), configuration.Cell(2, 2).GetString());
 
@@ -149,6 +176,34 @@ public sealed class CockpitDataTests
         var history = await setup.Queries.HistoryAsync(setup.Id, new(runtime.Screen.ActiveVersion!.Value, "R1201",
             "GASIFIER_TEMP", point.ReferenceRevision, now.AddHours(-1), now), ct);
         Assert.Equal(301, Assert.Single(history.Data.Series).TagId);
+    }
+
+    [Fact]
+    public async Task ScenePublishRejectsUnknownTemplateAndPointPreviewUsesEquipmentBatch()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var draft = await setup.SaveAsync(scrubberTemplateId: 99);
+        var error = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.ApplyAsync(draft.DraftId));
+        Assert.Contains(error.Issues!, issue => issue.Key == "T1301" && issue.Code == "template_unavailable");
+
+        draft = await setup.Manager.SaveAsync(setup.Id, draft.DraftId,
+            new([new("R1201", 2, 1)], []), ct);
+        await setup.ApplyAsync(draft.DraftId);
+        var requirements = await setup.Manager.PointRequirementsAsync(setup.Id, ct);
+        var point = Assert.Single(requirements.Rows, row => row.ParameterKey == "GASIFIER_TEMP");
+        var tags = await setup.Manager.PointTagsAsync(setup.Id, point.ReferenceKey, "id:301", ct);
+        Assert.Equal(301, Assert.Single(tags).Id);
+        var preview = await setup.Manager.PreviewPointAsync(setup.Id,
+            new(point.ReferenceKey, 301, point.CurrentTagId, requirements.BindingRevision), ct);
+        Assert.Equal(101, Assert.Single(preview.Rows).CurrentTagId);
+        Assert.Equal(301, Assert.Single(preview.Rows).TargetTagId);
+        await setup.Manager.ApplyImportAsync(setup.Id, preview.BatchId!.Value, ct);
+
+        var stale = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.PreviewPointAsync(setup.Id,
+            new(point.ReferenceKey, 102, point.CurrentTagId, requirements.BindingRevision), ct));
+        Assert.Equal(409, stale.StatusCode);
+        Assert.Single(setup.Bindings.Previews);
     }
 
     [Fact]
@@ -310,16 +365,16 @@ public sealed class CockpitDataTests
     private static Task<byte[]> ExportAsync(TestCockpit setup, CancellationToken ct) =>
         setup.Manager.ExportImportAsync(setup.Id, ct);
 
-    /// <summary>Writes a Tag value into the Points sheet row carrying the parameter key.</summary>
+    /// <summary>Writes a target Tag into the unit parameters sheet.</summary>
     private static byte[] FillTag(byte[] workbook, string parameterKey, string tag, string? reference = null)
     {
         using var input = new MemoryStream(workbook);
         using var book = new XLWorkbook(input);
-        var row = book.Worksheet("Points").RowsUsed()
+        var row = book.Worksheet("单元参数").RowsUsed()
             .Single(item => item.Cell(5).GetString() == parameterKey);
         if (reference is not null)
             row.Cell(1).Value = reference;
-        row.Cell(9).Value = tag;
+        row.Cell(10).Value = tag;
         using var output = new MemoryStream();
         book.SaveAs(output);
         return output.ToArray();
@@ -442,6 +497,9 @@ public sealed class CockpitDataTests
             Task.FromResult<IReadOnlyList<EquipmentAsset>>(Assets);
         public Task<EquipmentAsset> GetAssetAsync(int assetId, CancellationToken ct) =>
             Task.FromResult(Assets.Single(item => item.Id == assetId));
+        public Task<IReadOnlyList<EquipmentParameterTemplate>> GetParameterTemplatesAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<EquipmentParameterTemplate>>(
+                [new(1, "Gasifier parameters", true), new(2, "Scrubber parameters", true)]);
         private int tagReads;
         public Task<IReadOnlyList<EquipmentTag>> GetTagsAsync(int assetId, CancellationToken ct)
         {
@@ -508,7 +566,8 @@ public sealed class CockpitDataTests
                     versions.TryGetValue(assetId, out var revision) ? assetId : null,
                     versions.ContainsKey(assetId) ? revision : null);
             }).ToArray();
-            return Task.FromResult(new EquipmentBatchResolveResult(templateId, "Gasifier parameters", assets));
+            return Task.FromResult(new EquipmentBatchResolveResult(templateId,
+                templateId == 1 ? "Gasifier parameters" : "Scrubber parameters", assets));
         }
 
         public Task<EquipmentBatchPreview> PreviewBatchAsync(EquipmentBatchPreviewRequest request, CancellationToken ct)

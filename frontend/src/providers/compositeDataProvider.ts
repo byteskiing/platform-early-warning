@@ -29,6 +29,7 @@ export function pointKeyIdentity(point: Pick<KeyPointConfig, 'equipCode' | 'poin
 
 export class CompositeDataProvider {
   private activeStopFn: (() => Promise<void>) | null = null;
+  private streamTransition: Promise<void> = Promise.resolve();
   private streamGeneration = 0;
   private mockProvider: Promise<MockProvider> | null = null;
 
@@ -54,34 +55,40 @@ export class CompositeDataProvider {
     const generation = ++this.streamGeneration;
     const isCurrent = () => generation === this.streamGeneration && !signal?.aborted;
     const source = this.source;
-    const previousStop = this.activeStopFn;
-    this.activeStopFn = null;
-    await previousStop?.().catch(() => undefined);
-
-    const provider = await this.primaryProvider();
-    if (!isCurrent()) return async () => undefined;
-    const stop = await provider.subscribeOpc(assetIds, tagIds, (batch) => {
-      if (isCurrent()) useEarlyWarningStore.getState().applyOpcBatch(batch, source);
-    }, (status) => {
+    // A replaced or cancelled handshake must close before the next screen opens a hub.
+    const start = this.streamTransition.then(async () => {
+      const previousStop = this.activeStopFn;
+      this.activeStopFn = null;
+      await previousStop?.();
+      const provider = await this.primaryProvider();
       if (!isCurrent()) return;
-      const state = useEarlyWarningStore.getState();
-      if (status !== 'connected') state.invalidateOpcSource(source);
-      state.setTransportStatus(status);
+      let reportedStatus = false;
+      const stop = await provider.subscribeOpc(assetIds, tagIds, (batch) => {
+        if (isCurrent()) useEarlyWarningStore.getState().applyOpcBatch(batch, source);
+      }, (status) => {
+        if (!isCurrent()) return;
+        reportedStatus = true;
+        const state = useEarlyWarningStore.getState();
+        if (status !== 'connected') state.invalidateOpcSource(source);
+        state.setTransportStatus(status);
+      }, signal);
+      if (!isCurrent()) {
+        await stop();
+        return;
+      }
+      this.activeStopFn = stop;
+      if (!reportedStatus) useEarlyWarningStore.getState().setTransportStatus('connected');
     });
-
-    if (!isCurrent()) {
-      await stop();
-      return async () => undefined;
-    }
-
-    this.activeStopFn = stop;
-    useEarlyWarningStore.getState().setTransportStatus('connected');
+    this.streamTransition = start.catch(() => undefined);
+    await start;
     return async () => {
       if (generation !== this.streamGeneration) return;
       this.streamGeneration += 1;
+      const stop = this.activeStopFn;
       this.activeStopFn = null;
       useEarlyWarningStore.getState().setTransportStatus('disconnected');
-      await stop();
+      this.streamTransition = stop?.().catch(() => undefined) ?? Promise.resolve();
+      await this.streamTransition;
     };
   }
 
@@ -92,7 +99,7 @@ export class CompositeDataProvider {
       if (!signal.aborted) useEarlyWarningStore.getState().applyOpcBatch(batch, 'mock');
     }, (status) => {
       if (!signal.aborted && status !== 'connected') useEarlyWarningStore.getState().invalidateOpcSource('mock');
-    });
+    }, signal);
   }
 
   async queryHistory(
@@ -187,20 +194,25 @@ export class CompositeDataProvider {
     useEarlyWarningStore.getState().removeScreen(id);
   }
 
-  async refreshWarnings(unitId?: string, screenId?: string, version?: number, signal?: AbortSignal): Promise<WarningEventDto[]> {
-    const warnings = this.source === 'real' && screenId
-      ? ((await platformScreens().hazards(screenId, version, undefined, signal)).items ?? []).map((item): WarningEventDto => ({
-          id: item.id ?? '',
-          code: item.code ?? '',
-          title: item.name ?? '',
-          status: item.status === 'active' || item.status === 'disabled' ? item.status : 'inactive',
-          unitId: '', unitName: item.sceneKey ?? '', equipCode: item.sceneKey ?? undefined,
-          lastTriggeredAt: item.lastTriggeredAt,
-          time: item.lastTriggeredAt ? new Date(item.lastTriggeredAt).toLocaleString() : '',
-          durationSec: 0, summary: item.description ?? '', riskStatement: item.description ?? '',
-          causes: [], consequences: [], actions: [],
-        }))
-      : await (await this.primaryProvider()).fetchWarnings(unitId);
+  async readScreenWarnings(screenId: string, version: number, signal: AbortSignal) {
+    const result = await platformScreens().hazards(screenId, version, undefined, signal);
+    const warnings = (result.items ?? []).map((item): WarningEventDto => ({
+      id: item.id ?? '',
+      code: item.code ?? '',
+      title: item.name ?? '',
+      status: item.status === 'active' || item.status === 'disabled' ? item.status : 'inactive',
+      unitId: '', unitName: item.sceneKey ?? '', equipCode: item.sceneKey ?? undefined,
+      lastTriggeredAt: item.lastTriggeredAt,
+      time: item.lastTriggeredAt ? new Date(item.lastTriggeredAt).toLocaleString() : '',
+      durationSec: 0, summary: item.description ?? '', riskStatement: item.description ?? '',
+      causes: [], consequences: [], actions: [],
+    }));
+    const unavailableScenes = [...new Set((result.issues ?? []).map((issue) => issue.key || '未知场景'))];
+    return { warnings, unavailableScenes };
+  }
+
+  async refreshDemoWarnings(unitId?: string, signal?: AbortSignal): Promise<WarningEventDto[]> {
+    const warnings = await (await this.mockDataSource()).fetchWarnings(unitId);
     if (!signal?.aborted) useEarlyWarningStore.getState().setWarnings(warnings);
     return warnings;
   }

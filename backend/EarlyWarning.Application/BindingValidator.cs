@@ -5,14 +5,13 @@ namespace EarlyWarning.Application;
 public sealed record BindingIssue(string Sheet, string Key, string Code);
 
 /// <summary>
-/// Validates a screen draft: every scene declared by the packed template must
-/// resolve to an in-scope asset with an Equipment parameter template. Hazards
-/// keep their draft management; OPC points no longer live in the draft, tag
-/// bindings are written exclusively through the Equipment parameter catalog.
+/// Validates scene and hazard bindings against the packed template and asset scope.
+/// Published screens need at least one configured scene. OPC tag bindings are
+/// maintained by the Equipment parameter catalog.
 /// </summary>
 public sealed class BindingValidator(IHazardSource hazards, ScreenTemplateCatalog template)
 {
-    public async Task<IReadOnlyList<BindingIssue>> ValidateAsync(ScreenBindings bindings, AssetCatalog assets, bool requireComplete, CancellationToken ct)
+    public async Task<IReadOnlyList<BindingIssue>> ValidateAsync(ScreenBindings bindings, AssetCatalog assets, bool requireScene, CancellationToken ct)
     {
         if (bindings.Scenes is null || bindings.Hazards is null ||
             bindings.Scenes.Count > template.Scenes.Count || bindings.Hazards.Count > 500)
@@ -28,12 +27,8 @@ public sealed class BindingValidator(IHazardSource hazards, ScreenTemplateCatalo
                 !scenes.TryAdd(scene.SceneKey, scene))
                 issues.Add(new("Scenes", scene?.SceneKey ?? "", "invalid_or_duplicate_scene"));
         }
-        // Publishing requires every scene declared by the template, so the
-        // runtime projection can resolve all declared cards.
-        if (requireComplete)
-            foreach (var declared in template.Scenes)
-                if (!scenes.ContainsKey(declared))
-                    issues.Add(new("Scenes", declared, "scene_missing"));
+        if (requireScene && bindings.Scenes.Count == 0)
+            issues.Add(new("Scenes", "", "scene_required"));
 
         var hazardIds = new HashSet<Guid>();
         foreach (var hazard in bindings.Hazards)

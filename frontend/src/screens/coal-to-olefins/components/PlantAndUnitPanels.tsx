@@ -42,14 +42,14 @@ export const GASIFICATION_UNITS: UnitMetaItem[] = [
   },
 ];
 
-export function FactoryRiskPanel() {
+export function FactoryRiskPanel({ activeAlerts, warningIssue }: { activeAlerts: number; warningIssue?: string }) {
   const monitoredPoints = useEarlyWarningStore((state) => state.runtimeConfig?.points.length ?? 0);
-  const activeAlerts = useEarlyWarningStore((state) => state.warnings.filter((item) => item.status === 'active').length);
+  const count = warningIssue ? (activeAlerts ? `≥${activeAlerts}` : '—') : activeAlerts;
   return (
     <div className="factory-risks">
       <div className="ew-panel safety-duration-panel">
         <div className="safety-duration-head"><span>当前隐患</span></div>
-        <div className="safety-duration-value"><strong>{activeAlerts}</strong><span>条</span></div>
+        <div className="safety-duration-value"><strong>{count}</strong><span>条</span></div>
       </div>
       <div className="ew-panel monitor-points-panel">
         <div className="safety-duration-head"><span>监测点位</span></div>
@@ -97,6 +97,7 @@ export function UnitDiagnosisPanel({
   activeWarning,
   visibleStep,
   hazardEventContext,
+  warningIssue,
   showRecovered,
   onToggleRecovered,
 }: {
@@ -104,10 +105,11 @@ export function UnitDiagnosisPanel({
   activeWarning: WarningEventDto | null;
   visibleStep: number;
   hazardEventContext?: HazardEventContext;
+  warningIssue?: string;
   showRecovered: boolean;
   onToggleRecovered: () => void;
 }) {
-  if (!activeWarning) return <div className="ew-panel warning-head" role="status">暂无预警记录</div>;
+  if (!activeWarning) return <div className="ew-panel warning-head" role="status">{warningIssue ?? '暂无预警记录'}</div>;
   const { causes, consequences, actions, title, code } = activeWarning;
 
   return (
@@ -129,6 +131,7 @@ export function UnitDiagnosisPanel({
       </div>
 
       <div className="alert-scroll">
+        {warningIssue && <p role="status">{warningIssue}</p>}
         {hazardEventContext && showRecovered && (
           <HazardEventRecords {...hazardEventContext} hazardId={activeWarning.id} />
         )}

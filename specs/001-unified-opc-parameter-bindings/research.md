@@ -24,7 +24,7 @@
 | 任务 | 实落位置 | 原因 |
 | --- | --- | --- |
 | T007–T009、T029、T032 [Equipment] | 批次逻辑在新 partial 类 `ParameterCatalogServiceBatch.cs` 与新 `ParameterCatalogBatchController.cs` | `ParameterCatalogService.cs`/`ParameterCatalogController.cs` 已近行数上限，批次能力独立成文件 |
-| T005 | `ScreenService.cs` 未改动；场景模板校验集中在 `BindingValidator.cs` | 保存/应用共用同一校验入口，`requireComplete` 仅在应用时要求全部模板场景 |
+| T005 | 场景模板校验集中在 `BindingValidator.cs` | 保存和发布逐项校验草稿。发布至少需要一个已配置场景，运行时保留其余场景的未配置状态。 |
 | T011 | runtime-config 维持 `ScreensController` 既有路由，由重写的 `CockpitQueries` 提供逐点投影与历史参考版本复核 | 端点契约不变，前端零迁移 |
 | T014 | `EquipmentOpcDrawer` 消费运行点位，两个运行面板仍读取固定 ID | 两个面板需要改为消费运行引用 |
 | T015 | 订阅差量与页面刷新在新 hook `screenRuntime.ts`，`realOpcProvider.ts` 未改 | 换绑差量是页面级关注点，放 Provider 之上更可测 |

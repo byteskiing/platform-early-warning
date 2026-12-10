@@ -101,22 +101,21 @@ flowchart LR
 
 ## 4. 现场导表和应用
 
-在驾驶舱目录提供「OPC 点位」入口，进入 `/early-warning/screens/:screenId/opc-bindings`。独立配置页用 `PlatformWorkspacePanels` 的全宽正文和 `PlatformWorkspaceDetailHeader`。页内显示场景配置状态和该画面所需参数，提供「下载模板」「上传预览」「应用绑定」及批次记录。建站时选择根资产，完成场景资产和参数模板的选择。正常换点时使用同一个页面导表和应用。 [共享工作区布局](../../../docs/designer-common-design/shared-workspace-layout.md)
+从驾驶舱目录选择「新建驾驶舱」，输入名称并选择根资产。到「点位配置 → 场景配置」为要接入的场景选择实际资产和参数模板，再点击「保存并发布」。可先接入气化炉等一个场景，其余场景随后补齐。已配置场景中的未绑点会出现在点位清单，目录缺项也会显示。
+
+在「点位配置」按分区和状态查找参数。少量换绑可逐行选择实际 Tag 并回读。批量换绑下载、填写并上传分区模板。两种预览都生成 Equipment 批次。应用后可保留带批次号的页面链接，重新打开时查看回执或预览回退。
 
 ### 工作簿
 
-后端遍历 `cards[].source`，结合已发布场景和 Equipment 参数目录解析需求。按实际资产、参数模板和参数项去重。导出包含尚未绑 Tag 的参数，已有映射的行预填现有 Tag。场景或目录参数缺失时，表中保留该需求并标明缺失项，选择好场景或补齐目录后可重下模板。无需先打开每个场景或渲染每张卡。
+后端按画面声明的 `region` 出表。煤制烯烃模板包含全厂总览、装置总览、装置运行、单元参数和设备详情。系统预填场景、资产、参数模板、参数、单位、绑定状态和当前 Tag，用户填写「目标 Tag」。画面版本在隐藏配置页，行标识在隐藏列。
 
-| 工作表 | 字段与用途 |
-| --- | --- |
-| `Configuration` | `SchemaVersion`、`ScreenId`、`ScreenVersion`、`TemplateRevision`、`BindingRevision`，用于核对模板归属和导出版本 |
-| `Points` | 系统填充 `ReferenceKey`、`Scenes`、`AssetPath`、`ParameterTemplate`、`ParameterKey`、`Label`、`Unit`、`Status`。现场填写 `Tag` |
+同一个实际资产、参数模板和模板项只有一格可填。共用点优先在「单元参数」填写，其余分区的只读行显示填写位置。场景或目录参数缺失的行显示状态，补齐后重新下载模板。
 
-| 场景 | 实际资产 | 参数键 | 指标 | 单位 | Tag |
+| 场景 | 实际资产 | 参数键 | 指标 | 单位 | 目标 Tag |
 | --- | --- | --- | --- | --- | --- |
 | `R1201` | 一厂/气化/R1201 | `GASIFIER_TEMP` | 气化炉温度 | `°C` | `FurnaceTemp_PV` |
 
-`Tag` 的普通填法是所选资产下的 Equipment Tag 名称。设备下级资产的 Tag 可填写显式引用 `id:4312`，仍由服务端核对归属和权限。解析成功后保存实际 Tag ID。空白保留当前绑定，填写相同 Tag 不产生新版本。解除绑定走 Equipment 的显式解除操作。导入前后标签显示名、单位和资产路径均由服务端重新查询，画面使用它们展示。
+填写所选资产下的唯一 Tag 名。设备下级资产的 Tag 可填显式引用 `id:4312`，服务端核对归属和权限。空白保留当前绑定，填相同 Tag 跳过。解除绑定使用 Equipment 的显式操作。上传预览按「工作表＋行号」定位问题。旧版本工作簿须重新下载。
 
 ### 预览、提交和回退
 
@@ -135,11 +134,11 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 | 服务 | 接口 | 请求和结果 |
 | --- | --- | --- |
 | EarlyWarning.Api | `GET /api/v1/early-warning/screens/{id}/runtime-config` | 返回生效场景、模板版本、绑定版本、卡片、解析点位和逐点问题 |
-| EarlyWarning.Api | `GET /api/v1/early-warning/screens/{id}/opc-bindings/template` | 下载当前 OPC 点位工作簿 |
-| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/opc-bindings/preview` | 上传 `file`，返回 `batchId`、行差异和问题 |
-| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/opc-bindings/apply` | 提交 `batchId`，返回已应用回执与绑定版本 |
-| EarlyWarning.Api | `GET /api/v1/early-warning/screens/{id}/opc-bindings/imports/{batchId}` | 查询授权的批次状态和回执，处理请求超时后的结果确认 |
-| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/opc-bindings/imports/{batchId}/restore-preview` | 在批次详情生成待应用的逆向变更 |
+| EarlyWarning.Api | `GET /api/v1/early-warning/screens/{id}/bindings/opc-bindings/template` | 下载当前 OPC 点位工作簿 |
+| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/bindings/opc-bindings/preview` | 上传 `file`，返回 `batchId`、行差异和问题 |
+| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/bindings/opc-bindings/apply` | 提交 `batchId`，返回已应用回执与绑定版本 |
+| EarlyWarning.Api | `GET /api/v1/early-warning/screens/{id}/bindings/opc-bindings/imports/{batchId}` | 查询授权的批次状态和回执，处理请求超时后的结果确认 |
+| EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/bindings/opc-bindings/imports/{batchId}/restore-preview` | 在批次详情生成待应用的逆向变更 |
 | EarlyWarning.Api | `POST /api/v1/early-warning/screens/{id}/opc/history` | 使用场景、参数键和对应版本解析当前 Tag，授权后查询历史 |
 | Equipment.Api | `POST /api/v1/equipment/parameter-catalog/resolve-batch` | 按资产、模板和键批量解析，参数未绑定时仍返回定义和对应状态 |
 | Equipment.Api | `POST /api/v1/equipment/parameter-catalog/bindings/batch/preview` | 校验行差异，登记待应用批次 |
@@ -220,7 +219,7 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 **已有驾驶舱的切换。** 空环境直接使用新模板。已有实例先从 Early Warning 的生效版本导出场景、参数、资产、Tag ID 和显示限值，按当前 Equipment 目录生成迁移预览。同一参数已有同值绑定时复用，空绑定时通过批次补齐，存在不同映射或多个画面争用同一参数实例时逐项核对。现场的限值保留在画面侧。确认迁移后的结果再切到统一读取，并在同一次切换关闭旧的 OPC Tag 写入入口。已有历史记录保留供核对，新生效版本的物理 Tag 由 Equipment 解析。旧 Excel 重新从新入口下载。数据迁移通过独立的受审操作执行，EF 迁移仅提交 schema。
 
-**部署前置。** Gateway 已有 Early Warning API 的路由。当前根模块清单中的 Early Warning 只登记了前端发布目标，`EarlyWarning.Api` 的构建与 Windows 服务发布登记须在联调部署前完成核对和补齐。部署先提供 Equipment 新接口和所需 schema，再发布 EarlyWarning.Api 和前端并更新相关模块引用，按平台部署流程验证本次目标。 [模块清单](../../../modules/module-manifest.json) · [网关路由](../../core/api-gateway/appsettings.json) · [现有 OpenAPI 开发流程](06-data-source-inventory-and-platform-api-extension.md#开发与接入)
+**部署前置。** Gateway 已有 Early Warning API 的路由。根模块清单登记了 `EarlyWarning.Api` Windows 服务和 `early-warning-frontend` 前端目标。部署先提供 Equipment 新接口和所需 schema，再发布 EarlyWarning.Api 和前端并更新相关模块引用，按平台部署流程验证本次目标。 [模块清单](../../../modules/module-manifest.json) · [网关路由](../../core/api-gateway/appsettings.json) · [现有 OpenAPI 开发流程](06-data-source-inventory-and-platform-api-extension.md#开发与接入)
 
 ## 9. 验收与验证
 

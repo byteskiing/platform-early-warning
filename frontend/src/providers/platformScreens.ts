@@ -18,9 +18,18 @@ export function platformBindings() {
 }
 
 /** Raw binary download of the OPC import workbook (the typed client returns text). */
-export function downloadBindingTemplate(screenId: string, signal?: AbortSignal): Promise<Response> {
+export function downloadBindingTemplate(
+  screenId: string,
+  referenceKeys?: readonly string[],
+  signal?: AbortSignal,
+): Promise<Response> {
   const base = getGatewayUrl();
-  const url = `${base}/api/v1/early-warning/screens/${encodeURIComponent(screenId)}/bindings/opc-bindings/template`;
+  const query = new URLSearchParams();
+  for (const key of referenceKeys ?? []) {
+    if (key) query.append('referenceKey', key);
+  }
+  const suffix = query.toString();
+  const url = `${base}/api/v1/early-warning/screens/${encodeURIComponent(screenId)}/bindings/opc-bindings/template${suffix ? `?${suffix}` : ''}`;
   return platformFetch(url, { signal });
 }
 
@@ -56,12 +65,28 @@ export async function listPlatformScreens(signal?: AbortSignal): Promise<ScreenS
   }] : []);
 }
 
-export function screenRequestError(error: unknown, message: string): string {
+export function screenRequestError(
+  error: unknown,
+  message: string,
+  forbiddenMessage = '当前账号没有读取此数据的权限',
+  validationLabels?: Readonly<Record<string, string>>,
+): string {
   if (error instanceof SwaggerException) {
     if (error.status === 401) return '平台会话已失效，请登录平台后重试';
-    if (error.status === 403) return '当前账号没有读取此数据的权限';
+    if (error.status === 403) return forbiddenMessage;
     if (error.status === 404) return '未找到驾驶舱或生效配置';
     if (error.status === 409) return '配置版本已变更，请刷新页面';
+    if (error.status === 422 && validationLabels) {
+      try {
+        const problem = JSON.parse(error.response) as { issues?: { key: string; code: string }[] };
+        if (problem.issues?.length) {
+          return problem.issues.map((issue) => [issue.key, validationLabels[issue.code] ?? issue.code]
+            .filter(Boolean).join(' · ')).join('；');
+        }
+      } catch {
+        return message;
+      }
+    }
     return message;
   }
   return error instanceof Error ? error.message : message;

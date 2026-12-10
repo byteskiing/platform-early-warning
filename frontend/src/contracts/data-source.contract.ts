@@ -239,6 +239,7 @@ export interface IDataSourceProvider {
     tagIds: number[],
     onBatch: (update: OpcBatchUpdate) => void,
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>>;
   queryHistory(request: UnifiedTelemetryQueryRequestDto, signal?: AbortSignal): Promise<UnifiedTelemetryQueryResponseDto>;
   fetchWarnings(unitId?: string): Promise<WarningEventDto[]>;

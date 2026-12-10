@@ -1,7 +1,5 @@
 namespace EarlyWarning.Domain;
 
-public sealed record PointDefinition(string PointKey, string Unit);
-
 public static class CoalToOlefinsTemplate
 {
     public const string Key = "coal-to-olefins";
@@ -19,19 +17,4 @@ public static class CoalToOlefinsTemplate
         "V1309", "V1210", "M-01", "R-02", "R-03"
     });
 
-    public static IReadOnlyList<PointDefinition> Points { get; } = Array.AsReadOnly<PointDefinition>(
-    [
-        new("OXYGEN_COAL_RATIO", "Nm³/m³"), new("GASIFIER_TEMP", "°C"),
-        new("GASIFIER_PRESSURE", "MPa(G)"), new("QUENCH_LEVEL", "%"),
-        new("BURNER_COOLING_FLOW", "m³/h"), new("SLURRY_CONC", "%"),
-        new("CARBON_CONVERSION", "%"), new("SYNGAS_OUTPUT", "Nm³/h"),
-        new("SCRUBBER_LEVEL", "%"), new("VENTURI_DP", "kPa"),
-        new("FLASH_HP_PRESSURE", "MPa"), new("CLARIFIER_TURBIDITY", "mg/L"),
-        new("SHIFT_BED_TEMP", "°C"), new("MILL_LOAD_CURRENT", "A"),
-        new("FACTORY_TOTAL_LOAD", "%"), new("FACTORY_HEALTH_INDEX", "%"),
-        new("PLANT_TOTAL_LOAD", "%"), new("PLANT_HEALTH_INDEX", "%"),
-        new("UNIT_COAL_HEALTH_INDEX", "%"), new("UNIT_SLURRY_HEALTH_INDEX", "%"),
-        new("UNIT_GAS_HEALTH_INDEX", "%"), new("UNIT_FLASH_HEALTH_INDEX", "%"),
-        new("UNIT_WATER_HEALTH_INDEX", "%"), new("UNIT_SHIFT_HEALTH_INDEX", "%")
-    ]);
 }

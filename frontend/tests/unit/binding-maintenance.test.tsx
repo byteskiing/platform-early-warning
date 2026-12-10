@@ -1,0 +1,79 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import OpcBindingsPage from '@/pages/OpcBindingsPage';
+import type { BindingImportReceipt, PointRequirements } from '@/providers/generated/early-warning-api-client';
+
+const requirements: PointRequirements = {
+  bindingRevision: 'v1', sections: { unit: '单元参数', factory: '全厂总览', details: '设备详情' },
+  rows: [
+    { referenceKey: 'gasifier', label: '气化炉温度', currentTagName: 'TC101', status: 'bound',
+      section: 'unit', usedSections: ['unit', 'details'], sceneKeys: ['R1201'] },
+    { referenceKey: 'load', label: '全厂负荷', status: 'unbound', section: 'factory', usedSections: ['factory'] },
+    { referenceKey: 'drive', label: '驱动电流', status: 'tag_inactive', section: 'factory', usedSections: ['factory'] },
+    { parameterKey: 'SYNGAS_OUTPUT', status: 'scene_unbound', section: 'unit', usedSections: ['unit'], sceneKeys: ['T1301'] },
+  ],
+};
+
+function render(search: string, batch?: BindingImportReceipt) {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(['early-warning-binding-requirements', 'site1'], requirements);
+  if (batch) client.setQueryData(['early-warning-binding-batch', 'site1', batch.batchId], batch);
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/screens/site1' + search]}>
+        <Routes><Route path="/screens/:screenId" element={<OpcBindingsPage />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('binding maintenance links', () => {
+  it('opens the chosen section with the shared parameter and its current Tag', () => {
+    const html = render('?section=details');
+    expect(html).toContain('气化炉温度');
+    expect(html).toContain('TC101');
+    expect(html).not.toContain('全厂负荷');
+  });
+  it('combines the section and status in shared links', () => {
+    const pending = render('?section=factory&status=unbound');
+    expect(pending).toContain('全厂负荷');
+    expect(pending).not.toContain('驱动电流');
+    const issues = render('?section=factory&status=issue');
+    expect(issues).toContain('驱动电流');
+    expect(issues).not.toContain('全厂负荷');
+  });
+  it('opens an applied receipt with only the reverse preview action', () => {
+    const html = render('?batch=recent', { batchId: 'recent', status: 'applied', rows: [
+      { parameterKey: 'GASIFIER_TEMP', currentTagName: 'TC101', targetTagName: 'TC102' },
+    ] });
+    expect(html).toContain('TC102');
+    expect(html).toContain('预览回退');
+    expect(html).not.toContain('应用绑定');
+  });
+  it('drops the previous apply action when its batch leaves the URL', () => {
+    const previous = { batchId: 'previous', status: 'previewed' };
+    expect(render('?batch=previous', previous)).toContain('应用绑定');
+    expect(render('', previous)).not.toContain('应用绑定');
+    expect(render('?batch=other', previous)).not.toContain('应用绑定');
+    expect(render('?batch=previous', { ...previous, status: 'expired' })).not.toContain('应用绑定');
+  });
+  it('supports bound status filter, search query parameter, and scene configuration action', () => {
+    const bound = render('?status=bound');
+    expect(bound).toContain('气化炉温度');
+    expect(bound).not.toContain('全厂负荷');
+    expect(bound).not.toContain('SYNGAS_OUTPUT');
+
+    const searched = render('?q=SYNGAS');
+    expect(searched).toContain('SYNGAS_OUTPUT');
+    expect(searched).toContain('配置场景');
+    expect(searched).not.toContain('气化炉温度');
+  });
+  it('renders multi-select checkboxes for bindable rows and disables unconfigured rows', () => {
+    const html = render('');
+    expect(html).toContain('全选可导出点位');
+    expect(html).toContain('选择点位 气化炉温度');
+    expect(html).toContain('不可选择 SYNGAS_OUTPUT');
+  });
+});

@@ -39,6 +39,7 @@ Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 
 | 方法与相对路径 | 关键字段及行为 |
 | --- | --- |
+| `POST /bindings/apply` | 提交 `draftId`，发布至少一个已配置场景。发布时逐项校验已配置场景及隐患。空场景草稿返回 `422`。 |
 | `GET /runtime-config` | 返回 `screen.activeVersion`、`templateRevision`、`bindingRevision`、`scenes`、`cards`、`points` 和逐点问题。各卡保留 `source`，解析点位按场景与键查找。 |
 | `POST /opc/history` | 输入 `sceneKey`、`parameterKey`、`screenVersion`、`referenceRevision`、`from`、`to` 和 `sourcePreference`。服务端解析授权的真实 Tag，查询完成后再核对同一引用。版本变化返回 `409`。 |
 | `GET /hazards` 与 `GET /hazards/{hazardId}/events` | 沿用现场隐患只读路径，由真实驾驶舱上下文查询。 |
@@ -64,17 +65,23 @@ Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 
 | 表 | 字段与操作 |
 | --- | --- |
-| `Configuration` | `SchemaVersion`、`ScreenId`、`ScreenVersion`、`TemplateRevision`、`BindingRevision`。 |
-| `Points` | `ReferenceKey`、`Scenes`、`AssetPath`、`ParameterTemplate`、`ParameterKey`、`Label`、`Unit`、`Status` 由系统生成，`Tag` 是现场换绑输入。 |
+| 隐藏的 `Configuration` | `SchemaVersion=2`、`ScreenId`、`ScreenVersion`、`TemplateRevision`、`BindingRevision`。 |
+| 每个实际使用的业务分区 | 隐藏的 `ReferenceKey` 和预填的场景、资产、参数、单位、状态、当前 Tag 与填写位置。主分区的「目标 Tag」可输入，同一个参数的跨区引用为只读。 |
 
 `ReferenceKey` 由服务端生成并在预览时按当前模板和场景重算允许范围。只解析 `.xlsx`，复用现有 2 MiB 压缩文件、32 MiB 展开内容、每表 1000 行的限制和单元格公式检查。Tag 接受同绑定资产下的唯一名称，或者范围内显式的 `id:4312`。空白保留当前状态，当前 Tag 名称或 ID 是无变更。解除绑定使用显式维护操作。
 
-预览在比较 Tag 单元格前核对画面、模板和绑定版本。导出和预览从同一计算规则得到绑定版本。建立批次时，Equipment 再次核对每行的预期旧 Tag 与绑定版本。
+预览在比较目标 Tag 前核对画面、模板和绑定版本。只接受当前分区格式。导出和预览从同一计算规则得到绑定版本。建立批次时，Equipment 再次核对每行的预期旧 Tag 与绑定版本。
+
+点位绑定接口的路径前缀为 `/api/v1/early-warning/screens/{id}/bindings`。
 
 | Early Warning 相对路径 | 行为 |
 | --- | --- |
+| `GET /options/scenes` | 返回模板场景、根资产下可用资产和已启用的参数模板。 |
+| `GET /opc-bindings/requirements` | 返回绑定版本与按业务分区投影的当前参数需求。 |
+| `GET /opc-bindings/options/{referenceKey}/tags` | 在该参数的资产范围内搜索可选 Tag。 |
+| `POST /opc-bindings/preview-point` | 提交参数行引用、目标 Tag、预期旧值和绑定版本，沿用同一批次预览。 |
 | `GET /opc-bindings/template` | 按已发布场景与模板生成工作簿，列出含未绑定在内的参数需求。 |
-| `POST /opc-bindings/preview` | 上传 multipart `file`。返回行号、引用、当前和目标 Tag、问题列表。有效的操作返回 `batchId`、过期时间。 |
+| `POST /opc-bindings/preview` | 上传 multipart `file`。返回工作表、行号、引用、当前和目标 Tag、问题列表。有效的操作返回 `batchId`、过期时间。 |
 | `POST /opc-bindings/apply` | 输入 `batchId`。先处理已有授权回执，再对未应用批次复核驾驶舱版本，交由 Equipment 按确切的预览 ID 原子提交。 |
 | `GET /opc-bindings/imports/{batchId}` | 返回关联到当前驾驶舱的授权批次状态及回执。 |
 | `POST /opc-bindings/imports/{batchId}/restore-preview` | 根据已应用回执生成逆向变更并预览，应用沿用同一入口。 |

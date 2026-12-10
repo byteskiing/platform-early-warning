@@ -1,6 +1,6 @@
 namespace EarlyWarning.Application;
 
-public sealed record AssetChoice(int Id, int? ParentId, string Path, string Name);
+public sealed record AssetChoice(int Id, int? ParentId, string Path, string Name, string? AssetNodeTypeCode = null);
 
 public sealed class AssetCatalog
 {
@@ -14,12 +14,15 @@ public sealed class AssetCatalog
     }
 
     public IReadOnlyList<AssetChoice> Choices => assets.Values
-        .Select(asset => new AssetChoice(asset.Id, asset.ParentId, GetPath(asset.Id) ?? "", asset.NameZh ?? asset.NameEn ?? asset.Code))
+        .Select(asset => new AssetChoice(asset.Id, asset.ParentId, GetPath(asset.Id) ?? "",
+            asset.NameZh ?? asset.NameEn ?? asset.Code, asset.AssetNodeTypeCode))
         .Where(asset => asset.Path.Length > 0)
         .OrderBy(asset => asset.Path, StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
     public bool Contains(int assetId) => IsWithin(assetId, rootAssetId);
+
+    public string? GetAssetType(int assetId) => assets.GetValueOrDefault(assetId)?.AssetNodeTypeCode;
 
     public IEnumerable<int> Within(int assetId) => assets.Keys.Where(id => IsWithin(id, assetId));
 

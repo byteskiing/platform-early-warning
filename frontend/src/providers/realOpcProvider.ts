@@ -115,6 +115,25 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** A one-shot, permission-checked read against the configured Equipment tag. */
+export async function readConfiguredTag(tagId: number, signal: AbortSignal): Promise<TagValueDto | null> {
+  signal.throwIfAborted();
+  const connection = new HubConnectionBuilder()
+    .withUrl(getGatewayUrl() + '/hubs/opc', { accessTokenFactory: requirePlatformAccessToken })
+    .configureLogging(LogLevel.Warning)
+    .build();
+  const stop = () => connection.stop().catch(() => undefined);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    await connection.start();
+    signal.throwIfAborted();
+    return await connection.invoke<TagValueDto | null>('ReadConfiguredTag', tagId);
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await stop();
+  }
+}
+
 export async function subscribeSignalROpc(
   hubUrl: string,
   assetIds: number[],
@@ -122,7 +141,9 @@ export async function subscribeSignalROpc(
   onBatch: (update: OpcBatchUpdate) => void,
   onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
   accessTokenFactory?: () => string | Promise<string>,
+  signal?: AbortSignal,
 ): Promise<() => Promise<void>> {
+  signal?.throwIfAborted();
   const dispatcher = new DoubleBufferedOpcDispatcher(onBatch, 500);
   let stopped = false;
 
@@ -167,46 +188,54 @@ export async function subscribeSignalROpc(
   });
 
   connection.onreconnecting((err) => {
+    dispatcher.flush();
     onTransportStatus?.('reconnecting', err?.message);
   });
 
   connection.onreconnected(async () => {
-    onTransportStatus?.('connected');
     try {
       await applySubscriptions();
+      if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       onTransportStatus?.('disconnected', msg);
+      await stop();
     }
   });
 
   connection.onclose((err) => {
     if (!stopped) {
+      dispatcher.flush();
       onTransportStatus?.('disconnected', err?.message);
     }
   });
 
+  let shutdown: Promise<void> | undefined;
+  const stop = () => {
+    stopped = true;
+    dispatcher.dispose();
+    return shutdown ??= connection.stop().catch(() => undefined);
+  };
+  const abort = () => { void stop(); };
+  signal?.addEventListener('abort', abort, { once: true });
   dispatcher.start();
 
   try {
     await connection.start();
-    onTransportStatus?.('connected');
+    signal?.throwIfAborted();
     await applySubscriptions();
+    if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     onTransportStatus?.('disconnected', msg);
-    dispatcher.dispose();
-    stopped = true;
-    await connection.stop().catch(() => undefined);
+    signal?.removeEventListener('abort', abort);
+    await stop();
     throw err;
   }
 
   return async () => {
-    stopped = true;
-    dispatcher.dispose();
-    if (connection.state !== HubConnectionState.Disconnected) {
-      await connection.stop().catch(() => undefined);
-    }
+    signal?.removeEventListener('abort', abort);
+    await stop();
     onTransportStatus?.('disconnected');
   };
 }
@@ -219,6 +248,7 @@ export class RealOpcProvider implements IDataSourceProvider {
     tagIds: number[],
     onBatch: (update: OpcBatchUpdate) => void,
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
     const base = getGatewayUrl();
     const hubUrl = base ? `${base}/hubs/opc` : '/hubs/opc';
@@ -229,6 +259,7 @@ export class RealOpcProvider implements IDataSourceProvider {
       onBatch,
       onTransportStatus,
       requirePlatformAccessToken,
+      signal,
     );
   }
 

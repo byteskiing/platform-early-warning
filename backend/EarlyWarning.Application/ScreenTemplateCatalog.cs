@@ -20,8 +20,17 @@ public sealed class ScreenTemplateCatalog
     private const string TemplateFileName = "coal-to-olefins.json";
 
     /// <summary>Regions the cockpit renders; new regions land with their renderer.</summary>
-    public static readonly IReadOnlyList<string> Regions =
-        ["factory-overview", "plant-overview", "plant-operations", "unit-parameters", "equipment-details", "analysis"];
+    public static IReadOnlyDictionary<string, string> SectionLabels { get; } = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(
+        new Dictionary<string, string>
+        {
+            ["factory-overview"] = "全厂总览",
+            ["plant-overview"] = "装置总览",
+            ["plant-operations"] = "装置运行",
+            ["unit-parameters"] = "单元参数",
+            ["equipment-details"] = "设备详情",
+            ["analysis"] = "分析",
+        });
+    public static IReadOnlyList<string> Regions { get; } = Array.AsReadOnly(SectionLabels.Keys.ToArray());
     /// <summary>Render kinds the cockpit renders; new kinds land with their renderer.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["number", "trend"];
 
@@ -96,7 +105,6 @@ public sealed class ScreenTemplateCatalog
             throw EarlyWarningException.Invalid("The screen template must declare up to 500 cards with unique ids.");
 
         var sceneSet = scenes.ToHashSet(StringComparer.Ordinal);
-        var pointKeys = CoalToOlefinsTemplate.Points.Select(point => point.PointKey).ToHashSet(StringComparer.Ordinal);
         var parsed = new List<TemplateCard>(cards.Count);
         foreach (var card in cards)
         {
@@ -105,8 +113,9 @@ public sealed class ScreenTemplateCatalog
             var source = card.Source;
             if (region is null || !Regions.Contains(region) || kind is null || !Kinds.Contains(kind))
                 throw EarlyWarningException.Invalid($"Card '{card.Id}' uses an unsupported region or render kind.");
-            if (source is null || !sceneSet.Contains(source.SceneKey) || !pointKeys.Contains(source.ParameterKey))
-                throw EarlyWarningException.Invalid($"Card '{card.Id}' references an undeclared scene or unknown parameter key.");
+            if (source is null || !sceneSet.Contains(source.SceneKey) || string.IsNullOrWhiteSpace(source.ParameterKey)
+                || source.ParameterKey.Length > 100 || source.ParameterKey != source.ParameterKey.Trim())
+                throw EarlyWarningException.Invalid($"Card '{card.Id}' references an undeclared scene or invalid parameter key.");
             if (card.FractionDigits is < 0 or > 10)
                 throw EarlyWarningException.Invalid($"Card '{card.Id}' declares an invalid fraction digit count.");
             parsed.Add(new(card.Id, region, kind, card.FractionDigits, new(source.SceneKey, source.ParameterKey)));

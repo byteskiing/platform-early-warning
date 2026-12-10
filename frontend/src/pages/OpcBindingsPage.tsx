@@ -1,264 +1,604 @@
-import { useCallback, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
-import { ArrowBackOutlined, DownloadOutlined, UndoOutlined, UploadOutlined } from '@mui/icons-material';
-import type { BindingImportPreview, BindingImportReceipt } from '../providers/generated/early-warning-api-client';
+import { useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  applyBindingImport,
-  downloadBindingTemplate,
-  getBindingImport,
-  previewBindingImport,
-  restoreBindingImport,
-  screenRequestError,
+  Alert, Box, Button, Divider, IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Stack,
+  TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+} from '@mui/material';
+import {
+  ArrowBackOutlined, CloseOutlined, DownloadOutlined, RefreshOutlined, SearchOutlined,
+  SettingsOutlined, TuneOutlined, UploadOutlined,
+} from '@mui/icons-material';
+import type { BindingImportPreview, ImportRequirement } from '../providers/generated/early-warning-api-client';
+import {
+  applyBindingImport, downloadBindingTemplate, getBindingImport, platformBindings, previewBindingImport,
+  restoreBindingImport, screenRequestError,
 } from '../providers/platformScreens';
-import { useQueryClient } from '@tanstack/react-query';
+import { BindingDiffTable, BindingRequirementsTable, bindingStatus, bindingStatusColor } from './BindingTables';
+import { PointBindingDialog } from './PointBindingDialog';
+import { ScreenSceneConfiguration } from './ScreenSceneConfiguration';
 
-const STATUS_LABELS: Record<string, string> = {
-  bound: '已绑定',
-  unbound: '未绑定',
-  scene_unbound: '场景未配置',
-  parameter_missing: '目录参数缺失',
-  tag_missing: '点位已删除',
-  tag_inactive: '点位已停用',
-  unavailable: '上游不可用',
-};
+type StatusFilter = 'all' | 'bound' | 'unbound' | 'issue';
 
-const ISSUE_LABELS: Record<string, string> = {
-  unknown_or_stale_reference: '行引用已过期，请重新下载模板',
-  duplicate_reference: '重复行',
-  tag_not_found_or_ambiguous: 'Tag 名称不存在或不唯一',
-  tag_out_of_scope: 'Tag 超出画面资产范围',
-  tag_not_readable: '点位不可读',
-  data_type_mismatch: '数据类型不兼容',
-  engineering_unit_mismatch: '工程单位不匹配',
-  unauthorized: '无权限修改该行',
-  template_item_missing: '参数模板项缺失',
-  asset_not_found: '资产不存在',
-  tag_inactive: '点位已停用',
-  changed_since_apply: '该行在应用后已被再次修改',
-  no_binding_change: '模板无待应用变更',
-};
-
-function issueLabel(code?: string | null): string {
-  return code ? ISSUE_LABELS[code] ?? code : '';
+function normalizeStatusFilter(value: string | null): StatusFilter {
+  if (value === 'bound' || value === 'unbound' || value === 'issue') return value;
+  return 'all';
 }
 
-/**
- * OPC parameter binding console: download the generated workbook, preview a
- * filled upload, apply the staged Equipment batch, query receipts and build
- * reverse previews. The page shows the current resolved point status next to
- * the import workflow.
- */
+function isIssueStatus(status?: string | null) {
+  return status !== 'bound' && status !== 'unbound';
+}
+
 export default function OpcBindingsPage() {
   const { screenId = '' } = useParams<{ screenId: string }>();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const fileInput = useRef<HTMLInputElement>(null);
+  return <ScreenBindings key={screenId} screenId={screenId} />;
+}
 
+function ScreenBindings({ screenId }: { screenId: string }) {
+  const [params, setParams] = useSearchParams();
+  const section = params.get('section') || '';
+  const statusFilter = normalizeStatusFilter(params.get('status'));
+  const search = params.get('q') || '';
+  const batch = params.get('batch') || '';
+  const showScenes = params.get('view') === 'scenes';
+  const focusScene = params.get('scene') || '';
+  const [point, setPoint] = useState<ImportRequirement | null>(null);
+  const [pointRevision, setPointRevision] = useState('');
   const [preview, setPreview] = useState<BindingImportPreview | null>(null);
-  const [receipt, setReceipt] = useState<BindingImportReceipt | null>(null);
+  const [rawSelectedKeys, setRawSelectedKeys] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const client = useQueryClient();
+  const requirementsKey = ['early-warning-binding-requirements', screenId];
+  const receiptKey = ['early-warning-binding-batch', screenId, batch];
+  const inventory = useQuery({
+    queryKey: requirementsKey, queryFn: ({ signal }) => platformBindings().requirements(screenId, signal),
+    enabled: !showScenes, retry: false,
+  });
+  const receipt = useQuery({
+    queryKey: receiptKey, queryFn: () => getBindingImport(screenId, batch),
+    enabled: Boolean(batch) && !showScenes, retry: false,
+  });
 
-  const handleDownload = useCallback(async () => {
+  const allRows = inventory.data?.rows ?? [];
+  const sectionNames = inventory.data?.sections ?? {};
+  const sections = useMemo(
+    () => Object.keys(sectionNames).filter((key) => allRows.some((row) => row.section === key || row.usedSections?.includes(key))),
+    [allRows, sectionNames],
+  );
+
+  const counts = useMemo(() => {
+    let bound = 0;
+    let unbound = 0;
+    let issue = 0;
+    const unconfiguredScenes = new Set<string>();
+    for (const row of allRows) {
+      if (row.status === 'bound') bound += 1;
+      else if (row.status === 'unbound') unbound += 1;
+      else {
+        issue += 1;
+        if (row.status === 'scene_unbound') {
+          for (const key of row.sceneKeys ?? []) unconfiguredScenes.add(key);
+        }
+      }
+    }
+    return { total: allRows.length, bound, unbound, issue, unconfiguredSceneCount: unconfiguredScenes.size };
+  }, [allRows]);
+
+  const needle = search.trim().toLowerCase();
+  const rows = useMemo(() => allRows.filter((row) => (
+    (!section || row.section === section || row.usedSections?.includes(section)) &&
+    (statusFilter === 'bound' ? row.status === 'bound'
+      : statusFilter === 'unbound' ? row.status === 'unbound'
+      : statusFilter === 'issue' ? isIssueStatus(row.status) : true) &&
+    (!needle || [row.label, row.parameterKey, row.assetPath, row.currentTagName, ...row.sceneKeys ?? []]
+      .some((value) => value?.toLowerCase().includes(needle)))
+  )), [allRows, section, statusFilter, needle]);
+
+  const hasFilters = Boolean(section || statusFilter !== 'all' || needle);
+  const validReferenceKeys = useMemo(
+    () => new Set(allRows.map((row) => row.referenceKey).filter((key): key is string => Boolean(key))),
+    [allRows],
+  );
+  const selectedKeys = useMemo(
+    () => rawSelectedKeys.filter((key) => validReferenceKeys.has(key)),
+    [rawSelectedKeys, validReferenceKeys],
+  );
+
+  function toggleSelect(referenceKey: string) {
+    setRawSelectedKeys((current) => {
+      const valid = current.filter((key) => validReferenceKeys.has(key));
+      return valid.includes(referenceKey) ? valid.filter((key) => key !== referenceKey) : [...valid, referenceKey];
+    });
+  }
+  function toggleSelectAll(visibleKeys: string[], checked: boolean) {
+    setRawSelectedKeys((current) => {
+      const next = new Set(current.filter((key) => validReferenceKeys.has(key)));
+      for (const key of visibleKeys) {
+        if (checked) next.add(key);
+        else next.delete(key);
+      }
+      return Array.from(next);
+    });
+  }
+
+  function changeParam(name: string, value?: string | null, replace = false) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    }, { replace });
+  }
+  function openView(nextView: 'bindings' | 'scenes', sceneKey?: string) {
+    setError('');
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (nextView === 'scenes') {
+        next.set('view', 'scenes');
+        if (sceneKey) next.set('scene', sceneKey);
+        else next.delete('scene');
+      } else {
+        next.delete('view');
+        next.delete('scene');
+      }
+      return next;
+    });
+  }
+  function clearFilters() {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('section');
+      next.delete('status');
+      next.delete('q');
+      return next;
+    }, { replace: true });
+  }
+  function refreshBindings() {
+    return Promise.all([
+      client.invalidateQueries({ queryKey: requirementsKey }),
+      client.invalidateQueries({ queryKey: ['early-warning-runtime', screenId] }),
+    ]);
+  }
+  function closeBatch() {
+    setPreview(null);
+    changeParam('batch', null, true);
+  }
+  function receivePreview(result: BindingImportPreview) {
+    setPreview(result);
+    changeParam('batch', result.batchId, true);
+    setPoint(null);
+  }
+  async function run(work: () => Promise<void>, fallback: string) {
     setBusy(true);
-    setError(null);
-    try {
-      const response = await downloadBindingTemplate(screenId);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+    setError('');
+    try { await work(); }
+    catch (cause) { setError(screenRequestError(cause, fallback)); }
+    finally { setBusy(false); }
+  }
+  function upload(file: File) {
+    // Drop the previous file's batch before parsing its replacement, including on HTTP failure.
+    closeBatch();
+    void run(async () => receivePreview(await previewBindingImport(screenId, file)), '无法解析工作簿，请重新下载模板');
+  }
+  function download(keys?: readonly string[]) {
+    const targetKeys = keys?.length ? keys : undefined;
+    void run(async () => {
+      const response = await downloadBindingTemplate(screenId, targetKeys);
+      if (!response.ok) {
+        if (response.status === 401) throw new Error('平台会话已失效，请重新登录');
+        if (response.status === 403) throw new Error('当前账号没有导出绑定模板的权限');
+        throw new Error('下载点位模板失败（HTTP ' + response.status + '）');
+      }
+      const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'opc-parameter-bindings.xlsx';
+      link.download = targetKeys ? 'opc-parameter-bindings-selected.xlsx' : 'opc-parameter-bindings.xlsx';
       link.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(screenRequestError(e, '无法下载点位模板'));
-    } finally {
-      setBusy(false);
-    }
-  }, [screenId]);
-
-  const handlePreview = useCallback(async (file: File) => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    setReceipt(null);
-    try {
-      const result = await previewBindingImport(screenId, file);
-      setPreview(result);
-      if (result.batchId) {
-        setNotice(`预览已生成批次 ${result.batchId.slice(0, 8)}…，运行绑定保持不变，确认后应用。`);
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }, '无法下载点位模板');
+  }
+  function apply() {
+    void run(async () => {
+      try {
+        await client.cancelQueries({ queryKey: receiptKey, exact: true });
+        const result = await applyBindingImport(screenId, batch);
+        client.setQueryData(receiptKey, result);
+        setPreview(null);
+        await refreshBindings();
+      } catch (cause) {
+        // An interrupted response can follow a successful apply. Fetch its authoritative receipt.
+        const checked = await receipt.refetch();
+        if (checked.data?.status === 'applied') {
+          setPreview(null);
+          await refreshBindings();
+          return;
+        }
+        throw cause;
       }
-    } catch (e) {
-      setError(screenRequestError(e, '无法解析上传的工作簿'));
-    } finally {
-      setBusy(false);
-    }
-  }, [screenId]);
+    }, '应用失败，请查看批次状态');
+  }
 
-  const handleApply = useCallback(async (batchId: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await applyBindingImport(screenId, batchId);
-      setReceipt(result);
-      setPreview(null);
-      setNotice(result.status === 'applied'
-        ? `批次已应用（版本 ${result.appliedAt ?? ''}）。画面配置将在下一次刷新切到新绑定。`
-        : `批次状态：${result.status}`);
-      // An applied batch must reach the running screen immediately.
-      await queryClient.invalidateQueries({ queryKey: ['early-warning-runtime', screenId] });
-    } catch (e) {
-      setError(screenRequestError(e, '应用批次被拒绝，当前绑定保持不变'));
-    } finally {
-      setBusy(false);
-    }
-  }, [screenId, queryClient]);
-
-  const handleQueryBatch = useCallback(async () => {
-    if (!receipt && !preview?.batchId) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const batchId = receipt?.batchId ?? preview!.batchId!;
-      const result = await getBindingImport(screenId, batchId);
-      setReceipt(result);
-      setNotice(`批次状态：${result.status}`);
-    } catch (e) {
-      setError(screenRequestError(e, '无法查询批次状态'));
-    } finally {
-      setBusy(false);
-    }
-  }, [screenId, receipt, preview]);
-
-  const handleRestorePreview = useCallback(async () => {
-    const batchId = receipt?.batchId ?? preview?.batchId;
-    if (!batchId) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await restoreBindingImport(screenId, batchId);
-      setPreview(result);
-      setReceipt(null);
-      setNotice(result.batchId
-        ? '已生成逆向预览，确认后应用即可回退。'
-        : '逆向预览存在问题行，请逐行核对。');
-    } catch (e) {
-      setError(screenRequestError(e, '无法生成回退预览'));
-    } finally {
-      setBusy(false);
-    }
-  }, [screenId, receipt, preview]);
-
-  const rows = preview?.rows ?? receipt?.rows ?? [];
-  const hasActiveBatch = Boolean(preview?.batchId ?? receipt?.batchId);
+  const matchingPreview = (preview?.batchId ?? '') === batch ? preview : null;
+  const status = receipt.data?.status;
+  const canApply = status ? status === 'previewed'
+    : Boolean(matchingPreview?.batchId && matchingPreview.batchId === batch);
+  const showBatch = Boolean(batch || matchingPreview);
+  const diff = status === 'applied' ? receipt.data?.rows : matchingPreview?.rows ?? receipt.data?.rows;
+  const diffPassCount = diff ? diff.filter((row) => !row.issueCode).length : 0;
+  const diffIssueCount = diff ? diff.length - diffPassCount : 0;
+  const boundPercent = counts.total > 0 ? Math.round((counts.bound / counts.total) * 100) : 0;
 
   return (
-    <Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Button startIcon={<ArrowBackOutlined />} onClick={() => navigate(`/early-warning/screens/${screenId}`)}>
-            返回驾驶舱
-          </Button>
-          <Typography variant="h6">OPC 参数绑定</Typography>
-        </Stack>
-        <Stack direction="row" spacing={1}>
-          <Button startIcon={<DownloadOutlined />} disabled={busy} onClick={handleDownload}>下载模板</Button>
-          <Button
-            component="label"
-            startIcon={busy ? <CircularProgress size={14} /> : <UploadOutlined />}
-            disabled={busy}
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: '#071521' }}>
+      <Box
+        component="header"
+        sx={{
+          px: { xs: 1.5, sm: 3 },
+          py: 1.25,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+          flexShrink: 0,
+        }}
+      >
+        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap" sx={{ maxWidth: 1600, mx: 'auto' }}>
+          <Stack direction="row" alignItems="center" spacing={1.25}>
+            <Button
+              size="small"
+              component={Link}
+              to={'/early-warning/screens/' + encodeURIComponent(screenId)}
+              startIcon={<ArrowBackOutlined fontSize="small" />}
+            >
+              返回驾驶舱
+            </Button>
+            <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
+            <Typography variant="h6" component="h1" sx={{ fontSize: '1.05rem', fontWeight: 500, lineHeight: 1.2 }}>
+              点位配置
+            </Typography>
+          </Stack>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={showScenes ? 'scenes' : 'bindings'}
+            onChange={(_, value) => { if (value) openView(value); }}
+            aria-label="配置视图切换"
           >
-            上传预览
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".xlsx"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void handlePreview(file);
-                event.target.value = '';
+            <ToggleButton value="bindings" disabled={busy} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+              <TuneOutlined fontSize="small" />
+              点位维护
+            </ToggleButton>
+            <ToggleButton value="scenes" disabled={busy} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+              <SettingsOutlined fontSize="small" />
+              场景配置
+              {!showScenes && counts.unconfiguredSceneCount > 0 && (
+                <Box
+                  component="span"
+                  sx={{
+                    ml: 0.25,
+                    px: 0.75,
+                    borderRadius: 1,
+                    bgcolor: 'rgba(255, 167, 38, 0.16)',
+                    color: 'warning.main',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {counts.unconfiguredSceneCount}
+                </Box>
+              )}
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+      </Box>
+
+      <Box sx={{ flex: 1, overflow: 'auto', px: { xs: 1.5, sm: 3 }, py: 2, boxSizing: 'border-box' }}>
+        <Stack spacing={2} sx={{ maxWidth: 1600, mx: 'auto' }}>
+          {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+
+          {showScenes ? (
+            <ScreenSceneConfiguration
+              screenId={screenId}
+              highlightScene={focusScene}
+              onPublished={() => {
+                setPreview(null);
+                setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.delete('view');
+                  next.delete('scene');
+                  next.delete('batch');
+                  return next;
+                });
+                void refreshBindings();
               }}
             />
-          </Button>
-          {preview?.batchId && (
-            <Button variant="contained" disabled={busy} onClick={() => void handleApply(preview.batchId!)}>
-              应用绑定
-            </Button>
-          )}
-          {hasActiveBatch && (
+          ) : (
             <>
-              <Button disabled={busy} onClick={() => void handleQueryBatch()}>查询批次</Button>
-              <Button startIcon={<UndoOutlined />} disabled={busy} onClick={() => void handleRestorePreview()}>
-                预览回退
-              </Button>
+              {inventory.data && (
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    px: 2,
+                    py: 1.25,
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
+                  }}
+                >
+                  <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} flexWrap="wrap">
+                    <ToggleButtonGroup
+                      size="small"
+                      exclusive
+                      value={statusFilter}
+                      onChange={(_, value: StatusFilter | null) => {
+                        if (value) changeParam('status', value === 'all' ? null : value);
+                      }}
+                      aria-label="绑定状态筛选"
+                    >
+                      <ToggleButton value="all" sx={{ px: 1.5, py: 0.5 }}>
+                        全部 ({counts.total})
+                      </ToggleButton>
+                      <ToggleButton value="bound" sx={{ px: 1.5, py: 0.5 }}>
+                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'success.main', mr: 0.75 }} />
+                        已绑定 ({counts.bound})
+                      </ToggleButton>
+                      <ToggleButton value="unbound" sx={{ px: 1.5, py: 0.5 }}>
+                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'text.secondary', mr: 0.75 }} />
+                        未绑定 ({counts.unbound})
+                      </ToggleButton>
+                      <ToggleButton value="issue" sx={{ px: 1.5, py: 0.5 }}>
+                        <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'warning.main', mr: 0.75 }} />
+                        异常 ({counts.issue})
+                      </ToggleButton>
+                    </ToggleButtonGroup>
+
+                    <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 180 }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                        已绑定 <Box component="span" sx={{ color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>{counts.bound} / {counts.total}</Box>
+                      </Typography>
+                      <LinearProgress
+                        variant="determinate"
+                        value={boundPercent}
+                        color={boundPercent === 100 ? 'success' : 'primary'}
+                        aria-label="点位绑定进度"
+                        sx={{ width: 96, height: 6, borderRadius: 3, bgcolor: 'rgba(158, 182, 201, 0.16)' }}
+                      />
+                      <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', minWidth: 32, textAlign: 'right' }}>
+                        {boundPercent}%
+                      </Typography>
+                    </Stack>
+                  </Stack>
+                </Paper>
+              )}
+
+              {inventory.data && counts.unconfiguredSceneCount > 0 && (
+                <Alert
+                  severity="info"
+                  action={
+                    <Button color="inherit" size="small" disabled={busy} onClick={() => openView('scenes')}>
+                      前往场景配置
+                    </Button>
+                  }
+                >
+                  有 {counts.unconfiguredSceneCount} 个场景尚未配置资产与参数模板，需先在「场景配置」中完成映射。
+                </Alert>
+              )}
+
+              <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: '1 1 auto' }}>
+                  <TextField
+                    select
+                    size="small"
+                    label="画面分区"
+                    value={section || 'all'}
+                    sx={{ minWidth: 156 }}
+                    onChange={(event) => changeParam('section', event.target.value === 'all' ? null : event.target.value)}
+                  >
+                    <MenuItem value="all">全部分区</MenuItem>
+                    {section && !sections.includes(section) && <MenuItem value={section}>{sectionNames[section] || section}</MenuItem>}
+                    {sections.map((key) => <MenuItem key={key} value={key}>{sectionNames[key]}</MenuItem>)}
+                  </TextField>
+
+                  <TextField
+                    size="small"
+                    placeholder="搜索参数、资产或 Tag"
+                    aria-label="搜索参数、资产或 Tag"
+                    value={search}
+                    sx={{ minWidth: { xs: 200, sm: 260 } }}
+                    onChange={(event) => changeParam('q', event.target.value || null, true)}
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <SearchOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
+                          </InputAdornment>
+                        ),
+                        endAdornment: search ? (
+                          <InputAdornment position="end">
+                            <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
+                              <CloseOutlined fontSize="small" />
+                            </IconButton>
+                          </InputAdornment>
+                        ) : undefined,
+                      },
+                    }}
+                  />
+
+                  {hasFilters && (
+                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                      <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
+                        匹配 {rows.length} / {counts.total}
+                      </Typography>
+                      <Button size="small" onClick={clearFilters}>重置筛选</Button>
+                    </Stack>
+                  )}
+                </Stack>
+
+                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                  {selectedKeys.length > 0 && (
+                    <>
+                      <Typography variant="body2" color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        已选 {selectedKeys.length} 项
+                      </Typography>
+                      <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>
+                        取消选择
+                      </Button>
+                    </>
+                  )}
+                  <Tooltip title="刷新清单">
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label="刷新清单"
+                        disabled={busy || inventory.isFetching}
+                        onClick={() => void inventory.refetch()}
+                        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+                      >
+                        <RefreshOutlined fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<DownloadOutlined fontSize="small" />}
+                    disabled={busy}
+                    onClick={() => download(selectedKeys.length > 0 ? selectedKeys : undefined)}
+                  >
+                    {selectedKeys.length > 0 ? `导出所选 (${selectedKeys.length})` : '下载分区模板'}
+                  </Button>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    size="small"
+                    startIcon={<UploadOutlined fontSize="small" />}
+                    component="label"
+                    role={undefined}
+                    tabIndex={-1}
+                    disabled={busy}
+                    sx={{ '&:focus-within': { outline: '2px solid currentColor', outlineOffset: 2 } }}
+                  >
+                    上传预览
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      disabled={busy}
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) upload(file);
+                      }}
+                    />
+                  </Button>
+                </Stack>
+              </Stack>
+
+              {showBatch && (
+                <Paper
+                  component="section"
+                  variant="outlined"
+                  sx={{
+                    p: 2,
+                    borderColor: 'divider',
+                    borderLeftWidth: 3,
+                    borderLeftColor: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)),
+                  }}
+                >
+                  <Stack spacing={1.5}>
+                    <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                      <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap">
+                        <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500 }}>
+                          {batch ? '绑定批次' : '上传预览'}
+                        </Typography>
+                        {batch && (
+                          <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', overflowWrap: 'anywhere' }}>
+                            {batch}
+                          </Typography>
+                        )}
+                        <Typography variant="body2" sx={{ color: bindingStatusColor(status || (matchingPreview ? 'previewed' : undefined)) }}>
+                          {status ? bindingStatus(status) : matchingPreview ? '待应用' : '查询批次状态'}
+                        </Typography>
+                        {diff && diff.length > 0 && (
+                          <Typography variant="caption" color="text.secondary">
+                            共 {diff.length} 项（通过 {diffPassCount}{diffIssueCount > 0 ? ` · 未通过 ${diffIssueCount}` : ''}）
+                          </Typography>
+                        )}
+                      </Stack>
+                      <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+                        {batch && (
+                          <Button size="small" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>
+                            查询批次
+                          </Button>
+                        )}
+                        {status === 'applied' && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={busy}
+                            onClick={() => void run(
+                              async () => receivePreview(await restoreBindingImport(screenId, batch)),
+                              '无法生成回退预览',
+                            )}
+                          >
+                            预览回退
+                          </Button>
+                        )}
+                        {canApply && (
+                          <Button size="small" variant="contained" disableElevation disabled={busy} onClick={apply}>
+                            应用绑定
+                          </Button>
+                        )}
+                        <Button size="small" color="inherit" disabled={busy} onClick={closeBatch}>关闭</Button>
+                      </Stack>
+                    </Stack>
+                    {receipt.isError && <Alert severity="error">{screenRequestError(receipt.error, '无法查询批次状态')}</Alert>}
+                    {canApply && (
+                      <Typography variant="body2" color="text.secondary">
+                        应用后，引用这些 Equipment 参数的驾驶舱将立即使用新绑定。
+                      </Typography>
+                    )}
+                    {diff && <BindingDiffTable rows={diff} />}
+                  </Stack>
+                </Paper>
+              )}
+
+              {inventory.isError && <Alert severity="error">{screenRequestError(inventory.error, '无法读取绑定清单')}</Alert>}
+              {inventory.isPending && <Typography role="status" color="text.secondary">正在读取绑定清单…</Typography>}
+              {inventory.data && (
+                <Paper variant="outlined" sx={{ borderColor: 'divider', overflow: 'hidden' }}>
+                  <BindingRequirementsTable
+                    rows={rows}
+                    sectionNames={sectionNames}
+                    disabled={busy}
+                    hasFilters={hasFilters}
+                    selectedKeys={selectedKeys}
+                    onToggleSelect={toggleSelect}
+                    onToggleSelectAll={toggleSelectAll}
+                    onClearFilters={clearFilters}
+                    onConfigureScene={(sceneKey) => openView('scenes', sceneKey)}
+                    onEdit={(row) => {
+                      setError('');
+                      closeBatch();
+                      setPointRevision(inventory.data.bindingRevision!);
+                      setPoint(row);
+                    }}
+                  />
+                </Paper>
+              )}
             </>
           )}
+
+          {point && (
+            <PointBindingDialog
+              screenId={screenId}
+              point={point}
+              bindingRevision={pointRevision}
+              onClose={() => setPoint(null)}
+              onPreview={receivePreview}
+            />
+          )}
         </Stack>
-      </Stack>
-
-      {error && <Alert severity="error">{error}</Alert>}
-      {notice && <Alert severity="info">{notice}</Alert>}
-      {!preview && !receipt && (
-        <Alert severity="info">
-          下载模板后按行填写 Tag 列（资产下唯一名称或 id:编号），上传预览确认差异后应用。
-          空白保留当前绑定；应用前运行绑定保持不变。
-        </Alert>
-      )}
-
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        <Table size="small" stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableCell>行</TableCell>
-              <TableCell>场景</TableCell>
-              <TableCell>资产路径</TableCell>
-              <TableCell>参数</TableCell>
-              <TableCell>名称</TableCell>
-              <TableCell>单位</TableCell>
-              <TableCell>状态</TableCell>
-              <TableCell>当前 Tag</TableCell>
-              <TableCell>目标 Tag</TableCell>
-              <TableCell>问题</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row, index) => (
-              <TableRow key={`${row.referenceKey}-${index}`}>
-                <TableCell>{row.row || index + 1}</TableCell>
-                <TableCell>{row.scenes}</TableCell>
-                <TableCell>{row.assetPath}</TableCell>
-                <TableCell>{row.parameterKey}</TableCell>
-                <TableCell>{row.label}</TableCell>
-                <TableCell>{row.unit}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={STATUS_LABELS[row.status ?? ''] ?? row.status ?? '—'}
-                    color={row.status === 'bound' ? 'success' : row.issueCode ? 'error' : 'default'}
-                    variant="outlined"
-                  />
-                </TableCell>
-                <TableCell>{row.currentTagName ?? row.currentTagId ?? '—'}</TableCell>
-                <TableCell>{row.targetTagName ?? row.targetTagId ?? '—'}</TableCell>
-                <TableCell>{issueLabel(row.issueCode)}</TableCell>
-              </TableRow>
-            ))}
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={10} align="center">
-                  <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                    尚无预览结果。
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Paper>
+      </Box>
     </Box>
   );
 }

@@ -16,8 +16,11 @@ internal static class SourceReads
             .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group
                 .SelectMany(scene => template.ParameterKeysForScene(scene.SceneKey))
                 .Distinct(StringComparer.Ordinal).ToArray());
-        return ByKeyAsync(keys.Keys, async (group, token) =>
-            (await bindings.ResolveBatchAsync(group.TemplateId, [group.AssetId], keys[group], token)).Assets, ct);
+        return ByKeyAsync<(int AssetId, int TemplateId), EquipmentBatchAsset>(keys.Keys, async (group, token) =>
+        {
+            var result = await bindings.ResolveBatchAsync(group.TemplateId, [group.AssetId], keys[group], token);
+            return result.Assets.Select(asset => asset with { TemplateName = result.TemplateName }).ToArray();
+        }, ct);
     }
 
     private static async Task<IReadOnlyDictionary<TKey, SourceResult<T>>> ByKeyAsync<TKey, T>(

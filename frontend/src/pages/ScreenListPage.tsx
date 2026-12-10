@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EarlyWarningBrand } from '../components/EarlyWarningBrand';
+import { CreatePlatformScreenDialog } from './CreatePlatformScreenDialog';
 import factoryOverview from '../../assets/factory-overview.webp';
 import {
   Button,
@@ -211,11 +212,10 @@ export default function ScreenListPage() {
             <p>{isMock ? 'Mock 演示' : getMockPointAllowlist().size > 0 ? '联调' : '现场数据'} · {filteredScreens.length} 个驾驶舱</p>
           </div>
           <Stack direction="row" spacing={1}>
-            {isMock && (
-              <Button variant="contained" disableElevation startIcon={<AddOutlined />} onClick={() => setCreateOpen(true)}>
-                新建驾驶舱
-              </Button>
-            )}
+            <Button variant="contained" disableElevation startIcon={<AddOutlined />}
+              disabled={loading || Boolean(loadError)} onClick={() => setCreateOpen(true)}>
+              新建驾驶舱
+            </Button>
           </Stack>
         </div>
 
@@ -321,7 +321,7 @@ export default function ScreenListPage() {
                   <TableCell>状态</TableCell>
                   {isMock && <TableCell>范围</TableCell>}
                   <TableCell>更新时间</TableCell>
-                  {isMock && <TableCell align="right">操作</TableCell>}
+                  <TableCell align="right">操作</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -334,13 +334,19 @@ export default function ScreenListPage() {
                     <TableCell>{statusLabel(screen)}</TableCell>
                     {isMock && <TableCell>{screen.zoneCount} 区 · {screen.unitCount} 单元</TableCell>}
                     <TableCell>{new Date(screen.updatedAt).toLocaleString('zh-CN')}</TableCell>
-                    {isMock && <TableCell align="right">
-                      <Tooltip title="更多操作">
-                        <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label={`操作 ${screen.name}`}>
-                          <MoreVertOutlined fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </TableCell>}
+                    <TableCell align="right">
+                      {isMock ? (
+                        <Tooltip title="更多操作">
+                          <IconButton size="small" onClick={(e) => handleMenuOpen(e, screen)} aria-label={`操作 ${screen.name}`}>
+                            <MoreVertOutlined fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      ) : (
+                        <Button size="small" onClick={() => navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`)}>
+                          点位配置
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -379,7 +385,8 @@ export default function ScreenListPage() {
         </MenuItem>
       </Menu>
 
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
+      {!isMock && createOpen && <CreatePlatformScreenDialog onClose={() => setCreateOpen(false)} />}
+      <Dialog open={isMock && createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>新建预警驾驶舱</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>

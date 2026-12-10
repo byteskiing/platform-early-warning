@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { focusManager, useQuery } from '@tanstack/react-query';
 import type { KeyPointConfig, RuntimeCardView, RuntimePointStatus, RuntimePointView, ScreenSummaryDto } from '@/contracts/data-source.contract';
 import { SwaggerException, type RuntimeConfiguration } from '@/providers/generated/early-warning-api-client';
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
@@ -73,18 +73,7 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
   useLayoutEffect(() => {
     const ids = subscriptionTagIds(primaryKey);
     if (!screenId || ids.length === 0) return;
-    const request = new AbortController();
-    let stop: (() => Promise<void>) | undefined;
-    void compositeDataProvider.startOpcStream([], ids, request.signal).then((dispose) => {
-      if (!request.signal.aborted) stop = dispose;
-      else void dispose();
-    }).catch(() => {
-      if (!request.signal.aborted) useEarlyWarningStore.getState().setTransportStatus('disconnected');
-    });
-    return () => {
-      request.abort();
-      void stop?.();
-    };
+    return subscribeScreenPoints(ids, !isStandaloneMock);
   }, [screenId, primaryKey]);
 
   useLayoutEffect(() => {
@@ -106,6 +95,35 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
     status: runtime ? 'ready' : query.isPending && screenId ? 'loading' : 'unavailable',
     runtime,
     error: query.isError ? screenRequestError(query.error, '无法读取驾驶舱运行配置') : undefined,
+  };
+}
+
+export function subscribeScreenPoints(ids: number[], retryOnDisconnect: boolean) {
+  const request = new AbortController();
+  let starting = false;
+  let stop: (() => Promise<void>) | undefined;
+  async function connect() {
+    if (request.signal.aborted || starting) return;
+    starting = true;
+    try {
+      stop = await compositeDataProvider.startOpcStream([], ids, request.signal);
+      if (request.signal.aborted) await stop();
+    } catch {
+      if (!request.signal.aborted) useEarlyWarningStore.getState().setTransportStatus('disconnected');
+    } finally {
+      starting = false;
+    }
+  }
+  const retry = () => {
+    // SignalR handles 'reconnecting'. Only take over after it gives up or the initial start fails.
+    if (focusManager.isFocused() && useEarlyWarningStore.getState().transportStatus === 'disconnected') void connect();
+  };
+  void connect();
+  const timer = retryOnDisconnect ? setInterval(retry, CONFIG_REFRESH_INTERVAL_MS) : undefined;
+  return () => {
+    clearInterval(timer);
+    request.abort();
+    void stop?.();
   };
 }
 

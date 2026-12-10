@@ -240,7 +240,7 @@ describe('CompositeDataProvider startup sources', () => {
     const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider, source: 'mock' });
     const stop = await composite.startOpcStream([], [42]);
     await composite.listScreens();
-    await composite.refreshWarnings('gas');
+    await composite.refreshDemoWarnings('gas');
     await composite.loadAgentRun('plant', 'gas', false);
     expect(mock.provider.subscribeOpc).toHaveBeenCalledOnce();
     expect(mock.provider.listScreens).toHaveBeenCalledOnce();

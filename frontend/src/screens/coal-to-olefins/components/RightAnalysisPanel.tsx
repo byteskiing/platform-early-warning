@@ -10,6 +10,8 @@ interface RightAnalysisPanelProps {
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
+  activeWarningCount: number;
+  warningIssue?: string;
   diagnosisWarning: WarningEventDto | null;
   hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
@@ -77,6 +79,8 @@ export function RightAnalysisPanel({
   selectedUnit,
   alertActive,
   activeWarning,
+  activeWarningCount,
+  warningIssue,
   diagnosisWarning,
   hazardEventContext,
   agentRun,
@@ -136,17 +140,21 @@ export function RightAnalysisPanel({
       )}
 
       {level === 'factory' ? (
-        <FactoryRiskPanel />
+        <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} />
       ) : level === 'plant' ? (
-        <PlantOverviewPanel
-          selectedUnit={selectedUnit}
-          alertActive={alertActive}
-          activeWarning={activeWarning}
-        />
+        <>
+          {warningIssue && <p role="status">{warningIssue}</p>}
+          <PlantOverviewPanel
+            selectedUnit={selectedUnit}
+            alertActive={alertActive}
+            activeWarning={activeWarning}
+          />
+        </>
       ) : (
         <UnitDiagnosisPanel
           alertActive={diagnosisWarning?.status === 'active'}
           activeWarning={diagnosisWarning}
+          warningIssue={warningIssue}
           hazardEventContext={hazardEventContext}
           visibleStep={visibleAnalysisStep}
           showRecovered={showRecoveredAnalysis}

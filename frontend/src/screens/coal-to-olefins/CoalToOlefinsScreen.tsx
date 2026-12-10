@@ -9,6 +9,7 @@ import type {
 } from '../../contracts/scene-controller.contract';
 import { compositeDataProvider } from '../../providers/compositeDataProvider';
 import { runtimePointRows, type ScreenRuntimeView } from '../../providers/screenRuntime';
+import { useScreenWarnings } from '../../providers/useScreenWarnings';
 import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
 import { CenterTwinStage } from './components/CenterTwinStage';
 import { CockpitTopbar } from './components/CockpitTopbar';
@@ -29,8 +30,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 }) {
   void screenName;
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
-  const warnings = useEarlyWarningStore((s) => s.warnings);
-  const activeWarning = useEarlyWarningStore((s) => s.activeWarning);
   const agentRunFromStore = useEarlyWarningStore((s) => s.agentRun);
   const selectedUnit = useEarlyWarningStore((s) => s.selectedUnit);
   const focusLevel = useEarlyWarningStore((s) => s.focusLevel);
@@ -55,13 +54,14 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const [diagnosisStartedAt, setDiagnosisStartedAt] = useState<number | null>(null);
   const [diagnosisStep, setDiagnosisStep] = useState(0);
   const [expandedRecordKey, setExpandedRecordKey] = useState<string | null>(null);
-  const [warningIssue, setWarningIssue] = useState<string>();
   const diagnosisTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  const alertActive = activeWarning !== null && activeWarning.status === 'active';
 
   const keyPoints = useMemo(() => runtimePointRows(runtime?.runtime ?? null), [runtime?.runtime]);
   const version = runtime?.runtime?.activeVersion;
+  const { warnings, issue: warningIssue } = useScreenWarnings(screenId, version);
+  const activeWarnings = warnings.filter((warning) => warning.status === 'active');
+  const activeWarning = activeWarnings[0] ?? null;
+  const alertActive = activeWarning !== null;
   const demoWarning = isStandaloneMock;
   const demoAgent = isStandaloneMock;
   const diagnosisWarning = demoWarning
@@ -69,17 +69,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     : unitHazard(warnings, selectedUnit, selectedEquipCode);
   const recordKey = diagnosisWarning && `${screenId}/${version}/${diagnosisWarning.id}`;
   const showRecoveredAnalysis = recordKey !== null && expandedRecordKey === recordKey;
-  useEffect(() => {
-    if (!screenId || (!demoWarning && version == null)) return;
-    const controller = new AbortController();
-    setWarningIssue(undefined);
-    useEarlyWarningStore.getState().setWarnings([]);
-    void compositeDataProvider.refreshWarnings(undefined, screenId, version, controller.signal).catch(() => {
-      if (!controller.signal.aborted) setWarningIssue('无法读取预警记录');
-    });
-    return () => controller.abort();
-  }, [screenId, version]);
-
   useEffect(() => {
     if (demoAgent) void compositeDataProvider.loadAgentRun(focusLevel, selectedUnit, alertActive).catch(() => undefined);
   }, [focusLevel, selectedUnit, alertActive, demoAgent]);
@@ -189,7 +178,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     >
       <main className="app-shell">
         <CockpitTopbar
-          alertActive={alertActive}
+          activeWarningCount={activeWarnings.length}
+          warningIssue={warningIssue}
           transportStatus={transportStatus}
           onBack={onBack}
           dataIssue={runtime?.error}
@@ -235,6 +225,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               selectedUnit={selectedUnit}
               alertActive={alertActive}
               activeWarning={activeWarning}
+              activeWarningCount={activeWarnings.length}
+              warningIssue={warningIssue}
               diagnosisWarning={diagnosisWarning}
               hazardEventContext={!demoWarning && screenId && version != null ? { screenId, version } : undefined}
               agentRun={effectiveAgentRun}

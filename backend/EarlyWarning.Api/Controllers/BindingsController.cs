@@ -54,14 +54,32 @@ public sealed class BindingsController(
             .Select(hazard => new HazardChoice(hazard.Id, hazard.Name, hazard.Code, hazard.IsEnabled)).ToArray();
     }
 
+    [HttpGet("options/scenes")]
+    public Task<SceneConfigurationOptions> SceneOptions(Guid id, CancellationToken ct) =>
+        bindings.SceneOptionsAsync(id, ct);
+
+    [HttpGet("opc-bindings/requirements")]
+    public Task<PointRequirements> Requirements(Guid id, CancellationToken ct) =>
+        bindings.PointRequirementsAsync(id, ct);
+
+    [HttpGet("opc-bindings/options/{referenceKey}/tags")]
+    public Task<IReadOnlyList<PointTagChoice>> PointTags(Guid id, string referenceKey, [FromQuery] string? query, CancellationToken ct) =>
+        bindings.PointTagsAsync(id, referenceKey, query, ct);
+
+    [HttpPost("opc-bindings/preview-point")]
+    public Task<BindingImportPreview> PreviewPoint(Guid id, PointBindingInput input, CancellationToken ct) =>
+        bindings.PreviewPointAsync(id, input, ct);
+
     // ---- OPC import ----
 
     /// <summary>Downloads the parameter workbook generated from the packed declaration and the current scene bindings.</summary>
     [HttpGet("opc-bindings/template")]
     [Produces(Xlsx)]
-    public async Task<FileContentResult> Template(Guid id, CancellationToken ct)
+    public async Task<FileContentResult> Template(Guid id, [FromQuery(Name = "referenceKey")] string[]? referenceKeys, CancellationToken ct)
     {
-        return File(await bindings.ExportImportAsync(id, ct), Xlsx, "opc-parameter-bindings.xlsx");
+        var hasSelection = referenceKeys?.Any(key => !string.IsNullOrWhiteSpace(key)) == true;
+        var fileName = hasSelection ? "opc-parameter-bindings-selected.xlsx" : "opc-parameter-bindings.xlsx";
+        return File(await bindings.ExportImportAsync(id, ct, referenceKeys), Xlsx, fileName);
     }
 
     /// <summary>Uploads a filled workbook; valid rows stage an Equipment batch, the runtime keeps its current bindings.</summary>

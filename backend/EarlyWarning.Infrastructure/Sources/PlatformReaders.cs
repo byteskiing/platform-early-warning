@@ -17,6 +17,9 @@ public sealed class EquipmentCatalogClient(HttpClient http) : IEquipmentCatalog
     public Task<EquipmentAsset> GetAssetAsync(int id, CancellationToken ct) =>
         Upstream.GetAsync<EquipmentAsset>(http, $"api/v1/equipment/assets/{id}", "Equipment", ct);
 
+    public async Task<IReadOnlyList<EquipmentParameterTemplate>> GetParameterTemplatesAsync(CancellationToken ct) =>
+        await Upstream.GetAsync<EquipmentParameterTemplate[]>(http, "api/v1/equipment/parameter-catalog/templates", "Equipment", ct);
+
     public async Task<IReadOnlyList<EquipmentTag>> GetTagsAsync(int assetId, CancellationToken ct) =>
         await Upstream.GetAsync<EquipmentTag[]>(http, $"api/v1/equipment/opc/assets/{assetId}/tags", "Equipment", ct);
 }

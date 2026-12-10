@@ -3,7 +3,8 @@ import { ArrowLeft, Bell } from 'lucide-react';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
 interface CockpitTopbarProps {
-  alertActive: boolean;
+  activeWarningCount: number;
+  warningIssue?: string;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
   hasMockPoints: boolean;
@@ -12,13 +13,16 @@ interface CockpitTopbarProps {
 }
 
 export function CockpitTopbar({
-  alertActive,
+  activeWarningCount,
+  warningIssue,
   transportStatus,
   onBack,
   onToggleAlert,
   hasMockPoints,
   dataIssue,
 }: CockpitTopbarProps) {
+  const warningLabel = activeWarningCount ? `当前隐患 ${activeWarningCount} 条` : '无当前隐患';
+  const notice = warningIssue ? [activeWarningCount ? warningLabel : null, warningIssue].filter(Boolean).join(' · ') : warningLabel;
   return (
     <header className="topbar">
       <div className="brand">
@@ -47,11 +51,11 @@ export function CockpitTopbar({
           className="top-icon-btn"
           onClick={onToggleAlert}
           disabled={!onToggleAlert}
-          aria-label={alertActive ? '通知，1 条当前隐患，点击切换' : onToggleAlert ? '通知，无当前隐患，点击触发模拟预警' : '通知，无当前隐患'}
-          title={alertActive ? '当前存在工艺预警（点击恢复）' : onToggleAlert ? '点击触发氧煤比预警演练' : '无当前隐患'}
+          aria-label={`通知，${notice}`}
+          title={onToggleAlert ? (activeWarningCount ? '点击恢复模拟预警' : '点击触发氧煤比预警演练') : notice}
         >
           <Bell size={16} />
-          {alertActive && <i>1</i>}
+          {activeWarningCount > 0 && <i>{activeWarningCount}</i>}
         </button>
 
         <div className="operator">

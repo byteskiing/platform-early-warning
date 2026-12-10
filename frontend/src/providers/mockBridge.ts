@@ -28,8 +28,8 @@ export async function loadMockProvider(): Promise<MockProvider> {
 
   provider = {
     kind: 'mock',
-    subscribeOpc: (assetIds, tagIds, onBatch, onStatus) =>
-      subscribeSignalROpc(base + '/hubs/opc', assetIds, tagIds, onBatch, onStatus),
+    subscribeOpc: (assetIds, tagIds, onBatch, onStatus, signal) =>
+      subscribeSignalROpc(base + '/hubs/opc', assetIds, tagIds, onBatch, onStatus, undefined, signal),
     queryHistory: (input, signal) => request('/api/v1/opc/history/query', { ...json('POST', input), signal }),
     listScreens: (signal) => request(screens, { signal }),
     createScreen: (input) => request(screens, json('POST', input)),

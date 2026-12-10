@@ -4,10 +4,12 @@ using OPC.Shared.Models;
 namespace EarlyWarning.Application;
 
 public sealed record EquipmentAsset(int Id, int? ParentId, string Code, string? NameZh, string? NameEn,
-    bool IsEnabled, DateTime? RetiredAt, string? ScopeCode)
+    bool IsEnabled, DateTime? RetiredAt, string? ScopeCode, string? AssetNodeTypeCode = null)
 {
     public bool IsActive => IsEnabled && RetiredAt is null;
 }
+
+public sealed record EquipmentParameterTemplate(int Id, string Name, bool IsEnabled, string? TargetAssetNodeTypeCode = null);
 
 public sealed record EquipmentTag(int Id, int AssetId, int? OpcServerId, string Name, string? Address,
     string DataType, string AccessMode, string? EngineeringUnits, bool IsActive, string CollectionMode);
@@ -79,7 +81,8 @@ public sealed record EquipmentResolvedParameter(int TemplateItemId, string Key, 
     int? TagAssetNodeId, string? TagAddress);
 
 public sealed record EquipmentBatchAsset(int AssetNodeId, string? AssetCode, string? Error,
-    IReadOnlyList<EquipmentResolvedParameter> Parameters, int? BindingId = null, DateTime? BindingUpdatedAt = null);
+    IReadOnlyList<EquipmentResolvedParameter> Parameters, int? BindingId = null, DateTime? BindingUpdatedAt = null,
+    string? TemplateName = null);
 
 public sealed record EquipmentBatchResolveResult(int TemplateId, string TemplateName, IReadOnlyList<EquipmentBatchAsset> Assets);
 

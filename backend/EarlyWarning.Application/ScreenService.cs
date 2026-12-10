@@ -15,6 +15,21 @@ public sealed class ScreenService(IScreenStore store, IScreenAccess access, IEqu
         return (await store.ListAsync(ct)).Where(screen => assetIds.Contains(screen.RootAssetId)).ToArray();
     }
 
+    public async Task<IReadOnlyList<AssetChoice>> RootAssetOptionsAsync(CancellationToken ct)
+    {
+        var assets = (await equipment.GetAssetsAsync(ct))
+            .Where(asset => asset.IsActive && !string.IsNullOrWhiteSpace(asset.ScopeCode));
+        var choices = new List<AssetChoice>();
+        foreach (var group in assets.GroupBy(asset => asset.ScopeCode!, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!await access.CanAccessAsync(group.Key, null, edit: true, ct))
+                continue;
+            choices.AddRange(group.Select(asset => new AssetChoice(asset.Id, asset.ParentId, asset.Code,
+                asset.NameZh ?? asset.NameEn ?? asset.Code, asset.AssetNodeTypeCode)));
+        }
+        return choices.OrderBy(choice => choice.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public async Task<ScreenDetail> CreateAsync(string name, string? description, int rootAssetId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200 || description?.Length > 1000 || rootAssetId <= 0)

@@ -16,7 +16,12 @@ public sealed class ScreensController(ScreenService screens, CockpitQueries quer
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
     public Task<IReadOnlyList<ScreenSummary>> List(CancellationToken ct) => screens.ListAsync(ct);
 
+    [HttpGet("options/root-assets")]
+    [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Write)]
+    public Task<IReadOnlyList<AssetChoice>> RootAssets(CancellationToken ct) => screens.RootAssetOptionsAsync(ct);
+
     [HttpPost]
+    [ProducesResponseType(typeof(ScreenDetail), StatusCodes.Status201Created)]
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Write)]
     public async Task<ActionResult<ScreenDetail>> Create(CreateScreenRequest request, CancellationToken ct)
     {
