@@ -39,11 +39,11 @@ export default function ScreenViewerPage() {
   const runtime = useScreenRuntime(screen);
 
   if (runtime.status === 'loading') {
-    return <div className="ew-route-state"><CircularProgress size={28} aria-label="正在加载驾驶舱配置" /></div>;
+    return <div className="ew-route-state ew-cockpit-host"><CircularProgress size={28} aria-label="正在加载驾驶舱配置" /></div>;
   }
   if (runtime.status === 'unavailable') {
     return (
-      <div className="ew-route-state" role="status">
+      <div className="ew-route-state ew-cockpit-host" role="status">
         <h1>{runtime.error ?? '无法读取驾驶舱运行配置'}</h1>
         <Button startIcon={<ArrowBackOutlined />} onClick={handleBack}>返回驾驶舱列表</Button>
       </div>
@@ -52,6 +52,7 @@ export default function ScreenViewerPage() {
 
   return (
     <Box
+      className="ew-cockpit-host"
       sx={{
         width: '100%',
         height: '100%',
@@ -59,6 +60,8 @@ export default function ScreenViewerPage() {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
+        bgcolor: '#061421',
+        color: '#f3f7fa',
       }}
     >
       <Suspense

@@ -1,3 +1,14 @@
 {
-  "extends": "./tsconfig.json"
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/entry/EarlyWarningEntry": ["./src/StandaloneEarlyWarningModule.tsx"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "exclude": [
+    "src/entry/EarlyWarningEntry.tsx",
+    "src/EarlyWarningModule.tsx",
+    "src/workspace/**"
+  ]
 }

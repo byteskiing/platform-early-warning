@@ -5,6 +5,8 @@ const manager = vi.hoisted(() => ({
   signinSilent: vi.fn(),
   signinRedirect: vi.fn(),
   signinRedirectCallback: vi.fn(),
+  signoutRedirect: vi.fn(),
+  removeUser: vi.fn(),
 }));
 
 vi.mock('oidc-client-ts', () => ({
@@ -49,5 +51,33 @@ describe('Early Warning platform session', () => {
     await expect(Promise.all([finishPlatformSignIn(), finishPlatformSignIn()]))
       .resolves.toEqual(['/early-warning?view=list', '/early-warning?view=list']);
     expect(manager.signinRedirectCallback).toHaveBeenCalledOnce();
+  });
+
+  it('extracts profile info for active sessions and calls signoutRedirect on sign-out', async () => {
+    manager.getUser.mockResolvedValue({
+      access_token: 'tok-123',
+      expired: false,
+      profile: { name: '张三', preferred_username: 'zhangsan' },
+    });
+    manager.signoutRedirect.mockResolvedValue(undefined);
+    const {
+      getCachedPlatformAccessToken,
+      getPlatformSessionUser,
+      signOutPlatformSession,
+    } = await import('@/providers/platformSession');
+
+    const user = await getPlatformSessionUser();
+    expect(user).toEqual({
+      displayName: '张三',
+      username: 'zhangsan',
+      accessToken: 'tok-123',
+    });
+    expect(getCachedPlatformAccessToken()).toBe('tok-123');
+
+    await signOutPlatformSession();
+    expect(getCachedPlatformAccessToken()).toBeNull();
+    expect(manager.signoutRedirect).toHaveBeenCalledWith({
+      post_logout_redirect_uri: 'http://localhost:5199/early-warning/',
+    });
   });
 });

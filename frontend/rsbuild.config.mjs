@@ -53,6 +53,7 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     alias: {
       ...createWorkspaceSingletonAliases(WORKSPACE_ROOT),
       '@': path.resolve(__dirname, 'src'),
+      '@designer-common': path.resolve(__dirname, '../../designer-common/src'),
       // Production artifacts exclude the demo package entirely: the bridge
       // module itself is replaced by a stub, so neither the demo package nor
       // its import specifier reaches the bundle.

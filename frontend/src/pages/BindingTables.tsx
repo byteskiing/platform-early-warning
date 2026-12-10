@@ -1,4 +1,5 @@
 import { Box, Button, Checkbox, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import type { Ref } from 'react';
 import type { BindingImportRow, ImportRequirement } from '../providers/generated/early-warning-api-client';
 import { sceneDisplayName } from '../screens/coal-to-olefins/points';
@@ -47,8 +48,8 @@ const ISSUES: Record<string, string> = {
   no_binding_change: '当前绑定无变更', invalid_tag_reference: '无效的 Tag ID',
 };
 
-const headerCellSx = {
-  bgcolor: '#102a40',
+const headerCellSx = (theme: Theme) => ({
+  bgcolor: (theme as { platform?: { surface?: { panelSubtle?: string } } }).platform?.surface?.panelSubtle ?? theme.palette.action.hover,
   color: 'text.secondary',
   fontSize: '0.75rem',
   fontWeight: 500,
@@ -56,7 +57,7 @@ const headerCellSx = {
   borderBottom: '1px solid',
   borderColor: 'divider',
   py: 1,
-};
+});
 
 function StatusCell({ code }: { code?: string | null }) {
   const color = bindingStatusColor(code);
@@ -101,7 +102,7 @@ export function BindingRequirementsTable({
       <Table size="small" stickyHeader aria-label="当前点位绑定" sx={{ minWidth: 960 }}>
         <TableHead>
           <TableRow>
-            <TableCell padding="checkbox" scope="col" sx={{ ...headerCellSx, width: 42 }}>
+            <TableCell padding="checkbox" scope="col" sx={(theme) => ({ ...headerCellSx(theme), width: 42 })}>
               <Checkbox
                 size="small"
                 checked={allVisibleSelected}

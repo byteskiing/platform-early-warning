@@ -63,16 +63,16 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
       <DialogContent dividers>
         <Stack spacing={2}>
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 1.5,
               borderRadius: 1,
-              bgcolor: '#081826',
+              bgcolor: (theme as { platform?: { surface?: { panelSubtle?: string } } }).platform?.surface?.panelSubtle ?? theme.palette.action.hover,
               border: '1px solid',
               borderColor: 'divider',
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
               gap: 1.25,
-            }}
+            })}
           >
             <Box>
               <Typography variant="caption" color="text.secondary" display="block">场景 / 资产</Typography>
@@ -133,13 +133,13 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
           {choices.isError && <Alert severity="error">{screenRequestError(choices.error, '无法查询候选 Tag')}</Alert>}
 
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 1.25,
               borderRadius: 1,
               border: '1px solid',
               borderColor: 'divider',
-              bgcolor: '#081826',
-            }}
+              bgcolor: (theme as { platform?: { surface?: { panelSubtle?: string } } }).platform?.surface?.panelSubtle ?? theme.palette.action.hover,
+            })}
           >
             <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} flexWrap="wrap">
               <Button
