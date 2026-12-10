@@ -8,7 +8,7 @@ import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
 import { isStandaloneMock } from '../providers/runtimeConfig';
 import { startPlatformSignIn } from '../providers/platformSession';
-import { shellScreenListUrl } from '../workspace/screenNavigation';
+import { shellScreenListUrl, resolveScreenRoute } from '../workspace/screenNavigation';
 
 const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefinsScreen'));
 
@@ -30,24 +30,33 @@ export default function ScreenViewerPage() {
   const [signInFailed, setSignInFailed] = useState(false);
 
   const screens = useEarlyWarningStore((state) => state.screens);
-  const matchedScreen = screens.find((item) => item.id === screenId);
+  const matchedScreen = resolveScreenRoute(screens, screenId);
+  const [settledSegment, setSettledSegment] = useState<string | null>(null);
+  const listSettled = Boolean(matchedScreen) || settledSegment === screenId;
 
   useEffect(() => {
     if (matchedScreen) return;
     const request = new AbortController();
-    void compositeDataProvider.listScreens(request.signal).catch(() => undefined);
+    void compositeDataProvider.listScreens(request.signal)
+      .catch(() => undefined)
+      .finally(() => {
+        if (!request.signal.aborted) setSettledSegment(screenId);
+      });
     return () => request.abort();
   }, [screenId, matchedScreen]);
 
   const template = listScreenTemplates().find((item) => item.templateKey === screenId);
+  // Hold the runtime call until the screen list settles so a template-key route
+  // never requests a cockpit for the raw segment and flashes a 404 state.
+  const pendingScreen = !matchedScreen && !listSettled;
   const screen = matchedScreen ?? {
     id: screenId,
     name: template?.label ?? screenId,
     templateKey: template?.templateKey,
   };
-  const runtime = useScreenRuntime(screen);
+  const runtime = useScreenRuntime(pendingScreen ? null : screen);
 
-  if (runtime.status === 'loading') {
+  if (pendingScreen || runtime.status === 'loading') {
     return <div className="ew-route-state ew-cockpit-host"><CircularProgress size={28} aria-label="正在加载驾驶舱配置" /></div>;
   }
   if (runtime.status === 'unavailable') {
