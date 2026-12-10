@@ -10,11 +10,10 @@ import {
   TwinSceneCallbacks,
 } from '../../../contracts/scene-controller.contract';
 import { PlantHighlightManager } from './core/plantHighlight';
+import { UnitHighlightManager, applySceneEmphasis } from './core/sceneEmphasis';
 import {
   HOME_DIST,
   HOME_TARGET,
-  PLANT_FOCUS_DIST,
-  PLANT_FOCUS_TARGET,
   UNIT_FRUSTUM,
   applyCameraForFocus,
   applyUnitCameraPreset,
@@ -26,13 +25,17 @@ import {
 } from './core/sceneLoopAndCameras';
 import { computeProjectedMarkers } from './core/sceneMarkers';
 import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
-import { applySubSceneVisibility, disposeTwinResources, syncCamerasViewport } from './core/sceneStateSync';
+import {
+  applySubSceneVisibility, disposeTwinResources, readSceneStats, syncCamerasViewport,
+} from './core/sceneStateSync';
 import { PlantSubScene, buildPlantSubScene } from './plant/plantZoneRegistry';
 import {
+  UNIT_CAMERA_PRESETS,
   UnitCameraPreset,
   UnitSubScene,
   buildUnitSubScene,
 } from './units/gasification/gasificationPipesAndParticles';
+import { UNIT_ZONE_CAMERAS } from './units/gasification/unitZoneIsolation';
 
 export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinSceneController {
   let container: HTMLElement | null = null;
@@ -43,6 +46,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let plant: PlantSubScene | null = null;
   let unit: UnitSubScene | null = null;
   const plantHighlight = new PlantHighlightManager();
+  const unitHighlight = new UnitHighlightManager();
 
   let resizeObserver: ResizeObserver | null = null;
   let rafId: number | null = null;
@@ -57,6 +61,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   const layers: SceneLayerVisibility = {
     equipment: true,
     pipeline: true,
+    steel: true,
     pads: false,
     flow: true,
     hazard: true,
@@ -85,45 +90,23 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   const mouseNDC = new THREE.Vector2(-2, -2);
   const raycaster = new THREE.Raycaster();
 
-  const stats: SceneTelemetryStats = {
-    drawCalls: 0,
-    triangles: 0,
-    geometries: 0,
-    textures: 0,
-    fps: 0,
-    paused: false,
-    disposed: false,
-  };
-
+  let stats = readSceneStats(null, 0, false, false);
   const emitStats = () => {
-    if (renderer) {
-      stats.drawCalls = renderer.info.render.calls;
-      stats.triangles = renderer.info.render.triangles;
-      stats.geometries = renderer.info.memory.geometries;
-      stats.textures = renderer.info.memory.textures;
-    }
-    stats.fps = currentFps;
-    stats.paused = userPaused || document.hidden;
-    stats.disposed = disposed;
+    stats = readSceneStats(renderer, currentFps, userPaused || document.hidden, disposed);
     callbacks.onStatsUpdate?.({ ...stats });
   };
 
   const syncVisibility = () => {
-    applySubSceneVisibility(plant, unit, layers, hazardActive, unitDetailLod, renderer);
+    applySubSceneVisibility(plant, unit, layers, hazardActive, unitDetailLod, renderer, focusLevel === 'unit' ? selectedUnit : null);
   };
 
   const applyEmphasisForLevel = () => {
-    if (!plant) return;
-    if (focusLevel === 'plant') {
-      plantHighlight.emphasize(plant, (hoveredTarget as GasificationUnitId) || 'plant');
-    } else if (focusLevel === 'factory') {
-      plantHighlight.clear(plant);
-    }
+    applySceneEmphasis(plant, unit, plantHighlight, unitHighlight, focusLevel, hoveredTarget);
   };
 
   const projectMarkers = () => {
     if (!callbacks.onMarkersProjected) return;
-    const activeCam = focusLevel === 'unit' ? unitCamera : plantCamera;
+    const activeCam = focusLevel === 'factory' ? plantCamera : unitCamera;
     if (!activeCam) return;
     const coords = computeProjectedMarkers(focusLevel, activeCam);
     const sig = JSON.stringify(coords);
@@ -163,12 +146,16 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       }
     }
 
-    if (focusLevel !== 'unit' && plant && plantCamera && controls && renderer) {
+    if (focusLevel === 'factory' && plant && plantCamera && controls && renderer) {
       focusing = stepPlantSceneFrame(plant, plantCamera, controls, goalTarget, goalDist, focusing, layers.flow, elapsed);
       projectMarkers();
       renderer.render(plant.scene, plantCamera);
-    } else if (focusLevel === 'unit' && unit && unitCamera && controls && renderer) {
-      unitDetailLod = stepUnitSceneFrame(unit, unitCamera, controls, dt, elapsed, layers.flow, layers.equipment, unitDetailLod);
+    } else if (focusLevel !== 'factory' && unit && unitCamera && controls && renderer) {
+      // 装置层级（气化装置全貌）与单元层级（分区聚焦）均渲染气化装置3D图
+      const gasZoneVisible = focusLevel !== 'unit' || selectedUnit === 'gas';
+      unitDetailLod = stepUnitSceneFrame(
+        unit, unitCamera, controls, dt, elapsed, layers.flow, layers.equipment, unitDetailLod, gasZoneVisible,
+      );
       projectMarkers();
       renderer.render(unit.scene, unitCamera);
     }
@@ -241,7 +228,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     hoveredTarget = null;
     if (plant) plant.hoverBox.visible = false;
     if (renderer) renderer.domElement.style.cursor = '';
-    if (focusLevel === 'plant') applyEmphasisForLevel();
+    applyEmphasisForLevel();
     callbacks.onHoverTarget?.(null);
   };
 
@@ -329,7 +316,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       anchorsDirty = true;
       lastInteractionAt = performance.now();
 
-      const camState = applyCameraForFocus(level, controls, plantCamera, unitCamera, goalTarget);
+      const camState = applyCameraForFocus(level, controls, plantCamera, unitCamera, goalTarget, selectedUnit);
       goalDist = camState.goalDist;
       focusing = camState.focusing;
 
@@ -342,7 +329,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     setHoveredTarget(targetId: string | null) {
       if (disposed) return;
       hoveredTarget = targetId;
-      if (focusLevel === 'plant') applyEmphasisForLevel();
+      applyEmphasisForLevel();
       lastInteractionAt = performance.now();
     },
 
@@ -370,6 +357,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       if (disposed) return;
       layers[layer] = visible;
       syncVisibility();
+      applyEmphasisForLevel();
       lastInteractionAt = performance.now();
     },
 
@@ -378,7 +366,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       const d = unit.devs[equipCode];
       d.state = mode;
       if (typeof clipZ === 'number') d.clip = clipZ;
-      unit.refreshInspection(unitDetailLod, layers.equipment);
+      unit.refreshInspection(unitDetailLod, layers.equipment, focusLevel !== 'unit' || selectedUnit === 'gas');
       unit.intPtsGroup.visible = unit.devs.R1201.state === 'interior' && layers.flow;
       if (renderer) renderer.shadowMap.needsUpdate = true;
       lastInteractionAt = performance.now();
@@ -394,10 +382,21 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
     resetView() {
       if (disposed) return;
-      if (focusLevel === 'unit') controller.focusCameraPreset('overview');
-      else {
-        goalTarget.copy(focusLevel === 'plant' ? PLANT_FOCUS_TARGET : HOME_TARGET);
-        goalDist = focusLevel === 'plant' ? PLANT_FOCUS_DIST : HOME_DIST;
+      if (focusLevel !== 'factory' && unit && unitCamera && controls) {
+        // 装置层级复位为气化装置全貌，单元层级复位为当前单元分区聚焦视角
+        applyUnitCameraPreset(
+          'overview',
+          unit,
+          unitCamera,
+          controls,
+          unitDetailLod,
+          layers.equipment,
+          layers.flow,
+          focusLevel === 'unit' ? UNIT_ZONE_CAMERAS[selectedUnit] : UNIT_CAMERA_PRESETS.overview,
+        );
+      } else {
+        goalTarget.copy(HOME_TARGET);
+        goalDist = HOME_DIST;
         focusing = true;
       }
       lastInteractionAt = performance.now();
@@ -430,6 +429,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       controls?.removeEventListener('change', onControlsChange);
       controls?.removeEventListener('start', onControlsStart);
       controls?.removeEventListener('end', onControlsEnd);
+      unitHighlight.dispose();
       disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
       controls = null;
       plant = null;
@@ -438,7 +438,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       container = null;
       plantCamera = null;
       unitCamera = null;
-      Object.assign(stats, { drawCalls: 0, triangles: 0, geometries: 0, textures: 0, fps: 0, paused: true, disposed: true });
+      stats = readSceneStats(null, 0, true, true);
       callbacks.onStatsUpdate?.({ ...stats });
     },
   };

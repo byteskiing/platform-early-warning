@@ -118,9 +118,11 @@ export function formatElapsed(ms: number): string {
 export function AgentStatusPanel({
   data,
   maxSteps = 4,
+  showCurrent = true,
 }: {
   data: AgentRunDto;
   maxSteps?: number;
+  showCurrent?: boolean;
 }) {
   const [now, setNow] = useState(Date.now());
   const working = data.status === 'working';
@@ -133,6 +135,13 @@ export function AgentStatusPanel({
 
   const elapsed = Math.max(0, now - data.startedAt);
   const steps = (data.steps ?? []).slice(-maxSteps);
+  const latestStep = steps[steps.length - 1];
+  const currentLabel = latestStep?.label ?? (working ? '等待协同步骤更新' : data.label);
+  const currentDetail = latestStep
+    ? latestStep.durationMs !== undefined
+      ? `步骤耗时 ${formatElapsed(latestStep.durationMs)}`
+      : undefined
+    : data.detail;
 
   return (
     <div className="ew-agent-status" role="region" aria-label="预警协同智能体状态">
@@ -149,16 +158,18 @@ export function AgentStatusPanel({
           ))}
         </ol>
       )}
-      <div className="ew-agent-current">
-        <StatusPill tone={working ? 'brand' : data.status === 'error' ? 'negative' : data.status === 'done' ? 'positive' : 'neutral'}>
-          {working ? '协同中' : data.status === 'error' ? '异常' : data.status === 'done' ? '完成' : '待接入'}
-        </StatusPill>
-        <div className="ew-agent-current-copy">
-          <p>{data.label}</p>
-          {data.detail && <small>{data.detail}</small>}
+      {showCurrent && (
+        <div className="ew-agent-current">
+          <StatusPill tone={working ? 'brand' : data.status === 'error' ? 'negative' : data.status === 'done' ? 'positive' : 'neutral'}>
+            {working ? '协同中' : data.status === 'error' ? '异常' : data.status === 'done' ? '完成' : '待接入'}
+          </StatusPill>
+          <div className="ew-agent-current-copy">
+            <p>{currentLabel}</p>
+            {currentDetail && <small>{currentDetail}</small>}
+          </div>
+          <time className="ew-agent-elapsed">{formatElapsed(elapsed)}</time>
         </div>
-        <time className="ew-agent-elapsed">{formatElapsed(elapsed)}</time>
-      </div>
+      )}
     </div>
   );
 }

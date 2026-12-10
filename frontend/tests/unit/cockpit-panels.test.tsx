@@ -1,0 +1,117 @@
+import type { ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { WarningEventDto } from '../../src/contracts/data-source.contract';
+import { UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
+import { StageConsoleOverlay } from '../../src/screens/coal-to-olefins/components/StageConsoleOverlay';
+
+const warning: WarningEventDto = {
+  id: 'diagnosis-test',
+  code: 'TEST-001',
+  severity: 'P1',
+  title: 'Test warning',
+  status: 'active',
+  unitId: 'gas',
+  unitName: 'Gasification',
+  time: '10:00',
+  durationSec: 60,
+  summary: 'Test summary',
+  riskStatement: 'Test risk',
+  causes: ['Primary cause', 'Secondary cause', 'Third cause'],
+  consequences: [
+    { text: 'First consequence', severity: '严重', likelihood: '高' },
+    { text: 'Second consequence', severity: '一般', likelihood: '低' },
+  ],
+  actions: ['First action', 'Second action'],
+};
+
+function renderDiagnosis(props: Partial<ComponentProps<typeof UnitDiagnosisPanel>> = {}) {
+  return renderToStaticMarkup(
+    <UnitDiagnosisPanel
+      alertActive
+      activeWarning={warning}
+      visibleStep={4}
+      showRecovered={false}
+      onToggleRecovered={() => {}}
+      {...props}
+    />,
+  );
+}
+
+describe('cockpit controls', () => {
+  it.each(['factory', 'plant', 'unit'] as const)(
+    'omits 3D/2D buttons at the %s level while preserving scene controls',
+    (focusLevel) => {
+      const markup = renderToStaticMarkup(
+        <StageConsoleOverlay
+          focusLevel={focusLevel}
+          activeUnitName="Gasification"
+          onChangeLevel={() => {}}
+        />,
+      );
+
+      expect(markup).not.toContain('view-switch');
+      expect(markup).not.toMatch(/>\s*[23]D\s*<\/button>/);
+      expect(markup).toContain('level-factory');
+      expect(markup).toContain('level-plant');
+      expect(markup).toContain('level-unit');
+      expect(markup).not.toContain('复位当前视角');
+      expect(markup).not.toContain('聚焦气化炉');
+      expect(markup).not.toContain('layer-toggles');
+      expect(markup).not.toContain('layer-divider');
+      expect(markup).not.toContain('工艺设备');
+      expect(markup).not.toContain('工艺管线');
+      expect(markup).not.toContain('装置地坪');
+      expect(markup).not.toContain('流向粒子');
+      expect(markup).not.toContain('预警环');
+      expect(markup.includes('>装置聚焦<')).toBe(focusLevel === 'factory');
+      expect(markup.includes('>气化装置<')).toBe(focusLevel !== 'factory');
+    },
+  );
+});
+
+describe('single-cause diagnosis', () => {
+  it.each(['active', 'recovered'] as const)(
+    'renders only the first supplied cause for %s results',
+    (status) => {
+      const markup = renderDiagnosis({
+        alertActive: status === 'active',
+        activeWarning: { ...warning, status },
+        showRecovered: status === 'recovered',
+      });
+
+      expect(markup).toContain('Primary cause');
+      expect(markup).not.toContain('Secondary cause');
+      expect(markup).not.toContain('Third cause');
+      expect(markup.match(/class="cause-row"/g)).toHaveLength(1);
+      expect(markup).toContain('Test risk');
+      for (const consequence of warning.consequences) {
+        expect(markup).toContain(consequence.text);
+      }
+      for (const action of warning.actions) {
+        expect(markup).toContain(action);
+      }
+    },
+  );
+
+  it('preserves a result that already has one cause', () => {
+    const markup = renderDiagnosis({ activeWarning: { ...warning, causes: ['Only cause'] } });
+    expect(markup).toContain('Only cause');
+    expect(markup.match(/class="cause-row"/g)).toHaveLength(1);
+  });
+
+  it.each([null, { ...warning, causes: [] }])(
+    'omits the cause section when no cause data is available (%j)',
+    (activeWarning) => {
+      const markup = renderDiagnosis({ activeWarning });
+      expect(markup).not.toContain('氧气流量偏高');
+      expect(markup).not.toContain('cause-row');
+    },
+  );
+
+  it.each([0, 1])('hides the cause before diagnosis step 2 (step %i)', (visibleStep) => {
+    const markup = renderDiagnosis({ visibleStep });
+    expect(markup).not.toContain('cause-row');
+    expect(markup).not.toContain('Primary cause');
+  });
+});

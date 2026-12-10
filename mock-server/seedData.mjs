@@ -391,7 +391,7 @@ export const ACTIVE_OXYGEN_WARNING = {
   durationSec: 212,
   summary: '煤浆浓度降至 59.2%，氧气阀位未同步回调，氧煤比升至 422.0 Nm³/m³（高限 412.0）。',
   riskStatement: '气化炉氧化气氛过强，炉温超限，耐火材料损伤风险增加',
-  causes: ['氧气流量偏高', '煤浆浓度由 60.0% 降至 59.2%'],
+  causes: ['氧气流量偏高'],
   consequences: [
     { text: '严重时引发联锁停车', severity: '严重', likelihood: '低' },
     { text: '烧嘴头部过热损坏', severity: '严重', likelihood: '中' },

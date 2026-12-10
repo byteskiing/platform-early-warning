@@ -131,6 +131,7 @@ export function RightAnalysisPanel({
           <div className="tuff-label">
             <span>智能体协同状态</span>
             {demoAgent && <em>演示</em>}
+            <em>实时协同轨迹</em>
           </div>
           <AgentStatusPanel
             data={agentRun}

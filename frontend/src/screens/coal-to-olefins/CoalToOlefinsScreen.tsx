@@ -5,7 +5,6 @@ import type {
   GasificationUnitId,
   SceneTelemetryStats,
   TwinFocusLevel,
-  TwinViewMode,
 } from '../../contracts/scene-controller.contract';
 import { compositeDataProvider } from '../../providers/compositeDataProvider';
 import { runtimePointRows, type ScreenRuntimeView } from '../../providers/screenRuntime';
@@ -20,6 +19,7 @@ import { unitHazard } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
+const PATROL_INTERVAL_MS = 5000;
 
 export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
   screenId?: string;
@@ -55,6 +55,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   const [diagnosisStartedAt, setDiagnosisStartedAt] = useState<number | null>(null);
   const [diagnosisStep, setDiagnosisStep] = useState(0);
+  const [agentCycle, setAgentCycle] = useState(0);
   const [expandedRecordKey, setExpandedRecordKey] = useState<string | null>(null);
   const diagnosisTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -74,6 +75,13 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   useEffect(() => {
     if (demoAgent) void compositeDataProvider.loadAgentRun(focusLevel, selectedUnit, alertActive).catch(() => undefined);
   }, [focusLevel, selectedUnit, alertActive, demoAgent]);
+
+  useEffect(() => {
+    setAgentCycle(0);
+    if (!demoAgent || alertActive) return;
+    const timer = window.setInterval(() => setAgentCycle((cycle) => cycle + 1), PATROL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [demoAgent, alertActive, focusLevel, selectedUnit]);
 
   useEffect(() => {
     setExpandedRecordKey(null);
@@ -137,13 +145,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     [setFocusLevel],
   );
 
-  const handleChangeViewMode = useCallback(
-    (mode: TwinViewMode) => {
-      setViewMode(mode);
-    },
-    [setViewMode],
-  );
-
   const handleAskAgent = useCallback(
     (prompt: string, unitId: GasificationUnitId) => compositeDataProvider.askAgent(prompt, unitId),
     [],
@@ -154,9 +155,15 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     [selectedUnit],
   );
 
-  const effectiveAgentRun: AgentRunDto = demoAgent && agentRunFromStore ? agentRunFromStore : {
+  const agentRun: AgentRunDto = demoAgent && agentRunFromStore ? agentRunFromStore : {
     status: 'stopped', label: demoAgent ? '等待演示智能体' : '智能体未配置', startedAt: Date.now(), steps: [],
   };
+
+  const patrolSteps = agentRun.steps ?? [];
+  const patrolOffset = patrolSteps.length > 1 && !alertActive ? agentCycle % patrolSteps.length : 0;
+  const effectiveAgentRun = patrolOffset > 0
+    ? { ...agentRun, steps: [...patrolSteps.slice(patrolOffset), ...patrolSteps.slice(0, patrolOffset)] }
+    : agentRun;
 
   const visibleAnalysisStep = alertActive
     ? diagnosisStartedAt === null
@@ -213,7 +220,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             alertActive={alertActive}
             points={keyPoints}
             onChangeLevel={handleChangeLevel}
-            onChangeViewMode={handleChangeViewMode}
             onSelectPlant={handleSelectPlant}
             onSelectUnit={handleSelectUnit}
             onPickEquipment={handlePickEquipment}

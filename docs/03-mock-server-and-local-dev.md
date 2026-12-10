@@ -80,4 +80,6 @@ Invoke-RestMethod -Method Post -Uri "$b/faults/reset"
 | 静态不变量 | `tests/unit/static-invariants.test.ts` | 命名、禁用模式、行数、CSS 作用域 |
 | Provider / Store | `tests/unit/providers.test.ts` | 双缓冲、逐点来源、故障隔离 |
 | 对抗探针 | `tests/unit/challenger-probes.test.ts` | 边界条件 |
-| E2E 冒烟 | `tests/e2e/smoke.spec.ts` | 列表 CRUD、`drawCalls <= 150`、层级切换、3D/2D、设备拾取与抽屉、故障隔离、`dispose()` |
+| 驾驶舱组件 | `tests/unit/cockpit-panels.test.tsx`、`tests/unit/equipment-opc-drawer.test.tsx` | 各层级移除 3D/2D 按钮、单原因诊断、精简参数卡片及缺失/异常数据 |
+| E2E 冒烟 | `tests/e2e/smoke.spec.ts` | 列表 CRUD、`drawCalls <= 150`、层级切换、各层级无 3D/2D 按钮且保持三维渲染、设备拾取与抽屉、故障隔离、`dispose()` |
+| E2E 诊断与协同状态 | `tests/e2e/cockpit-controls.spec.ts` | 各层级无视图切换按钮、单原因诊断与恢复记录、工厂/装置 Trace 区域保留底部状态栏且文案对齐跑动记录并在轮巡及隐患切换中固定高度、长记录内部滚动 |

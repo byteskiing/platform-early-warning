@@ -110,7 +110,7 @@ export function UnitDiagnosisPanel({
   onToggleRecovered: () => void;
 }) {
   if (!activeWarning) return <div className="ew-panel warning-head" role="status">{warningIssue ?? '暂无预警记录'}</div>;
-  const { causes, consequences, actions, title, code } = activeWarning;
+  const { causes: [cause], consequences, actions, title, code } = activeWarning;
 
   return (
     <>
@@ -149,18 +149,16 @@ export function UnitDiagnosisPanel({
             <p>{activeWarning.riskStatement}</p>
           </div>
         )}
-        {visibleStep >= 2 && causes.length > 0 && (
+        {visibleStep >= 2 && cause && (
           <section className="detail-section">
             <div className="section-title">
               <span>发生原因</span>
             </div>
             <div className="cause-row">
-              {causes.map((item, idx) => (
-                <span key={item}>
-                  <b style={{ color: '#32c8ed' }}>{String(idx + 1).padStart(2, '0')}</b>
-                  <span>{item}</span>
-                </span>
-              ))}
+              <span>
+                <b style={{ color: '#32c8ed' }}>01</b>
+                <span>{cause}</span>
+              </span>
             </div>
           </section>
         )}

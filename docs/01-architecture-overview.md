@@ -118,10 +118,11 @@ Platform.Modules/early-warning/
 1. **空间层级语义统一**：整个前端与场景代码中严禁使用 `L1` / `L2` / `L3` 命名，统一采用语义化的三级空间模型：
    - `factory`（工厂总览）：全厂 25 分区总图 + `FactoryOperationsPanel`（实时负荷环、24h 负荷趋势、工厂健康指数、最近 5 条历史隐患）+ `HybridModelPanel`（工艺混合模型）+ 8 条工厂协同智能体。
    - `plant`（气化装置）：聚焦气化厂区 6 大工艺单元 + `PlantOperationsPanel` + `PlantOverviewPanel`（6 单元 Tab、负荷点阵与单元进入入口）。
-   - `unit`（单元聚焦）：切入气化装置详细三维模型（含 `R1201` / `T1301` / `X1301` 四态剖视）+ `UnitProcessPanel`（氧煤比趋势与关键运行参数区间条）+ 诊断推演步骤与完整处置报告。
+   - `unit`（单元聚焦）：切入气化装置详细三维模型 + `UnitProcessPanel`（氧煤比趋势与关键运行参数区间条）+ 诊断推演步骤与完整处置报告；设备卡片不再提供剖视控制。
 2. **补齐交互能力**：
-   - **视图切换 (`3D | 2D`)**：通过 `StageConsoleOverlay` 提供 `3D | 2D` 切换；切换至 `2D` 时渲染 `Process2DMap` 并自动调用 `controller.setPaused(true)` 暂停 WebGL 循环。
-   - **设备点位抽屉 (`EquipmentOpcDrawer`)**：点击 3D 设备（如 `R1201`、`T1301`、`X1301`）弹出实时测点值、单点质量/Server 离线状态、历史趋势（`24h`/`2h`/`1h`）以及设备三维剖视控制条。
+   - **三维视图**：全厂、装置、单元默认显示三维场景，`StageConsoleOverlay` 不再提供 `3D | 2D` 切换按钮；保留层级控制，移除图层开关区域与右侧快捷按钮（复位、首页、单元聚焦），并保留内部 `Process2DMap` 与暂停渲染能力。
+   - **诊断原因**：当前诊断与归档分析记录均只展示 `causes` 的首条原因，演示默认原因也仅为一条；风险、后果和行动建议不截断。
+   - **设备参数卡片 (`EquipmentOpcDrawer`)**：点击 3D 设备（如 `R1201`、`T1301`、`X1301`），在场景右侧展示参数名、实时值、单位和预留趋势图标；不展示资产/介质、剖视控制、质量状态、OPC 点名或历史趋势，不再发起卡片历史查询。缺失或不健康的数据展示 `--`。
    - **冗余资产清理**：移除原型中未使用的 `factory-overview.webp` 与 `process-units.png`（约 2.6MB）。
 3. **样式零泄漏约束 (`cockpit.css`)**：
    - 将原 `index.css` 中所有大屏规则重构并严格限定在 `.ew-cockpit-root` 选择器前缀下。

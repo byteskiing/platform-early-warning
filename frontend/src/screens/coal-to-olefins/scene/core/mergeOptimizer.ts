@@ -186,6 +186,11 @@ export function mergePlantStaticMeshes(
 }
 
 const UNIT_AUX_RE = /基础|支腿|鞍座|柱脚|爬梯|梯轨|踏步|栏杆|横杆|立柱|法兰|短柱|裙座|底座|液位计|走桥/;
+/** 顶级命名设备（resolveUnitPickInfo 可识别）：其附属件不入 EQUIPAUX 合并桶，保留设备归属供 hover 高亮 */
+const UNIT_NAMED_EQUIP_RE =
+  /^(BURNER-|R1201-|R1201气化炉|GASIFIER-INLET|DETAIL-R1201|T1301-|T1301洗涤塔|DETAIL-T1301|X1301|V1207A|V1207B|V1303|V1305|V1403|V1309|V1210|M-01|V-01|R-02|R-03)/;
+/** 单元场景钢架对象（框架/塔架/管架等）：界区围栏与地坪除外，供"钢架"图层独立显隐 */
+const UNIT_STEEL_NAME_RE = /^(?!STRU-界区围栏)STRU-/;
 const UNIT_SUB_RE = /^(BURNER-|R1201-SHELL|R1201-REFRACTORY|GASIFIER-INLET|T1301-SHELL|T1301-TRAYS|T1301-DEMOISTER|T1301-INTERNALS|X1301-PROFILE|DETAIL-)/;
 
 export function unitLayerOf(name: string): 'stru' | 'pipe' | 'label' | 'flow' | 'equip' {
@@ -200,6 +205,7 @@ export function mergeUnitStaticMeshes(
   scene: THREE.Scene,
   animRoots: Set<THREE.Object3D>,
   binStru: THREE.Group,
+  binSteel: THREE.Group,
   binPipe: THREE.Group,
   binAux: THREE.Group,
   flowContainer: THREE.Group,
@@ -207,7 +213,7 @@ export function mergeUnitStaticMeshes(
   scene.updateMatrixWorld(true);
   const buckets = new Map<
     string,
-    { geos: THREE.BufferGeometry[]; mat: THREE.Material; holder: THREE.Object3D; nm: string }
+    { geos: THREE.BufferGeometry[]; mat: THREE.Material; holder: THREE.Object3D; nm: string; zone: string }
   >();
   const doomed: THREE.Mesh[] = [];
   let sourceMeshes = 0;
@@ -234,6 +240,7 @@ export function mergeUnitStaticMeshes(
     if (cat === 'label') return;
 
     sourceMeshes++;
+    const zone = (top.userData?.eoZone as string | undefined) ?? 'common';
     let key: string;
     let holder: THREE.Object3D;
     let nm: string;
@@ -247,19 +254,22 @@ export function mergeUnitStaticMeshes(
       holder = top;
       nm = `${tname}-MERGED`;
     } else if (cat === 'pipe') {
-      key = `PIPEBIN|${cat}|${mesh.material.uuid}`;
+      key = `PIPEBIN|${cat}|${zone}|${mesh.material.uuid}`;
       holder = binPipe;
       nm = 'PIPE-MERGED';
     } else if (cat === 'stru') {
-      key = `STRUBIN|${cat}|${mesh.material.uuid}`;
-      holder = binStru;
-      nm = 'STRU-MERGED';
+      // 钢架（框架/塔架/管架等）单独分桶，供"钢架"图层独立显隐；界区围栏与地坪属场景设施
+      const isSteel = UNIT_STEEL_NAME_RE.test(tname);
+      key = `${isSteel ? 'STEELBIN' : 'STRUBIN'}|${cat}|${zone}|${mesh.material.uuid}`;
+      holder = isSteel ? binSteel : binStru;
+      nm = isSteel ? 'STEEL-MERGED' : 'STRU-MERGED';
     } else if (cat === 'flow') {
-      key = `FLOW|${cat}|${mesh.material.uuid}`;
+      key = `FLOW|${cat}|${zone}|${mesh.material.uuid}`;
       holder = flowContainer;
       nm = 'FLOW-MERGED';
-    } else if (UNIT_AUX_RE.test(mesh.name)) {
-      key = `EQUIPAUX|${cat}|${mesh.material.uuid}`;
+    } else if (UNIT_AUX_RE.test(mesh.name) && !UNIT_NAMED_EQUIP_RE.test(tname)) {
+      // 仅非命名设备的附属件入公共附属桶；命名设备的附属件随顶级名合并，保留设备归属
+      key = `EQUIPAUX|${cat}|${zone}|${mesh.material.uuid}`;
       holder = binAux;
       nm = 'EQUIPAUX-MERGED';
     } else {
@@ -276,7 +286,7 @@ export function mergeUnitStaticMeshes(
       return;
     }
     if (!buckets.has(key)) {
-      buckets.set(key, { geos: [], mat: mesh.material, holder, nm });
+      buckets.set(key, { geos: [], mat: mesh.material, holder, nm, zone });
     }
     buckets.get(key)!.geos.push(geo);
     doomed.push(mesh);
@@ -295,6 +305,7 @@ export function mergeUnitStaticMeshes(
     mm.name = b.nm;
     mm.castShadow = true;
     mm.receiveShadow = true;
+    mm.userData.eoZone = b.zone;
     b.holder.add(mm);
     mergedMeshes++;
   });

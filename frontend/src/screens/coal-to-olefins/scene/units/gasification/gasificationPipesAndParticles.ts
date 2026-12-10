@@ -18,6 +18,7 @@ import {
 import { buildGasificationPipesAndValves } from './gasificationPipes';
 import { buildGasifierAndBurner } from './gasifierAndBurner';
 import { buildScrubberAndVenturi } from './scrubberAndVenturi';
+import { assignUnitZones } from './unitZoneIsolation';
 
 export type UnitCameraPreset =
   | 'overview'
@@ -71,6 +72,7 @@ export interface UnitSubScene {
   flow: UnitFlowMaterials;
   devs: Record<InspectableEquipCode, DevInspectionEntry>;
   binStru: THREE.Group;
+  binSteel: THREE.Group;
   binPipe: THREE.Group;
   binAux: THREE.Group;
   flowGroup: THREE.Group;
@@ -84,7 +86,7 @@ export interface UnitSubScene {
   flowSys: FlowParticleSystem[];
   updateFlowParticles: (dt: number) => void;
   updateInteriorParticles: (dt: number) => void;
-  refreshInspection: (detailInUnitLod: boolean, equipVisible: boolean) => void;
+  refreshInspection: (detailInUnitLod: boolean, equipVisible: boolean, gasZoneVisible?: boolean) => void;
   mergeStats: MergeStats;
   dispose: () => void;
 }
@@ -197,13 +199,17 @@ export function buildUnitSubScene(): UnitSubScene {
   const devs = createDevRegistry();
   cloneDevMats(scene, devs);
 
+  /* 按六分区（左上制浆/左下磨煤/中上气化/中下闪蒸/右上变换/右下灰水）标注场景顶级对象，供分区隔离 */
+  assignUnitZones(scene);
+
   const binStru = grp('LAYERS-STRU钢构', scene);
+  const binSteel = grp('LAYERS-STEEL钢架', scene);
   const binPipe = grp('LAYERS-PIPE管线', scene);
   const binAux = grp('LAYERS-EQUIPAUX设备辅件', scene);
   const flowGroup = grp('LAYERS-FLOW流向锥', scene);
 
   const animRoots = new Set<THREE.Object3D>([agit, agit2, rake, hoist]);
-  const mergeStats = mergeUnitStaticMeshes(scene, animRoots, binStru, binPipe, binAux, flowGroup);
+  const mergeStats = mergeUnitStaticMeshes(scene, animRoots, binStru, binSteel, binPipe, binAux, flowGroup);
 
   /* Unit-local orange warning ring around R1201 (0, 18, -10) */
   const hazardGroup = grp('UNIT-HAZARD-R1201', scene);
@@ -302,6 +308,9 @@ export function buildUnitSubScene(): UnitSubScene {
     bubbleSys.geo.attributes.position.needsUpdate = true;
   };
 
+  /* 合并后补标后创建的分组（LAYERS 容器/预警环/粒子系统），保持分区标注完整 */
+  assignUnitZones(scene);
+
   refreshDevInspection(scene, devs, false, true);
 
   return {
@@ -310,6 +319,7 @@ export function buildUnitSubScene(): UnitSubScene {
     flow,
     devs,
     binStru,
+    binSteel,
     binPipe,
     binAux,
     flowGroup,
@@ -323,8 +333,8 @@ export function buildUnitSubScene(): UnitSubScene {
     flowSys,
     updateFlowParticles,
     updateInteriorParticles,
-    refreshInspection: (detailInUnitLod: boolean, equipVisible: boolean) =>
-      refreshDevInspection(scene, devs, detailInUnitLod, equipVisible),
+  refreshInspection: (detailInUnitLod: boolean, equipVisible: boolean, gasZoneVisible?: boolean) =>
+    refreshDevInspection(scene, devs, detailInUnitLod, equipVisible, gasZoneVisible ?? true),
     mergeStats,
     dispose: () => {
       textures.forEach((t) => t.dispose());

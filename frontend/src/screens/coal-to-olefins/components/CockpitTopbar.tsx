@@ -35,10 +35,6 @@ export function CockpitTopbar({
             <i className={`live-dot ${transportStatus !== 'connected' ? 'is-offline' : ''}`} />
             {dataIssue ?? (transportStatus === 'connected' ? '系统运行中' : transportStatus === 'reconnecting' ? '重连中' : '链路断开')}
           </span>
-          <b />
-          <span>
-            节拍 <strong>500ms</strong>
-          </span>
         </div>
 
         <span data-testid="data-mode-pill">{isStandaloneMock ? 'Mock 演示' : hasMockPoints ? '联调' : '现场'}</span>
