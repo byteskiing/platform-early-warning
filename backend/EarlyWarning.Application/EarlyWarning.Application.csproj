@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EarlyWarning.Domain/EarlyWarning.Domain.csproj" />
+    <ProjectReference Include="../../../core/Platform.OPC/OPC.Shared/OPC.Shared.csproj" />
+  </ItemGroup>
+</Project>

@@ -173,83 +173,6 @@
   box-shadow: 0 0 0 4px rgba(232, 76, 87, 0.16);
 }
 
-.ew-cockpit-root .data-mode-wrap {
-  position: relative;
-}
-
-.ew-cockpit-root .data-mode-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid rgba(50, 200, 237, 0.32);
-  border-radius: 999px;
-  background: rgba(10, 27, 42, 0.92);
-  color: #bdeeff;
-  font-size: 11px;
-  font-family: ui-monospace, monospace;
-  white-space: nowrap;
-}
-
-.ew-cockpit-root .data-mode-pill:hover {
-  border-color: var(--ew-cyan);
-}
-
-.ew-cockpit-root .data-mode-popover {
-  width: 248px;
-  padding: 10px;
-  border: 1px solid rgba(50, 200, 237, 0.35);
-  border-radius: 10px;
-  background: #0b1e2e;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-  z-index: 40;
-}
-
-.ew-cockpit-root .data-mode-popover > div {
-  display: grid;
-  gap: 8px;
-}
-
-.ew-cockpit-root .data-mode-popover-title {
-  font-size: 11px;
-  color: var(--ew-muted);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.ew-cockpit-root .data-mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.ew-cockpit-root .data-mode-toggle {
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 2px;
-  border-radius: 7px;
-  background: #06131e;
-  border: 1px solid var(--ew-line);
-}
-
-.ew-cockpit-root .data-mode-toggle button {
-  border: 0;
-  border-radius: 5px;
-  padding: 3px 8px;
-  font-size: 11px;
-  color: var(--ew-muted);
-  background: transparent;
-}
-
-.ew-cockpit-root .data-mode-toggle button.active {
-  background: var(--ew-blue);
-  color: #ffffff;
-}
-
 .ew-cockpit-root .top-icon-btn {
   width: 34px;
   height: 34px;
@@ -1414,6 +1337,18 @@
   height: 100%;
 }
 
+.ew-cockpit-root .twin-fps {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 12px;
+  inset-block-end: 10px;
+  color: var(--ew-text);
+  opacity: 0.75;
+  font: 11px/1 ui-monospace, monospace;
+  text-shadow: 0 1px 2px var(--ew-surface-inset);
+  pointer-events: none;
+}
+
 .ew-cockpit-root .layer-console {
   position: absolute;
   z-index: 12;
@@ -1583,61 +1518,6 @@
 .ew-cockpit-root .layer-toggles button.on > span i {
   transform: translateX(8px);
   background: #d9f7ff;
-}
-
-/* 3D | 2D Switch */
-.ew-cockpit-root .view-switch {
-  position: absolute;
-  z-index: 12;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: 98px;
-  height: 30px;
-  padding: 2px;
-  border: 1px solid var(--ew-line);
-  border-radius: 10px;
-  background: rgba(13, 35, 53, 0.94);
-}
-
-.ew-cockpit-root .view-switch button {
-  border: 0;
-  border-radius: 8px;
-  color: #7f91a1;
-  background: transparent;
-  font: 600 12px ui-monospace, monospace;
-}
-
-.ew-cockpit-root .view-switch button.active {
-  color: var(--ew-text);
-  background: var(--ew-surface-raised);
-}
-
-.ew-cockpit-root .model-controls {
-  position: absolute;
-  z-index: 12;
-  right: 12px;
-  top: 52px;
-  display: grid;
-  gap: 4px;
-}
-
-.ew-cockpit-root .model-controls button {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--ew-line);
-  border-radius: 8px;
-  background: rgba(10, 27, 42, 0.92);
-  color: #9dc0cf;
-  font-size: 13px;
-  display: grid;
-  place-items: center;
-}
-
-.ew-cockpit-root .model-controls button:hover {
-  border-color: var(--ew-cyan);
-  color: #ffffff;
 }
 
 .ew-cockpit-root .model-anchor-layer {
@@ -2107,7 +1987,7 @@
   position: absolute;
   z-index: 15;
   top: 48px;
-  left: 12px;
+  right: 12px;
   bottom: 48px;
   width: min(340px, 56%);
   display: flex;
@@ -2136,13 +2016,6 @@
   color: #e6f7ff;
 }
 
-.ew-cockpit-root .equip-drawer-head small {
-  display: block;
-  margin-top: 2px;
-  color: var(--ew-muted);
-  font-size: 11px;
-}
-
 .ew-cockpit-root .equip-drawer-body {
   flex: 1;
   min-height: 0;
@@ -2151,36 +2024,6 @@
   display: grid;
   gap: 10px;
   align-content: start;
-}
-
-.ew-cockpit-root .equip-inspect-bar {
-  display: grid;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 8px;
-  background: #0d2335;
-  border: 1px solid var(--ew-line);
-}
-
-.ew-cockpit-root .equip-inspect-btns {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-
-.ew-cockpit-root .equip-inspect-btns button {
-  height: 26px;
-  border: 1px solid var(--ew-line);
-  border-radius: 5px;
-  background: #0a1b2a;
-  color: var(--ew-muted);
-  font-size: 11px;
-}
-
-.ew-cockpit-root .equip-inspect-btns button.active {
-  border-color: var(--ew-cyan);
-  background: rgba(0, 75, 141, 0.45);
-  color: #ffffff;
 }
 
 .ew-cockpit-root .equip-tag-list {
@@ -2194,25 +2037,20 @@
   border: 1px solid var(--ew-line);
   background: #0d2335;
   display: grid;
-  gap: 4px;
-}
-
-.ew-cockpit-root .equip-tag-row.is-fault {
-  border-color: rgba(232, 76, 87, 0.55);
-  background: rgba(58, 22, 28, 0.72);
-}
-
-.ew-cockpit-root .equip-tag-top {
-  display: flex;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) auto 26px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+.ew-cockpit-root .equip-tag-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
 }
 
 .ew-cockpit-root .equip-tag-val {
   display: flex;
-  justify-content: space-between;
+  gap: 4px;
   align-items: baseline;
   font-family: ui-monospace, monospace;
 }
@@ -2222,40 +2060,22 @@
   font-weight: 500;
 }
 
-.ew-cockpit-root .equip-tag-meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
+.ew-cockpit-root .equip-tag-val small {
+  font-size: 11px;
   color: var(--ew-muted);
 }
 
-.ew-cockpit-root .equip-trend-card {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ew-line);
-  background: #0d2335;
+.ew-cockpit-root .equip-trend-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
   display: grid;
-  gap: 6px;
-}
-
-.ew-cockpit-root .equip-range-tabs {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.ew-cockpit-root .equip-range-tabs button {
-  padding: 2px 7px;
+  place-items: center;
   border: 1px solid var(--ew-line);
-  border-radius: 4px;
-  background: #0a1b2a;
+  border-radius: 6px;
+  background: transparent;
   color: var(--ew-muted);
-  font-size: 10px;
-}
-
-.ew-cockpit-root .equip-range-tabs button.active {
-  border-color: var(--ew-cyan);
-  color: #ffffff;
-  background: rgba(0, 75, 141, 0.45);
+  cursor: default;
 }
 
 /* Right Panel */
@@ -2567,6 +2387,32 @@
   padding: 7px;
   border: 0;
   border-radius: 16px;
+}
+
+.ew-cockpit-root:is([data-focus-level="factory"], [data-focus-level="plant"]) .tuff-status-wrap {
+  height: 220px;
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ew-cockpit-root:is([data-focus-level="factory"], [data-focus-level="plant"]) .tuff-label {
+  flex: none;
+}
+
+.ew-cockpit-root:is([data-focus-level="factory"], [data-focus-level="plant"]) .ew-agent-status {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ew-cockpit-root:is([data-focus-level="factory"], [data-focus-level="plant"]) .ew-agent-steps {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .ew-cockpit-root .tuff-label {

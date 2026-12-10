@@ -19,12 +19,15 @@ import {
   applyUnitCameraPreset,
   createSceneCamerasAndControls,
   createSceneRenderer,
+  nextIdleFrameDeadline,
   stepPlantSceneFrame,
   stepUnitSceneFrame,
 } from './core/sceneLoopAndCameras';
 import { computeProjectedMarkers } from './core/sceneMarkers';
 import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
-import { applySubSceneVisibility, disposeTwinResources, syncCamerasViewport } from './core/sceneStateSync';
+import {
+  applySubSceneVisibility, disposeTwinResources, readSceneStats, syncCamerasViewport,
+} from './core/sceneStateSync';
 import { PlantSubScene, buildPlantSubScene } from './plant/plantZoneRegistry';
 import {
   UNIT_CAMERA_PRESETS,
@@ -33,8 +36,6 @@ import {
   buildUnitSubScene,
 } from './units/gasification/gasificationPipesAndParticles';
 import { UNIT_ZONE_CAMERAS } from './units/gasification/unitZoneIsolation';
-
-const IDLE_FRAME_INTERVAL_MS = 34;
 
 export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinSceneController {
   let container: HTMLElement | null = null;
@@ -72,40 +73,26 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
   let lastInteractionAt = 0;
   let lastRenderAt = 0;
+  let idleFrameDeadline = 0;
   let lastStatsEmitAt = 0;
   let fpsFrameCount = 0;
-  let fpsWindowStart = 0;
+  let fpsWindowStart: number | null = null;
   let currentFps = 0;
   let elapsed = 0;
 
   let hoveredTarget: string | null = null;
+  let controlsInteracting = false;
   let hoverDirty = false;
   let anchorsDirty = true;
   let lastMarkerSig = '';
   let pointerDownXY: [number, number] | null = null;
+  const hoverPointer = new THREE.Vector2();
   const mouseNDC = new THREE.Vector2(-2, -2);
   const raycaster = new THREE.Raycaster();
 
-  const stats: SceneTelemetryStats = {
-    drawCalls: 0,
-    triangles: 0,
-    geometries: 0,
-    textures: 0,
-    fps: 0,
-    paused: false,
-    disposed: false,
-  };
-
+  let stats = readSceneStats(null, 0, false, false);
   const emitStats = () => {
-    if (renderer) {
-      stats.drawCalls = renderer.info.render.calls;
-      stats.triangles = renderer.info.render.triangles;
-      stats.geometries = renderer.info.memory.geometries;
-      stats.textures = renderer.info.memory.textures;
-    }
-    stats.fps = currentFps;
-    stats.paused = userPaused || document.hidden;
-    stats.disposed = disposed;
+    stats = readSceneStats(renderer, currentFps, userPaused || document.hidden, disposed);
     callbacks.onStatsUpdate?.({ ...stats });
   };
 
@@ -138,14 +125,17 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     rafId = window.requestAnimationFrame(renderFrame);
 
     const isActive = focusing || now - lastInteractionAt < 400;
-    if (!isActive && now - lastRenderAt < IDLE_FRAME_INTERVAL_MS) return;
+    const nextDeadline = nextIdleFrameDeadline(now, isActive ? 0 : idleFrameDeadline);
+    if (nextDeadline === null) return;
+    idleFrameDeadline = nextDeadline;
 
     const dt = lastRenderAt > 0 ? Math.min((now - lastRenderAt) / 1000, 0.1) : 0.016;
     lastRenderAt = now;
     elapsed += dt;
 
-    if (hoverDirty && renderer) {
+    if (hoverDirty && !controlsInteracting && renderer) {
       hoverDirty = false;
+      updateMouseNDC(hoverPointer.x, hoverPointer.y);
       const res = resolveSceneHover(
         focusLevel, mouseNDC, raycaster, renderer, plant, unit, plantCamera, unitCamera, hoveredTarget,
       );
@@ -170,14 +160,14 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       renderer.render(unit.scene, unitCamera);
     }
 
-    fpsFrameCount++;
-    if (fpsWindowStart === 0) fpsWindowStart = now;
+    fpsWindowStart ??= now;
     const fpsElapsed = now - fpsWindowStart;
     if (fpsElapsed >= 500) {
       currentFps = Math.round((fpsFrameCount * 1000) / fpsElapsed);
       fpsFrameCount = 0;
       fpsWindowStart = now;
     }
+    fpsFrameCount++;
     if (now - lastStatsEmitAt >= 500) {
       lastStatsEmitAt = now;
       emitStats();
@@ -187,8 +177,10 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   const ensureLoop = () => {
     if (disposed || userPaused || document.hidden || rafId !== null) return;
     lastRenderAt = 0;
-    fpsWindowStart = performance.now();
+    idleFrameDeadline = 0;
+    fpsWindowStart = null;
     fpsFrameCount = 0;
+    currentFps = 0;
     rafId = window.requestAnimationFrame(renderFrame);
   };
 
@@ -211,12 +203,12 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     }
   };
 
-  const updateMouseNDC = (e: PointerEvent) => {
+  const updateMouseNDC = (clientX: number, clientY: number) => {
     if (!renderer) return;
     const rect = renderer.domElement.getBoundingClientRect();
     mouseNDC.set(
-      ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
-      -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
+      ((clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
     );
   };
 
@@ -227,11 +219,12 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
   const onPointerMove = (e: PointerEvent) => {
     lastInteractionAt = performance.now();
-    updateMouseNDC(e);
+    hoverPointer.set(e.clientX, e.clientY);
     hoverDirty = true;
   };
 
   const onPointerLeave = () => {
+    hoverDirty = false;
     hoveredTarget = null;
     if (plant) plant.hoverBox.visible = false;
     if (renderer) renderer.domElement.style.cursor = '';
@@ -247,7 +240,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     pointerDownXY = null;
     if (dx * dx + dy * dy > 25) return;
 
-    updateMouseNDC(e);
+    updateMouseNDC(e.clientX, e.clientY);
     const action = resolveSceneClick(
       e.clientX, e.clientY, focusLevel, mouseNDC, raycaster, plant, unit, plantCamera, unitCamera,
     );
@@ -277,6 +270,8 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     lastInteractionAt = performance.now();
     anchorsDirty = true;
   };
+  const onControlsStart = () => { controlsInteracting = true; };
+  const onControlsEnd = () => { controlsInteracting = false; };
 
   const controller: ITwinSceneController = {
     mount(host: HTMLElement) {
@@ -291,6 +286,8 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       unitCamera = setup.unitCamera;
       controls = setup.controls;
       controls.addEventListener('change', onControlsChange);
+      controls.addEventListener('start', onControlsStart);
+      controls.addEventListener('end', onControlsEnd);
 
       plant = buildPlantSubScene();
       unit = buildUnitSubScene();
@@ -430,6 +427,8 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
       }
       controls?.removeEventListener('change', onControlsChange);
+      controls?.removeEventListener('start', onControlsStart);
+      controls?.removeEventListener('end', onControlsEnd);
       unitHighlight.dispose();
       disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
       controls = null;
@@ -439,7 +438,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       container = null;
       plantCamera = null;
       unitCamera = null;
-      Object.assign(stats, { drawCalls: 0, triangles: 0, geometries: 0, textures: 0, fps: 0, paused: true, disposed: true });
+      stats = readSceneStats(null, 0, true, true);
       callbacks.onStatsUpdate?.({ ...stats });
     },
   };

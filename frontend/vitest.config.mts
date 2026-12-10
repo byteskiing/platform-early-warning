@@ -12,8 +12,7 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      { find: /^@designer-common\//, replacement: `${path.resolve(__dirname, '../../designer-common/src')}/` },
-      { find: /^@\//, replacement: `${path.resolve(__dirname, 'src')}/` },
+      { find: /^@\//, replacement: `${path.resolve(import.meta.dirname, 'src')}/` },
     ],
   },
 });

@@ -3,10 +3,11 @@ interface ImportMetaEnv {
   readonly PROD: boolean;
   readonly MODE: string;
   readonly EW_STANDALONE?: 'true' | 'false';
-  readonly EW_DEFAULT_MODE?: 'mock' | 'real';
-  readonly EW_MOCK_BASE_URL?: string;
-  readonly API_URL?: string;
+  readonly EARLY_WARNING_MOCK_URL?: string;
+  readonly EARLY_WARNING_MOCK_POINTS?: string;
+  readonly AUTH_AUTHORITY?: string;
   readonly API_GATEWAY_URL?: string;
+  readonly SHELL_ORIGIN?: string;
 }
 
 interface ImportMeta {

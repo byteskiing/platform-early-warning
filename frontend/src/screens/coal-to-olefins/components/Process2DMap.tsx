@@ -10,11 +10,11 @@ interface Process2DMapProps {
 }
 
 const FACTORY_PLANTS = [
-  { id: 'air', name: '空分装置', status: '稳态运行', health: 96.4, warning: false },
-  { id: 'gasification', name: '气化装置', status: '核心监控', health: 84.2, warning: true },
-  { id: 'purification', name: '净化装置', status: '稳态运行', health: 93.1, warning: false },
-  { id: 'synthesis', name: '合成装置', status: '升负荷', health: 82.7, warning: false },
-  { id: 'sulfur', name: '硫回收装置', status: '引酸气', health: 76.5, warning: false },
+  { id: 'air', name: '空分装置' },
+  { id: 'gasification', name: '气化装置' },
+  { id: 'purification', name: '净化装置' },
+  { id: 'synthesis', name: '合成装置' },
+  { id: 'sulfur', name: '硫回收装置' },
 ];
 
 export function Process2DMap({
@@ -54,9 +54,7 @@ export function Process2DMap({
               </span>
               <span className="map-copy">
                 <b>{plant.name}</b>
-                <small>{showWarn ? '气化氧煤比预警' : `健康指数 ${plant.health}%`}</small>
               </span>
-              <em>{showWarn ? '预警' : plant.status}</em>
             </button>
           );
         })}
@@ -105,11 +103,8 @@ export function Process2DMap({
             </span>
             <span className="map-copy">
               <b>{unit.name}单元</b>
-              <small>
-                {isWarn ? '氧煤比偏高' : `健康指数 ${unit.health}`} · 智能体 {unit.agents}
-              </small>
+              {isWarn && <small>预警</small>}
             </span>
-            <em>{isWarn ? '预警' : unit.state}</em>
           </button>
         );
       })}

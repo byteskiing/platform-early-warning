@@ -1,5 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
@@ -28,7 +26,6 @@ if (typeof document === 'undefined') {
 
 import { CompositeDataProvider } from '@/providers/compositeDataProvider';
 import type { IDataSourceProvider } from '@/contracts/data-source.contract';
-import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 import { buildPlantSubScene } from '@/screens/coal-to-olefins/scene/plant/plantZoneRegistry';
 import {
   buildUnitSubScene,
@@ -87,51 +84,6 @@ describe('Challenger Empirical Regression Probes', () => {
     }
   });
 
-  it('Rapid ABA mode toggle (mock -> real -> mock) must not leak an orphan OPC subscription', async () => {
-    const activeMock = new Set<number>();
-    const activeReal = new Set<number>();
-    let mSeq = 0;
-    let rSeq = 0;
-
-    const makeProv = (
-      kind: 'mock' | 'real',
-      set: Set<number>,
-      nextId: () => number,
-      delay: number,
-    ): IDataSourceProvider => ({
-      kind,
-      async subscribeOpc() {
-        const id = nextId();
-        await new Promise((r) => setTimeout(r, delay));
-        set.add(id);
-        return async () => {
-          set.delete(id);
-        };
-      },
-      queryHistory: vi.fn(),
-      fetchWarnings: vi.fn(),
-      triggerWarning: vi.fn(),
-      recoverWarnings: vi.fn(),
-      fetchAgentRun: vi.fn(),
-      askAgent: vi.fn(),
-    });
-
-    const composite = new CompositeDataProvider({
-      mock: makeProv('mock', activeMock, () => ++mSeq, 30),
-      real: makeProv('real', activeReal, () => ++rSeq, 10),
-    });
-
-    useEarlyWarningStore.getState().setDomainMode('opc', 'mock');
-    const stop = await composite.startOpcStream([302], [1001]);
-
-    composite.setMode({ opc: 'real' });
-    composite.setMode({ opc: 'mock' });
-    await new Promise((r) => setTimeout(r, 60));
-
-    await stop();
-    expect(activeMock.size + activeReal.size).toBe(0);
-  });
-
   it('mock-server opcSimulator.getSnapshot with explicit empty subscription filters returns 0 tags', async () => {
     const { createFaultInjector } = await import('../../../mock-server/faultInjector.mjs');
     const { createOpcSimulator } = await import('../../../mock-server/opcSimulator.mjs');
@@ -144,22 +96,13 @@ describe('Challenger Empirical Regression Probes', () => {
     expect(emptySub.values).toHaveLength(0);
   });
 
-  it('EquipmentOpcDrawer R1201 cutaway clipZ range must overlap R1201 unit Z bounds (~ -12.6 to -7.4)', async () => {
+  it('R1201 internal cutaway range must overlap the unit Z bounds (~ -12.6 to -7.4)', () => {
     const unit = buildUnitSubScene();
     const r1201Obj = unit.scene.getObjectByName('R1201-SHELL外壳')!;
     const r1201Box = new THREE.Box3().setFromObject(r1201Obj);
+    const { clip: defaultVal, slider: [min, max] } = unit.devs.R1201;
     disposeObject3D(unit.scene);
     unit.dispose();
-
-    const drawerSrc = await fs.readFile(
-      path.resolve(__dirname, '../../src/screens/coal-to-olefins/components/EquipmentOpcDrawer.tsx'),
-      'utf8',
-    );
-    const match = drawerSrc.match(/R1201:\s*\{\s*min:\s*([^,]+),\s*max:\s*([^,]+),\s*defaultVal:\s*([^}\s]+)/);
-    expect(match).not.toBeNull();
-    const min = Number(match![1]);
-    const max = Number(match![2]);
-    const defaultVal = Number(match![3]);
 
     // Plane is (0, 0, -1) => clips z > clipZ, so defaultVal must fall inside R1201 Z bounds
     expect(defaultVal).toBeGreaterThan(r1201Box.min.z);

@@ -3,6 +3,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-demo/
 dist-standalone/
 dist-federation/
 *.tsbuildinfo
@@ -19,3 +20,6 @@ coverage/
 openapi.json
 logs/
 *.log
+bin/
+obj/
+TestResults/
