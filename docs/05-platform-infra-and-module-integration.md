@@ -1,10 +1,10 @@
 # 05 · 平台基础设施与模块集成
 
-## 1. 独立应用
+## 1. Shell 集成
 
-- IIS 目标 `early-warning-frontend` 由 [rsbuild.config.mjs](../frontend/rsbuild.config.mjs) 生成独立 SPA。应用挂在 `/early-warning/`，深链接由 IIS 返回本应用的入口文件。
-- Shell 首页卡片和「浏览模块」入口按模块开关及 `early-warning/screen/read` 授权，点击后在新标签页打开应用。Shell 开发模式默认打开 `http://localhost:5199/early-warning/`，可用 `EARLY_WARNING_URL` 指定其他地址。
-- IIS 运行配置提供 Gateway 地址和 `platform-early-warning-spa` 客户端。页面通过 `/early-warning/auth/silent-renew` 复用平台会话读取现场数据。静默授权失败时，点击「连接平台会话」从当前标签页发起平台授权，完成后返回驾驶舱目录。
+- IIS 目标 `early-warning-frontend` 同时发布 MF2 清单与独立 SPA。`/early-warning` 打开 Shell，子路由由独立 SPA 处理。
+- Shell 首页卡片和左侧底部「模块」菜单根据模块开关和 `early-warning/screen/read` 授权显示入口。列表使用 Shell 会话。开发时 Shell 从 `http://localhost:5199` 加载远程模块，可用 `EARLY_WARNING_URL` 配置其地址。
+- 独立 SPA 使用 `platform-early-warning-spa`，通过 `/early-warning/auth/silent-renew` 复用平台会话。需要交互登录时，授权完成后返回当前驾驶舱或 OPC 绑定页。
 
 ## 2. 路由与外壳
 
@@ -12,8 +12,9 @@
 
 | 路径 | 页面 | 外壳 |
 | --- | --- | --- |
-| `/early-warning` | `ScreenListPage` | 驾驶舱目录 |
+| `/early-warning` | `ScreenListPage` | Shell 工作区 |
 | `/early-warning/screens/:screenId` | `ScreenViewerPage` | 无工作区外壳（全视口） |
+| `/early-warning/screens/:screenId/opc-bindings` | `OpcBindingsPage` | 独立工作区 |
 | `/early-warning/auth/callback` | 平台授权回调 | OIDC 回调 |
 | `/early-warning/auth/silent-renew` | 静默会话回调 | OIDC 回调 |
 

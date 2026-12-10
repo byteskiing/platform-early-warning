@@ -29,7 +29,7 @@
 | 单仓测试 | `npm test` | 运行前端 Vitest 和 Mock Server 测试 |
 | 平台构建契约检查 | `npm run test:platform` | 在完整平台工作区运行 |
 | 端到端浏览器冒烟测试 | `npm run test:e2e` | 运行 Playwright `smoke.spec.ts`（需 `:8299` 与 `:5199` 联调） |
-| IIS 静态部署产物 | `npm run build` | 在完整平台工作区构建独立 SPA |
+| IIS 静态部署产物 | `npm run build` | 在完整平台工作区构建 MF2 驾驶舱列表及独立 SPA |
 
 ---
 

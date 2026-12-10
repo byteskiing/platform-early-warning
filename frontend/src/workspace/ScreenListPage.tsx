@@ -44,18 +44,24 @@ import {
   PlatformWorkspacePanels,
 } from '@designer-common/mui-theme';
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
-import { compositeDataProvider } from '../providers/compositeDataProvider';
-import { screenRequestError } from '../providers/platformScreens';
+import { listPlatformScreens, screenRequestError } from '../providers/platformScreens';
 import { PlatformSessionRequiredError, startPlatformSignIn } from '../providers/platformSession';
 import { getMockPointAllowlist, isStandaloneMock } from '../providers/runtimeConfig';
-import { listScreenTemplates } from '../screens/registry';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { CreatePlatformScreenDialog } from '../pages/CreatePlatformScreenDialog';
 import { ScreenCard } from './ScreenCard';
+import { screenPath, standaloneScreenUrl } from './screenNavigation';
 
-export default function ScreenListPage() {
+const loadLocalProvider = () => import('../providers/compositeDataProvider').then((m) => m.compositeDataProvider);
+
+export default function ScreenListPage({ request, standaloneBaseUrl }: {
+  request?: typeof fetch;
+  standaloneBaseUrl?: string;
+}) {
   const navigate = useNavigate();
-  const screens = useEarlyWarningStore((state) => state.screens);
+  const localScreens = useEarlyWarningStore((state) => state.screens);
+  const [hostedScreens, setHostedScreens] = useState<ScreenSummaryDto[]>([]);
+  const screens = request ? hostedScreens : localScreens;
   const isMock = isStandaloneMock;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ message: string; signInRequired: boolean } | null>(null);
@@ -87,13 +93,21 @@ export default function ScreenListPage() {
   const [deleteTarget, setDeleteTarget] = useState<ScreenSummaryDto | null>(null);
 
   useEffect(() => {
-    const request = new AbortController();
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    compositeDataProvider
-      .listScreens(request.signal)
+    const loadScreens = async (signal: AbortSignal) => {
+      if (request) return listPlatformScreens(signal, request);
+      const provider = await loadLocalProvider();
+      signal.throwIfAborted();
+      return provider.listScreens(signal);
+    };
+    loadScreens(controller.signal)
+      .then((loaded) => {
+        if (request && !controller.signal.aborted) setHostedScreens(loaded);
+      })
       .catch((error: unknown) => {
-        if (!request.signal.aborted) {
+        if (!controller.signal.aborted) {
           setLoadError({
             message: screenRequestError(error, '无法读取驾驶舱列表'),
             signInRequired: error instanceof PlatformSessionRequiredError,
@@ -101,10 +115,10 @@ export default function ScreenListPage() {
         }
       })
       .finally(() => {
-        if (!request.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => request.abort();
-  }, [loadAttempt]);
+    return () => controller.abort();
+  }, [loadAttempt, request]);
 
   const connectPlatformSession = () => {
     setConnecting(true);
@@ -126,12 +140,15 @@ export default function ScreenListPage() {
     ? (screen.status === 'active' ? '运行监测中' : '待命')
     : (screen.status === 'active' ? '已发布' : '未发布');
 
-  const handleOpenScreen = (screen: ScreenSummaryDto) => {
-    navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}`);
+  const openScreenRoute = (path: string) => {
+    if (standaloneBaseUrl) window.location.assign(standaloneScreenUrl(standaloneBaseUrl, path, searchParams));
+    else navigate(path);
   };
 
+  const handleOpenScreen = (screen: ScreenSummaryDto) => openScreenRoute(screenPath(screen.id));
+
   const handleConfigureBindings = (screen: ScreenSummaryDto) => {
-    navigate(`/early-warning/screens/${encodeURIComponent(screen.id)}/opc-bindings`);
+    openScreenRoute(screenPath(screen.id, true));
   };
 
   const handleMenuOpen = (event: MouseEvent<HTMLElement>, screen: ScreenSummaryDto) => {
@@ -150,8 +167,9 @@ export default function ScreenListPage() {
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
+      const [{ listScreenTemplates }, provider] = await Promise.all([import('../screens/registry'), loadLocalProvider()]);
       const tpl = listScreenTemplates()[0];
-      await compositeDataProvider.createScreen({
+      await provider.createScreen({
         name: trimmed,
         description: newDescription.trim() || tpl?.description || '工艺过程智能预警驾驶舱',
         plantName: newPlantName.trim() || tpl?.plantName || '煤制烯烃示范基地',
@@ -175,7 +193,8 @@ export default function ScreenListPage() {
     if (!renameTarget || !renameValue.trim() || submitting) return;
     setSubmitting(true);
     try {
-      await compositeDataProvider.updateScreen(renameTarget.id, { name: renameValue.trim() });
+      const provider = await loadLocalProvider();
+      await provider.updateScreen(renameTarget.id, { name: renameValue.trim() });
       setRenameTarget(null);
     } finally {
       setSubmitting(false);
@@ -187,7 +206,8 @@ export default function ScreenListPage() {
     if (submitting) return;
     setSubmitting(true);
     try {
-      await compositeDataProvider.createScreen({
+      const provider = await loadLocalProvider();
+      await provider.createScreen({
         name: `${screen.name} (副本)`,
         description: screen.description,
         plantName: screen.plantName,
@@ -202,7 +222,8 @@ export default function ScreenListPage() {
     if (!deleteTarget || submitting) return;
     setSubmitting(true);
     try {
-      await compositeDataProvider.deleteScreen(deleteTarget.id);
+      const provider = await loadLocalProvider();
+      await provider.deleteScreen(deleteTarget.id);
       setDeleteTarget(null);
     } finally {
       setSubmitting(false);
@@ -472,7 +493,13 @@ export default function ScreenListPage() {
         </MenuItem>
       </Menu>
 
-      {!isMock && createOpen ? <CreatePlatformScreenDialog onClose={() => setCreateOpen(false)} /> : null}
+      {!isMock && createOpen ? (
+        <CreatePlatformScreenDialog
+          onClose={() => setCreateOpen(false)}
+          onCreated={(screenId) => openScreenRoute(`${screenPath(screenId, true)}?view=scenes`)}
+          request={request}
+        />
+      ) : null}
       <Dialog open={isMock && createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>新建预警驾驶舱</DialogTitle>
         <DialogContent>

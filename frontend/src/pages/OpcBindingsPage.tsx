@@ -19,6 +19,7 @@ import { OpcBindingSectionNavigation } from './OpcBindingSectionNavigation';
 import { PointBindingDialog } from './PointBindingDialog';
 import { ScreenSceneConfiguration } from './ScreenSceneConfiguration';
 import { sceneDisplayName } from '../screens/coal-to-olefins/points';
+import { screenPath } from '../workspace/screenNavigation';
 
 const statusLabels = {
   all: '全部',
@@ -333,7 +334,9 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   const diffPassCount = diff ? diff.filter((row) => !row.issueCode).length : 0;
   const diffIssueCount = diff ? diff.length - diffPassCount : 0;
   if (params.size === 0 && allRows.length > 0 && unmappedRows.length === allRows.length) {
-    return <Navigate replace to={{ search: '?view=scenes' }} />;
+    const next = new URLSearchParams(params);
+    next.set('view', 'scenes');
+    return <Navigate replace to={{ search: `?${next}` }} />;
   }
 
   return (
@@ -354,7 +357,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
             <Button
               size="small"
               component={Link}
-              to={'/early-warning/screens/' + encodeURIComponent(screenId)}
+              to={{ pathname: screenPath(screenId), search: params.has('list') ? `?${new URLSearchParams({ list: params.get('list') ?? '' })}` : '' }}
               disabled={showScenes && scenePublishing}
               onClick={(event) => { if (!canLeaveScene()) event.preventDefault(); }}
               startIcon={<ArrowBackOutlined fontSize="small" />}

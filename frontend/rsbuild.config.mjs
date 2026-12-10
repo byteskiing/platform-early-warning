@@ -6,6 +6,7 @@ import {
   portsConfig,
   WORKSPACE_ROOT,
 } from '../../core/shared-config/createPlatformRsbuildConfig.mjs';
+import { createRemoteShared } from '../../core/shared-config/platformFederationShared.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const __filename = fileURLToPath(import.meta.url);
@@ -41,6 +42,11 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     resolveCliPort: true,
     prodAssetPrefix: 'auto',
     htmlProdPublicPath: './',
+    federation: {
+      name: 'earlyWarning',
+      exposes: { './Routes': './src/workspace/ScreenListPage.tsx' },
+      shared: createRemoteShared(),
+    },
     proxy: [
       { context: ['/api'], target: gatewayUrl, changeOrigin: true, secure: false },
       { context: ['/hubs'], target: gatewayUrl, changeOrigin: true, secure: false, ws: true },

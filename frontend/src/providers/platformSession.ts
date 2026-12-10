@@ -156,14 +156,18 @@ export async function finishSilentSignIn(): Promise<void> {
 }
 
 export async function startPlatformSignIn(): Promise<void> {
-  await getManager().signinRedirect({ state: { search: window.location.search } });
+  const { pathname, search } = window.location;
+  await getManager().signinRedirect({ state: { destination: pathname + search } });
 }
 
 export async function finishPlatformSignIn(): Promise<string> {
   return redirectCallback ??= getManager().signinRedirectCallback().then((user) => {
     notifySession(extractSessionUser(user));
-    const search = (user.state as { search?: unknown } | undefined)?.search;
-    return typeof search === 'string' && search.startsWith('?') ? `/early-warning${search}` : '/early-warning';
+    const destination = (user.state as { destination?: unknown } | undefined)?.destination;
+    if (typeof destination !== 'string' || !destination.startsWith('/early-warning')) return '/early-warning';
+    const url = new URL(destination, window.location.origin);
+    if (url.origin !== window.location.origin || !/^\/early-warning(?:\/|$)/.test(url.pathname)) return '/early-warning';
+    return url.pathname + url.search;
   });
 }
 

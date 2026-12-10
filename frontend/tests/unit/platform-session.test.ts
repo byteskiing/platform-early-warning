@@ -42,14 +42,16 @@ describe('Early Warning platform session', () => {
     expect(manager.signinRedirect).not.toHaveBeenCalled();
   });
 
-  it('starts interactive sign-in on request and restores the directory query after processing the callback once', async () => {
+  it('restores the standalone detail path and directory return state after processing the callback once', async () => {
+    const destination = '/early-warning/screens/screen-1/opc-bindings?view=scenes&list=view%3Dlist';
+    vi.stubGlobal('window', { ...window, location: new URL(destination, window.location.origin) });
     manager.signinRedirect.mockResolvedValue(undefined);
-    manager.signinRedirectCallback.mockResolvedValue({ state: { search: '?view=list' } });
+    manager.signinRedirectCallback.mockResolvedValue({ state: { destination } });
     const { startPlatformSignIn, finishPlatformSignIn } = await import('@/providers/platformSession');
     await startPlatformSignIn();
-    expect(manager.signinRedirect).toHaveBeenCalledWith({ state: { search: '?view=list' } });
+    expect(manager.signinRedirect).toHaveBeenCalledWith({ state: { destination } });
     await expect(Promise.all([finishPlatformSignIn(), finishPlatformSignIn()]))
-      .resolves.toEqual(['/early-warning?view=list', '/early-warning?view=list']);
+      .resolves.toEqual([destination, destination]);
     expect(manager.signinRedirectCallback).toHaveBeenCalledOnce();
   });
 

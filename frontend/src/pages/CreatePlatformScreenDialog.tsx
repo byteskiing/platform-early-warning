@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
 import type { AssetChoice } from '../providers/generated/early-warning-api-client';
 import { platformScreens, screenRequestError } from '../providers/platformScreens';
 
-export function CreatePlatformScreenDialog({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
+export function CreatePlatformScreenDialog({ onClose, onCreated, request }: {
+  onClose: () => void;
+  onCreated: (screenId: string) => void;
+  request?: typeof fetch;
+}) {
   const assets = useQuery({
     queryKey: ['early-warning-root-assets'],
-    queryFn: ({ signal }) => platformScreens().rootAssets(signal),
+    queryFn: ({ signal }) => platformScreens(request).rootAssets(signal),
     retry: false,
   });
   const [name, setName] = useState('');
@@ -28,9 +30,9 @@ export function CreatePlatformScreenDialog({ onClose }: { onClose: () => void })
     setError(undefined);
     setBusy(true);
     try {
-      const created = await platformScreens().screens({ name: name.trim(), description: description.trim(), rootAssetId: asset.id });
+      const created = await platformScreens(request).screens({ name: name.trim(), description: description.trim(), rootAssetId: asset.id });
       if (!created.screen?.id) throw new Error('未收到新驾驶舱编号，请刷新列表确认');
-      navigate(`/early-warning/screens/${encodeURIComponent(created.screen.id)}/opc-bindings?view=scenes`);
+      onCreated(created.screen.id);
     } catch (failure) {
       setError(screenRequestError(failure, '无法创建驾驶舱', '当前账号没有新建驾驶舱的权限'));
     } finally {

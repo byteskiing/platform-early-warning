@@ -1,11 +1,14 @@
-import { Suspense, lazy, useCallback, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Box, Button, CircularProgress } from '@mui/material';
 import { ArrowBackOutlined } from '@mui/icons-material';
 import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { useScreenRuntime } from '../providers/screenRuntime';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
+import { isStandaloneMock } from '../providers/runtimeConfig';
+import { startPlatformSignIn } from '../providers/platformSession';
+import { shellScreenListUrl } from '../workspace/screenNavigation';
 
 const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefinsScreen'));
 
@@ -18,7 +21,13 @@ const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefin
 export default function ScreenViewerPage() {
   const { screenId = 'coal-to-olefins' } = useParams<{ screenId: string }>();
   const navigate = useNavigate();
-  const handleBack = useCallback(() => navigate('/early-warning'), [navigate]);
+  const [params] = useSearchParams();
+  const listSearch = params.get('list') ?? '';
+  const handleBack = useCallback(() => {
+    if (isStandaloneMock) navigate('/early-warning');
+    else window.location.replace(shellScreenListUrl(new URLSearchParams(listSearch)));
+  }, [listSearch, navigate]);
+  const [signInFailed, setSignInFailed] = useState(false);
 
   const screens = useEarlyWarningStore((state) => state.screens);
   const matchedScreen = screens.find((item) => item.id === screenId);
@@ -45,6 +54,11 @@ export default function ScreenViewerPage() {
     return (
       <div className="ew-route-state ew-cockpit-host" role="status">
         <h1>{runtime.error ?? '无法读取驾驶舱运行配置'}</h1>
+        {runtime.signInRequired && (
+          <Button onClick={() => void startPlatformSignIn().catch(() => setSignInFailed(true))}>
+            {signInFailed ? '重试平台登录' : '连接平台会话'}
+          </Button>
+        )}
         <Button startIcon={<ArrowBackOutlined />} onClick={handleBack}>返回驾驶舱列表</Button>
       </div>
     );

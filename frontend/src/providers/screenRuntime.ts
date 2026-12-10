@@ -12,6 +12,7 @@ export interface ScreenRuntimeView {
   status: 'loading' | 'ready' | 'unavailable';
   runtime: ScreenRuntimeState | null;
   error?: string;
+  signInRequired?: boolean;
 }
 
 export const CONFIG_REFRESH_INTERVAL_MS = 30_000;
@@ -40,7 +41,8 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
     },
   });
 
-  const accessFailed = query.error instanceof PlatformSessionRequiredError ||
+  const signInRequired = query.error instanceof PlatformSessionRequiredError;
+  const accessFailed = signInRequired ||
     (query.error instanceof SwaggerException && [401, 403, 404].includes(query.error.status));
   const platformRuntime = accessFailed ? null : query.data ?? null;
   const templateKey = screen?.templateKey ?? 'coal-to-olefins';
@@ -95,6 +97,7 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
     status: runtime ? 'ready' : query.isPending && screenId ? 'loading' : 'unavailable',
     runtime,
     error: query.isError ? screenRequestError(query.error, '无法读取驾驶舱运行配置') : undefined,
+    signInRequired,
   };
 }
 

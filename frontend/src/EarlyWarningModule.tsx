@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CircularProgress } from '@mui/material';
 import { PlatformMuiThemeBoundary } from '@designer-common/mui-theme';
 import { PlatformThemeSettingsProvider } from '@designer-common/platform-theme-settings';
@@ -10,9 +10,9 @@ import {
 } from './providers/platformSession';
 import { getGatewayUrl } from './providers/runtimeConfig';
 import EarlyWarningWorkspaceLayout from './workspace/EarlyWarningWorkspaceLayout';
+import { shellScreenListUrl } from './workspace/screenNavigation';
 import './early-warning.css';
 
-const ScreenListPage = lazy(() => import('./workspace/ScreenListPage'));
 const EarlyWarningPlaceholderPage = lazy(() => import('./workspace/EarlyWarningPlaceholderPage'));
 const PlatformAppearanceSettingsPage = lazy(() =>
   import('@designer-common/platform-theme-settings').then((m) => ({
@@ -21,6 +21,14 @@ const PlatformAppearanceSettingsPage = lazy(() =>
 );
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
 const OpcBindingsPage = lazy(() => import('./pages/OpcBindingsPage'));
+
+function ScreenListRedirect() {
+  const { search } = useLocation();
+  useEffect(() => {
+    window.location.replace(shellScreenListUrl(new URLSearchParams(search)));
+  }, [search]);
+  return null;
+}
 
 export default function EarlyWarningModule() {
   const [hasSession, setHasSession] = useState(() => Boolean(getCachedPlatformAccessToken()));
@@ -55,8 +63,8 @@ export default function EarlyWarningModule() {
             }
           >
             <Routes>
+              <Route index element={<ScreenListRedirect />} />
               <Route element={<EarlyWarningWorkspaceLayout />}>
-                <Route index element={<ScreenListPage />} />
                 <Route path="hazards" element={<EarlyWarningPlaceholderPage section="hazards" />} />
                 <Route path="hazard-analysis" element={<EarlyWarningPlaceholderPage section="hazard-analysis" />} />
                 <Route path="knowledge-base" element={<EarlyWarningPlaceholderPage section="knowledge-base" />} />

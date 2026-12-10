@@ -9,8 +9,8 @@ import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { platformFetch } from './platformSession';
 import { getGatewayUrl } from './runtimeConfig';
 
-export function platformScreens() {
-  return new ScreensClient(getGatewayUrl(), { fetch: platformFetch });
+export function platformScreens(request: typeof fetch = platformFetch) {
+  return new ScreensClient(getGatewayUrl(), { fetch: request });
 }
 
 export function platformBindings() {
@@ -60,8 +60,8 @@ export function restoreBindingImport(screenId: string, batchId: string): Promise
   return platformBindings().restorePreview(screenId, batchId);
 }
 
-export async function listPlatformScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {
-  const screens = await platformScreens().screensAll(signal);
+export async function listPlatformScreens(signal?: AbortSignal, request?: typeof fetch): Promise<ScreenSummaryDto[]> {
+  const screens = await platformScreens(request).screensAll(signal);
   return screens.flatMap((screen) => screen.id && screen.templateKey && screen.name && screen.updatedAt ? [{
     id: screen.id,
     templateKey: screen.templateKey,
