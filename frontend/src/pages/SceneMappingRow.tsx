@@ -11,6 +11,7 @@ import { publishedCoverage, selectedTemplateCoverage, uniqueCompleteTemplate } f
 
 interface Props {
   screenId: string;
+  request?: typeof fetch;
   sceneKey: string;
   binding?: SceneBinding;
   assets: AssetChoice[];
@@ -27,7 +28,7 @@ interface Props {
 }
 
 export function SceneMappingRow({
-  screenId, sceneKey, binding, assets, templates, requirements, editing, highlighted, publishing, dirty,
+  screenId, request, sceneKey, binding, assets, templates, requirements, editing, highlighted, publishing, dirty,
   onUpdate, onEdit, onViewPoints, onOpenCatalog,
 }: Props) {
   const asset = assets.find((option) => option.id === binding?.assetId);
@@ -37,7 +38,7 @@ export function SceneMappingRow({
   const published = publishedCoverage(requirements, binding?.assetId, binding?.parameterTemplateId);
   const coverage = useQuery({
     queryKey: ['early-warning-template-coverage', screenId, sceneKey, asset?.id],
-    queryFn: ({ signal }) => platformBindings().coverage(screenId, sceneKey, asset!.id!, signal),
+    queryFn: ({ signal }) => platformBindings(request).coverage(screenId, sceneKey, asset!.id!, signal),
     enabled: Boolean(asset?.id && editing),
     retry: false,
     refetchOnWindowFocus: 'always',

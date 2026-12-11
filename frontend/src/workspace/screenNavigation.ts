@@ -17,8 +17,34 @@ export function resolveScreenRoute<T extends { id: string; templateKey?: string 
   return byTemplate.length === 1 || firstTemplateMatch ? byTemplate[0] : undefined;
 }
 
-export function screenPath(screenId: string, bindings = false): string {
-  return `/early-warning/screens/${encodeURIComponent(screenId)}${bindings ? '/opc-bindings' : ''}`;
+export function screenPath(screenId: string): string {
+  return `/early-warning/screens/${encodeURIComponent(screenId)}`;
+}
+
+/**
+ * The shell hosts the cockpit data configuration inside the directory document,
+ * so it travels as `?screen=<id>` URL state instead of a deep link the IIS
+ * shell-root fallback would send to the standalone cockpit document. The
+ * configuration page owns the listed state parameters; none of them collide
+ * with the directory's own q/view search and mode parameters.
+ */
+export const SETTINGS_PARAM = 'screen';
+export const SETTINGS_STATE_PARAMS = ['tab', 'pq', 'section', 'status', 'batch', 'scene', 'page', 'pageSize', 'scope'] as const;
+
+export function withSettingsScreen(search: URLSearchParams, screenId: string, tab?: 'scenes'): URLSearchParams {
+  const next = new URLSearchParams(search);
+  for (const key of SETTINGS_STATE_PARAMS) next.delete(key);
+  next.set(SETTINGS_PARAM, screenId);
+  if (tab) next.set('tab', tab);
+  return next;
+}
+
+/** Drops the configuration marker and every parameter the configuration page owns. */
+export function withoutSettings(search: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(search);
+  next.delete(SETTINGS_PARAM);
+  for (const key of SETTINGS_STATE_PARAMS) next.delete(key);
+  return next;
 }
 
 export function standaloneScreenUrl(baseUrl: string, path: string, listParams: URLSearchParams): string {

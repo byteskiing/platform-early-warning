@@ -6,7 +6,7 @@ import {
   TablePagination, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import {
-  ArrowBackOutlined, CloseOutlined, DownloadOutlined, RefreshOutlined, SearchOutlined,
+  ArrowBackOutlined, CloseOutlined, DownloadOutlined, OpenInNewOutlined, RefreshOutlined, SearchOutlined,
   SettingsOutlined, TuneOutlined, UploadOutlined,
 } from '@mui/icons-material';
 import type { BindingImportPreview, ImportRequirement } from '../providers/generated/early-warning-api-client';
@@ -19,7 +19,7 @@ import { OpcBindingSectionNavigation } from './OpcBindingSectionNavigation';
 import { PointBindingDialog } from './PointBindingDialog';
 import { ScreenSceneConfiguration } from './ScreenSceneConfiguration';
 import { sceneDisplayName } from '../screens/coal-to-olefins/points';
-import { screenPath } from '../workspace/screenNavigation';
+import { SETTINGS_STATE_PARAMS, screenPath } from '../workspace/screenNavigation';
 
 const statusLabels = {
   all: '全部',
@@ -50,12 +50,23 @@ function rowStatus(status?: string | null): Exclude<StatusFilter, 'all'> {
   }
 }
 
+export interface ScreenBindingsProps {
+  screenId: string;
+  /** Shell-hosted embeds inject the shell's authenticated fetch; standalone callers keep the EW session. */
+  request?: typeof fetch;
+  screenName?: string;
+  /** Full-page cockpit URL rendered as a secondary header action in embedded mode. */
+  cockpitHref?: string;
+  /** When set, the page is embedded in the shell-hosted directory and 返回 exits to the directory. */
+  onBack?: () => void;
+}
+
 export default function OpcBindingsPage() {
   const { screenId = '' } = useParams<{ screenId: string }>();
   return <ScreenBindings key={screenId} screenId={screenId} />;
 }
 
-function ScreenBindings({ screenId }: { screenId: string }) {
+export function ScreenBindings({ screenId, request, screenName, cockpitHref, onBack }: ScreenBindingsProps) {
   const [params, setParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const activeLocation = useRef<string | undefined>(locationKey);
@@ -65,9 +76,9 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   }, [locationKey]);
   const section = params.get('section') || '';
   const statusFilter = normalizeStatusFilter(params.get('status'));
-  const search = params.get('q') || '';
+  const search = params.get('pq') || '';
   const batch = params.get('batch') || '';
-  const showScenes = params.get('view') === 'scenes';
+  const showScenes = params.get('tab') === 'scenes';
   const focusScene = params.get('scene') || '';
   const [sceneDirty, setSceneDirty] = useState(false);
   const [scenePublishing, setScenePublishing] = useState(false);
@@ -90,11 +101,11 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   const requirementsKey = ['early-warning-binding-requirements', screenId];
   const receiptKey = ['early-warning-binding-batch', screenId, batch];
   const inventory = useQuery({
-    queryKey: requirementsKey, queryFn: ({ signal }) => platformBindings().requirements(screenId, signal),
+    queryKey: requirementsKey, queryFn: ({ signal }) => platformBindings(request).requirements(screenId, signal),
     retry: false,
   });
   const receipt = useQuery({
-    queryKey: receiptKey, queryFn: () => getBindingImport(screenId, batch),
+    queryKey: receiptKey, queryFn: () => getBindingImport(screenId, batch, request),
     enabled: Boolean(batch) && !showScenes, retry: false,
   });
 
@@ -189,7 +200,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       const next = new URLSearchParams(current);
       if (value) next.set(name, value);
       else next.delete(name);
-      if (name === 'scene' || name === 'status' || name === 'q' || name === 'pageSize') next.delete('page');
+      if (name === 'scene' || name === 'status' || name === 'pq' || name === 'pageSize') next.delete('page');
       return next;
     }, { replace });
   }
@@ -208,7 +219,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
     setError('');
     setParams((current) => {
       const next = new URLSearchParams(current);
-      next.set('view', nextView);
+      next.set('tab', nextView);
       if (sceneKey) next.set('scene', sceneKey);
       else next.delete('scene');
       if (unmappedOnly) next.set('scope', 'unmapped');
@@ -224,12 +235,12 @@ function ScreenBindings({ screenId }: { screenId: string }) {
     setError('');
     setParams((current) => {
       const next = new URLSearchParams(current);
-      next.set('view', 'bindings');
+      next.set('tab', 'bindings');
       if (sceneKey) next.set('scene', sceneKey);
       else next.delete('scene');
       next.delete('scope');
       next.delete('section');
-      next.delete('q');
+      next.delete('pq');
       next.delete('page');
       if (status === 'unbound') next.set('status', 'unbound');
       else next.delete('status');
@@ -251,11 +262,11 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   function clearFilters() {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      next.set('view', 'bindings');
+      next.set('tab', 'bindings');
       next.delete('scene');
       next.delete('section');
       next.delete('status');
-      next.delete('q');
+      next.delete('pq');
       next.delete('page');
       return next;
     }, { replace: true });
@@ -285,12 +296,12 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   function upload(file: File) {
     // Drop the previous file's batch before parsing its replacement, including on HTTP failure.
     closeBatch();
-    void run(async () => receivePreview(await previewBindingImport(screenId, file)), '无法解析工作簿，请重新导出点位表');
+    void run(async () => receivePreview(await previewBindingImport(screenId, file, request)), '无法解析工作簿，请重新导出点位表');
   }
   function download(keys?: readonly string[]) {
     const targetKeys = keys?.length ? keys : undefined;
     void run(async () => {
-      const response = await downloadBindingTemplate(screenId, targetKeys);
+      const response = await downloadBindingTemplate(screenId, targetKeys, undefined, request);
       if (!response.ok) {
         if (response.status === 401) throw new Error('平台会话已失效，请重新登录');
         if (response.status === 403) throw new Error('当前账号没有导出点位表的权限');
@@ -308,7 +319,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
     void run(async () => {
       try {
         await client.cancelQueries({ queryKey: receiptKey, exact: true });
-        const result = await applyBindingImport(screenId, batch);
+        const result = await applyBindingImport(screenId, batch, request);
         client.setQueryData(receiptKey, result);
         setPreview(null);
         await refreshBindings();
@@ -333,9 +344,10 @@ function ScreenBindings({ screenId }: { screenId: string }) {
   const diff = status === 'applied' ? receipt.data?.rows : matchingPreview?.rows ?? receipt.data?.rows;
   const diffPassCount = diff ? diff.filter((row) => !row.issueCode).length : 0;
   const diffIssueCount = diff ? diff.length - diffPassCount : 0;
-  if (params.size === 0 && allRows.length > 0 && unmappedRows.length === allRows.length) {
+  const hasBindingsState = SETTINGS_STATE_PARAMS.some((key) => params.has(key));
+  if (!hasBindingsState && params.get('tab') !== 'scenes' && allRows.length > 0 && unmappedRows.length === allRows.length) {
     const next = new URLSearchParams(params);
-    next.set('view', 'scenes');
+    next.set('tab', 'scenes');
     return <Navigate replace to={{ search: `?${next}` }} />;
   }
 
@@ -354,37 +366,55 @@ function ScreenBindings({ screenId }: { screenId: string }) {
       >
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
           <Stack direction="row" alignItems="center" spacing={1.25}>
-            <Button
-              size="small"
-              component={Link}
-              to={{ pathname: screenPath(screenId), search: params.has('list') ? `?${new URLSearchParams({ list: params.get('list') ?? '' })}` : '' }}
-              disabled={showScenes && scenePublishing}
-              onClick={(event) => { if (!canLeaveScene()) event.preventDefault(); }}
-              startIcon={<ArrowBackOutlined fontSize="small" />}
-            >
-              返回驾驶舱
-            </Button>
+            {onBack ? (
+              <Button
+                size="small"
+                onClick={() => { if (canLeaveScene()) onBack(); }}
+                disabled={showScenes && scenePublishing}
+                startIcon={<ArrowBackOutlined fontSize="small" />}
+              >
+                返回
+              </Button>
+            ) : (
+              <Button
+                size="small"
+                component={Link}
+                to={{ pathname: screenPath(screenId), search: params.has('list') ? `?${new URLSearchParams({ list: params.get('list') ?? '' })}` : '' }}
+                disabled={showScenes && scenePublishing}
+                onClick={(event) => { if (!canLeaveScene()) event.preventDefault(); }}
+                startIcon={<ArrowBackOutlined fontSize="small" />}
+              >
+                返回驾驶舱
+              </Button>
+            )}
             <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
             <Typography variant="h6" component="h1" sx={{ fontSize: '1.05rem', fontWeight: 500, lineHeight: 1.2 }}>
-              驾驶舱数据配置
+              驾驶舱数据配置{screenName ? ` · ${screenName}` : ''}
             </Typography>
           </Stack>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={showScenes ? 'scenes' : 'bindings'}
-            onChange={(_, value) => { if (value) openView(value, focusScene); }}
-            aria-label="配置视图切换"
-          >
-            <ToggleButton value="scenes" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
-              <SettingsOutlined fontSize="small" />
-              场景映射
-            </ToggleButton>
-            <ToggleButton value="bindings" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
-              <TuneOutlined fontSize="small" />
-              点位绑定
-            </ToggleButton>
-          </ToggleButtonGroup>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={showScenes ? 'scenes' : 'bindings'}
+              onChange={(_, value) => { if (value) openView(value, focusScene); }}
+              aria-label="配置视图切换"
+            >
+              <ToggleButton value="scenes" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+                <SettingsOutlined fontSize="small" />
+                场景映射
+              </ToggleButton>
+              <ToggleButton value="bindings" disabled={busy || (showScenes && scenePublishing)} sx={{ px: 1.5, py: 0.5, gap: 0.75 }}>
+                <TuneOutlined fontSize="small" />
+                点位绑定
+              </ToggleButton>
+            </ToggleButtonGroup>
+            {cockpitHref ? (
+              <Button size="small" component="a" href={cockpitHref} startIcon={<OpenInNewOutlined fontSize="small" />}>
+                打开驾驶舱
+              </Button>
+            ) : null}
+          </Stack>
         </Stack>
       </Box>
 
@@ -394,6 +424,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
         {showScenes ? (
           <ScreenSceneConfiguration
             screenId={screenId}
+            request={request}
             highlightScene={focusScene}
             unmappedOnly={params.get('scope') === 'unmapped'}
             onShowAllScenes={() => changeParam('scope', null)}
@@ -464,7 +495,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                       placeholder="搜索参数、场景、资产或 Tag"
                       value={search}
                       sx={{ flex: '1 1 160px', minWidth: 0, maxWidth: 280 }}
-                      onChange={(event) => changeParam('q', event.target.value || null, true)}
+                      onChange={(event) => changeParam('pq', event.target.value || null, true)}
                       slotProps={{
                         htmlInput: { 'aria-label': '搜索参数、场景、资产或 Tag' },
                         input: {
@@ -475,7 +506,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                           ),
                           endAdornment: search ? (
                             <InputAdornment position="end">
-                              <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('q', null, true)}>
+                              <IconButton size="small" aria-label="清空搜索" onClick={() => changeParam('pq', null, true)}>
                                 <CloseOutlined fontSize="small" />
                               </IconButton>
                             </InputAdornment>
@@ -594,10 +625,10 @@ function ScreenBindings({ screenId }: { screenId: string }) {
                               size="small"
                               variant="outlined"
                               disabled={busy}
-                              onClick={() => void run(
-                                async () => receivePreview(await restoreBindingImport(screenId, batch)),
-                                '无法生成回退预览',
-                              )}
+              onClick={() => void run(
+                async () => receivePreview(await restoreBindingImport(screenId, batch, request)),
+                '无法生成回退预览',
+              )}
                             >
                               预览回退
                             </Button>
@@ -680,6 +711,7 @@ function ScreenBindings({ screenId }: { screenId: string }) {
         {point && (
           <PointBindingDialog
             screenId={screenId}
+            request={request}
             point={point}
             bindingRevision={pointRevision}
             onClose={() => setPoint(null)}

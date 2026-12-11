@@ -13,12 +13,13 @@ export function platformScreens(request: typeof fetch = platformFetch) {
   return new ScreensClient(getGatewayUrl(), { fetch: request });
 }
 
-export function platformBindings() {
-  return new BindingsClient(getGatewayUrl(), { fetch: platformFetch });
+/** Shell-hosted pages inject the shell's authenticated fetch; standalone callers keep the EW session. */
+export function platformBindings(request: typeof fetch = platformFetch) {
+  return new BindingsClient(getGatewayUrl(), { fetch: request });
 }
 
-export async function publishPlatformScreen(screenId: string): Promise<number> {
-  const client = platformBindings();
+export async function publishPlatformScreen(screenId: string, request?: typeof fetch): Promise<number> {
+  const client = platformBindings(request);
   const draft = await client.draftGET(screenId);
   if (!draft?.draftId) throw new Error('未找到驾驶舱场景草稿');
   if (!draft.bindings?.scenes?.length) throw new Error('请先配置至少一个场景再发布');
@@ -33,6 +34,7 @@ export function downloadBindingTemplate(
   screenId: string,
   referenceKeys?: readonly string[],
   signal?: AbortSignal,
+  request?: typeof fetch,
 ): Promise<Response> {
   const base = getGatewayUrl();
   const query = new URLSearchParams();
@@ -41,23 +43,23 @@ export function downloadBindingTemplate(
   }
   const suffix = query.toString();
   const url = `${base}/api/v1/early-warning/screens/${encodeURIComponent(screenId)}/bindings/opc-bindings/template${suffix ? `?${suffix}` : ''}`;
-  return platformFetch(url, { signal });
+  return (request ?? platformFetch)(url, { signal });
 }
 
-export function previewBindingImport(screenId: string, file: File): Promise<BindingImportPreview> {
-  return platformBindings().preview(screenId, { data: file, fileName: file.name });
+export function previewBindingImport(screenId: string, file: File, request?: typeof fetch): Promise<BindingImportPreview> {
+  return platformBindings(request).preview(screenId, { data: file, fileName: file.name });
 }
 
-export function applyBindingImport(screenId: string, batchId: string): Promise<BindingImportReceipt> {
-  return platformBindings().apply2(screenId, { batchId });
+export function applyBindingImport(screenId: string, batchId: string, request?: typeof fetch): Promise<BindingImportReceipt> {
+  return platformBindings(request).apply2(screenId, { batchId });
 }
 
-export function getBindingImport(screenId: string, batchId: string): Promise<BindingImportReceipt> {
-  return platformBindings().imports(screenId, batchId);
+export function getBindingImport(screenId: string, batchId: string, request?: typeof fetch): Promise<BindingImportReceipt> {
+  return platformBindings(request).imports(screenId, batchId);
 }
 
-export function restoreBindingImport(screenId: string, batchId: string): Promise<BindingImportPreview> {
-  return platformBindings().restorePreview(screenId, batchId);
+export function restoreBindingImport(screenId: string, batchId: string, request?: typeof fetch): Promise<BindingImportPreview> {
+  return platformBindings(request).restorePreview(screenId, batchId);
 }
 
 export async function listPlatformScreens(signal?: AbortSignal, request?: typeof fetch): Promise<ScreenSummaryDto[]> {

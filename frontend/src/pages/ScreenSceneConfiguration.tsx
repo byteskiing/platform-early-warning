@@ -10,6 +10,7 @@ import { SceneMappingRow } from './SceneMappingRow';
 
 interface ScreenSceneConfigurationProps {
   screenId: string;
+  request?: typeof fetch;
   highlightScene?: string;
   unmappedOnly?: boolean;
   requirements?: ImportRequirement[];
@@ -45,14 +46,14 @@ interface SceneEdits {
 }
 
 function SceneConfigurationForm({
-  screenId, highlightScene, unmappedOnly, requirements, onPublished, onViewPoints, onDirtyChange, onPublishingChange, onShowAllScenes,
+  screenId, request, highlightScene, unmappedOnly, requirements, onPublished, onViewPoints, onDirtyChange, onPublishingChange, onShowAllScenes,
 }: ScreenSceneConfigurationProps) {
   const queryClient = useQueryClient();
   const configKey = ['early-warning-scene-configuration', screenId];
   const configuration = useQuery({
     queryKey: configKey,
     queryFn: async ({ signal }) => {
-      const client = platformBindings();
+      const client = platformBindings(request);
       const [draft, options] = await Promise.all([client.draftGET(screenId, signal), client.scenes(screenId, signal)]);
       return { draft, options };
     },
@@ -144,7 +145,7 @@ function SceneConfigurationForm({
     setPublishing(true);
     setError(undefined);
     try {
-      const client = platformBindings();
+      const client = platformBindings(request);
       const base = edits?.base ?? draft;
       const saved = edits && !edits.saved ? await client.draftPUT(screenId, {
         draftId: base.draftId, bindings: { scenes: selected, hazards: base.bindings?.hazards ?? [] },
@@ -217,7 +218,7 @@ function SceneConfigurationForm({
             </TableRow>
           </TableHead>
           <TableBody>
-            {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} sceneKey={sceneKey}
+            {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} request={request} sceneKey={sceneKey}
               binding={selected.find((row) => row.sceneKey === sceneKey)}
               assets={options.assets ?? []} templates={options.templates ?? []}
               requirements={requirements?.filter((row) => row.sceneKeys?.includes(sceneKey)) ?? []}

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import OpcBindingsPage from '@/pages/OpcBindingsPage';
+import OpcBindingsPage, { ScreenBindings } from '@/pages/OpcBindingsPage';
 import type { BindingImportReceipt, PointRequirements } from '@/providers/generated/early-warning-api-client';
 
 const requirements: PointRequirements = {
@@ -33,10 +33,10 @@ function render(search: string, batch?: BindingImportReceipt, inventory = requir
 
 describe('binding maintenance links', () => {
   it('opens the chosen section with the shared parameter and its current Tag', () => {
-    const html = render('?section=details&status=bound&q=TC101');
+    const html = render('?section=details&status=bound&pq=TC101');
     expect(html).toContain('aria-current="true"');
-    expect(html).toContain('href="/screens/site1?section=unit&amp;status=bound&amp;q=TC101"');
-    expect(html).toContain('href="/screens/site1?status=bound&amp;q=TC101"');
+    expect(html).toContain('href="/screens/site1?section=unit&amp;status=bound&amp;pq=TC101"');
+    expect(html).toContain('href="/screens/site1?status=bound&amp;pq=TC101"');
     expect(html).toContain('气化炉温度');
     expect(html).toContain('TC101');
     expect(html).not.toContain('全厂负荷');
@@ -69,11 +69,11 @@ describe('binding maintenance links', () => {
     expect(issues).not.toContain('GASIFIER_PRESSURE');
   });
   it('shows only parameters used by the selected scene and combines it with status', () => {
-    const points = render('?view=bindings&scene=R1201');
+    const points = render('?tab=bindings&scene=R1201');
     expect(points).toContain('气化炉温度');
     expect(points).toContain('GASIFIER_PRESSURE');
     expect(points).not.toContain('全厂负荷');
-    const pending = render('?view=bindings&scene=factory&status=unbound');
+    const pending = render('?tab=bindings&scene=factory&status=unbound');
     expect(pending).toContain('全厂负荷');
     expect(pending).not.toContain('气化炉温度');
     expect(pending).not.toContain('GASIFIER_PRESSURE');
@@ -99,7 +99,7 @@ describe('binding maintenance links', () => {
     expect(bound).not.toContain('全厂负荷');
     expect(bound).not.toContain('SYNGAS_OUTPUT');
 
-    const searched = render('?q=SYNGAS');
+    const searched = render('?pq=SYNGAS');
     expect(searched).toContain('SYNGAS_OUTPUT');
     expect(searched).toContain('映射场景');
     expect(searched).not.toContain('气化炉温度');
@@ -126,5 +126,48 @@ describe('binding maintenance links', () => {
     expect(html).toContain('1–2 / 共 2 项');
     expect(html).toContain('气化炉温度');
     expect(html).not.toContain('没有匹配的点位');
+  });
+});
+
+describe('shell-hosted embedded configuration', () => {
+  function renderEmbedded(search: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    client.setQueryData(['early-warning-binding-requirements', 'site1'], requirements);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/early-warning' + search]}>
+          <ScreenBindings
+            screenId="site1"
+            screenName="全厂驾驶舱"
+            cockpitHref="https://platform.test/early-warning/screens/site1?list=q%3D"
+            onBack={() => undefined}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('renders the directory back action, the screen name, and the cockpit handoff', () => {
+    const html = renderEmbedded('?screen=site1');
+    expect(html).toContain('驾驶舱数据配置 · 全厂驾驶舱');
+    expect(html).toContain('>返回<');
+    expect(html).toContain('打开驾驶舱');
+    expect(html).toContain('href="https://platform.test/early-warning/screens/site1?list=q%3D"');
+    expect(html).not.toContain('返回驾驶舱');
+  });
+
+  it('keeps the route-mode handoff when no back action is supplied', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    client.setQueryData(['early-warning-binding-requirements', 'site1'], requirements);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/early-warning?screen=site1&tab=bindings']}>
+          <ScreenBindings screenId="site1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('驾驶舱数据配置');
+    expect(html).toContain('返回驾驶舱');
+    expect(html).not.toContain('打开驾驶舱');
   });
 });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { platformFetch } from '@/providers/platformSession';
-import { publishPlatformScreen } from '@/providers/platformScreens';
+import { platformBindings, publishPlatformScreen } from '@/providers/platformScreens';
 
 vi.mock('@/providers/platformSession', () => ({ platformFetch: vi.fn() }));
 
@@ -34,5 +34,28 @@ describe('publishPlatformScreen', () => {
 
     await expect(publishPlatformScreen(screenId)).rejects.toThrow('请先配置至少一个场景再发布');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes through the injected host fetch when the shell provides one', async () => {
+    const injected = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        draftId,
+        bindings: { scenes: [{ sceneKey: 'R1201', assetId: 17, parameterTemplateId: 5 }] },
+      }))
+      .mockResolvedValueOnce(Response.json({ version: 3 }));
+
+    await expect(publishPlatformScreen(screenId, injected as unknown as typeof fetch)).resolves.toBe(3);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(injected).toHaveBeenCalledTimes(2);
+  });
+
+  it('routes bindings clients through the injected host fetch', async () => {
+    const injected = vi.fn().mockResolvedValue(Response.json({ rows: [], sections: {} }));
+
+    await platformBindings(injected as unknown as typeof fetch).requirements(screenId);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(injected).toHaveBeenCalledTimes(1);
   });
 });

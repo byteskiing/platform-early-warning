@@ -4,17 +4,18 @@
 
 - IIS 目标 `early-warning-frontend` 同时发布 MF2 清单与独立 SPA。`/early-warning` 打开 Shell，子路由由独立 SPA 处理。
 - Shell 首页卡片和左侧底部「模块」菜单根据模块开关和 `early-warning/screen/read` 授权显示入口。列表使用 Shell 会话。开发时 Shell 从 `http://localhost:5199` 加载远程模块，可用 `EARLY_WARNING_URL` 配置其地址。
-- 独立 SPA 使用 `platform-early-warning-spa`，通过 `/early-warning/auth/silent-renew` 复用平台会话。需要交互登录时，授权完成后返回当前驾驶舱或 OPC 绑定页。
+- 独立 SPA 使用 `platform-early-warning-spa`，通过 `/early-warning/auth/silent-renew` 复用平台会话。需要交互登录时，授权完成后返回当前驾驶舱。
 
 ## 2. 路由与外壳
 
-[EarlyWarningModule.tsx](../frontend/src/EarlyWarningModule.tsx)：
+Shell 联邦远程 `./Routes` 即 [ScreenListPage.tsx](../frontend/src/workspace/ScreenListPage.tsx)，只精确匹配 `/early-warning`；驾驶舱深链由独立 SPA 承接。目录内的隐患台账与驾驶舱数据配置是同一文档里的查询参数视图，绑定 API 使用 Shell 会话。
 
 | 路径 | 页面 | 外壳 |
 | --- | --- | --- |
-| `/early-warning` | `ScreenListPage` | Shell 工作区 |
-| `/early-warning/screens/:screenId` | `ScreenViewerPage` | 无工作区外壳（全视口） |
-| `/early-warning/screens/:screenId/opc-bindings` | `OpcBindingsPage` | 独立工作区 |
+| `/early-warning` | `ScreenListPage` 驾驶舱目录 | Shell 工作区 |
+| `/early-warning?screen=<screenId>` | `OpcBindingsPage` 驾驶舱数据配置 | Shell 工作区（返回即回目录） |
+| `/early-warning?view=hazards` | 隐患台账（Float Assistant 只读面板） | Shell 工作区 |
+| `/early-warning/screens/:screenId` | `ScreenViewerPage` | 独立 SPA，无工作区外壳（全视口） |
 | `/early-warning/auth/callback` | 平台授权回调 | OIDC 回调 |
 | `/early-warning/auth/silent-renew` | 静默会话回调 | OIDC 回调 |
 

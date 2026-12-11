@@ -11,13 +11,14 @@ const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 interface Props {
   screenId: string;
+  request?: typeof fetch;
   point: ImportRequirement;
   bindingRevision: string;
   onClose: () => void;
   onPreview: (preview: BindingImportPreview) => void;
 }
 
-export function PointBindingDialog({ screenId, point, bindingRevision, onClose, onPreview }: Props) {
+export function PointBindingDialog({ screenId, request, point, bindingRevision, onClose, onPreview }: Props) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<PointTagChoice | null>(null);
@@ -30,7 +31,7 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
 
   const choices = useQuery({
     queryKey: ['early-warning-tag-options', screenId, point.referenceKey, query],
-    queryFn: ({ signal }) => platformBindings().tags(screenId, point.referenceKey!, query, signal),
+    queryFn: ({ signal }) => platformBindings(request).tags(screenId, point.referenceKey!, query, signal),
     retry: false,
   });
   const readId = tag?.id ?? point.currentTagId;
@@ -44,7 +45,7 @@ export function PointBindingDialog({ screenId, point, bindingRevision, onClose, 
     setBusy(true);
     setError('');
     try {
-      const result = await platformBindings().previewPoint(screenId, {
+      const result = await platformBindings(request).previewPoint(screenId, {
         referenceKey: point.referenceKey, expectedTagId: point.currentTagId ?? null, tagId: tag.id, bindingRevision,
       });
       onPreview(result);

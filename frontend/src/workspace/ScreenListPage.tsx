@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type ComponentType, type MouseEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box,
@@ -51,10 +51,16 @@ import { isMockMode } from '../providers/runtimeConfig';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { CreatePlatformScreenDialog } from '../pages/CreatePlatformScreenDialog';
 import { ScreenCard } from './ScreenCard';
-import { screenPath, standaloneScreenUrl } from './screenNavigation';
+import { SETTINGS_PARAM, screenPath, standaloneScreenUrl, withSettingsScreen, withoutSettings } from './screenNavigation';
 import { DataSourceSettingsDialog } from '../components/DataSourceSettingsDialog';
 
 const loadLocalProvider = () => import('../providers/compositeDataProvider').then((m) => m.compositeDataProvider);
+
+// 驾驶舱数据配置 renders inside the shell-hosted directory document (?screen= URL state),
+// lazy-loaded so the bindings chunk stays out of the directory's initial bundle.
+const ScreenBindingsView = lazy(() =>
+  import('../pages/OpcBindingsPage').then((m) => ({ default: m.ScreenBindings })),
+);
 
 export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPanel }: {
   request?: typeof fetch;
@@ -75,6 +81,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   const searchQuery = searchParams.get('q') ?? '';
   const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
   const hazardsView = searchParams.get('view') === 'hazards';
+  const settingsScreenId = searchParams.get(SETTINGS_PARAM) ?? '';
 
   function updateListParam(key: 'q' | 'view', value: string) {
     const next = new URLSearchParams(searchParams);
@@ -151,7 +158,11 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   const handleOpenScreen = (screen: ScreenSummaryDto) => openScreenRoute(screenPath(screen.id));
 
   const handleConfigureBindings = (screen: ScreenSummaryDto) => {
-    openScreenRoute(screenPath(screen.id, true));
+    setSearchParams(withSettingsScreen(searchParams, screen.id));
+  };
+
+  const handleSettingsBack = () => {
+    setSearchParams(withoutSettings(searchParams), { replace: true });
   };
 
   const handleMenuOpen = (event: MouseEvent<HTMLElement>, screen: ScreenSummaryDto) => {
@@ -249,6 +260,30 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
         }
       >
         <HostedHazardsPanel />
+      </Suspense>
+    );
+  }
+
+  // The cockpit data configuration lives in the shell-hosted directory document
+  // (?screen=<id>) so it deep-links, refreshes, and backs out like any workspace page.
+  if (!isMock && settingsScreenId) {
+    return (
+      <Suspense
+        fallback={
+          <div className="ew-route-state">
+            <CircularProgress size={28} aria-label="正在加载" />
+          </div>
+        }
+      >
+        <ScreenBindingsView
+          screenId={settingsScreenId}
+          request={request}
+          screenName={screens.find((screen) => screen.id === settingsScreenId)?.name}
+          cockpitHref={standaloneBaseUrl
+            ? standaloneScreenUrl(standaloneBaseUrl, screenPath(settingsScreenId), withoutSettings(searchParams))
+            : undefined}
+          onBack={handleSettingsBack}
+        />
       </Suspense>
     );
   }
@@ -526,7 +561,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
       {!isMock && createOpen ? (
         <CreatePlatformScreenDialog
           onClose={() => setCreateOpen(false)}
-          onCreated={(screenId) => openScreenRoute(`${screenPath(screenId, true)}?view=scenes`)}
+          onCreated={(screenId) => setSearchParams(withSettingsScreen(searchParams, screenId, 'scenes'))}
           request={request}
         />
       ) : null}

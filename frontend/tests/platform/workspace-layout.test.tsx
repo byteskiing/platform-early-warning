@@ -136,4 +136,19 @@ describe('early-warning platform workspace layout', () => {
     expect(html).not.toContain('data-platform-workspace-frame');
     expect(html).not.toContain('IOC管理');
   });
+
+  it('renders the shell-hosted configuration view for ?screen= instead of the directory grid', () => {
+    const html = renderToStaticMarkup(
+      <PlatformThemeSettingsProvider enableRemoteSync={false}>
+        <PlatformMuiThemeBoundary applyCssBaseline={false}>
+          <MemoryRouter initialEntries={['/early-warning?screen=site1']}>
+            <ScreenListPage />
+          </MemoryRouter>
+        </PlatformMuiThemeBoundary>
+      </PlatformThemeSettingsProvider>,
+    );
+    expect(html).toContain('aria-label="正在加载"');
+    expect(html).not.toContain('新建驾驶舱');
+    expect(html).not.toContain('预警驾驶舱');
+  });
 });
