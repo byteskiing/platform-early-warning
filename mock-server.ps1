@@ -22,6 +22,13 @@ try {
     if ($Action -eq 'stop') {
         if (-not (Test-Path -LiteralPath $stateFile)) {
             Write-Host 'No launcher-managed mock server found.'
+            $demoState = Join-Path $PSScriptRoot 'logs\mock-demo\processes.json'
+            if (Test-Path -LiteralPath $demoState) {
+                $demoEntries = @(Get-Content -LiteralPath $demoState -Raw | ConvertFrom-Json)
+                if (@($demoEntries | Where-Object { $null -ne (Get-OwnedProcess $_) }).Count -gt 0) {
+                    Write-Host 'Launcher-managed demo processes are still running. Use stop-mock-demo.bat to stop them.'
+                }
+            }
             exit 0
         }
         $entry = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json

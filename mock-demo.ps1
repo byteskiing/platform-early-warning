@@ -23,6 +23,13 @@ function Get-OwnedProcess($entry) {
 function Stop-Demo {
     if (-not (Test-Path -LiteralPath $stateFile)) {
         Write-Host 'No launcher-managed demo processes found.'
+        $serverState = Join-Path $PSScriptRoot 'logs\mock-server\process.json'
+        if (Test-Path -LiteralPath $serverState) {
+            $serverEntry = Get-Content -LiteralPath $serverState -Raw | ConvertFrom-Json
+            if ($null -ne (Get-OwnedProcess $serverEntry)) {
+                Write-Host 'A mock server started by start-mock-server.bat is still running. Use stop-mock-server.bat to stop it.'
+            }
+        }
         return
     }
     $entries = @(Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json)
