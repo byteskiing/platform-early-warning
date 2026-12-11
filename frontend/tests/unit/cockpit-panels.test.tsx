@@ -2,7 +2,9 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WarningEventDto } from '../../src/contracts/data-source.contract';
+import { AgentAvatar } from '../../src/screens/coal-to-olefins/components/AgentAvatar';
 import { UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
+import { RightAnalysisPanel } from '../../src/screens/coal-to-olefins/components/RightAnalysisPanel';
 import { StageConsoleOverlay } from '../../src/screens/coal-to-olefins/components/StageConsoleOverlay';
 
 const warning: WarningEventDto = {
@@ -39,6 +41,36 @@ function renderDiagnosis(props: Partial<ComponentProps<typeof UnitDiagnosisPanel
 }
 
 describe('cockpit controls', () => {
+  it('uses the collaboration robot on the warning card and keeps the small agent icons', () => {
+    const card = renderToStaticMarkup(
+      <RightAnalysisPanel
+        level="factory"
+        selectedUnit="gas"
+        alertActive
+        activeWarning={warning}
+        activeWarningCount={1}
+        diagnosisWarning={null}
+        agentRun={{ status: 'working', label: '分析中', startedAt: 0, steps: [] }}
+        diagnosisActive={false}
+        visibleAnalysisStep={0}
+        showRecoveredAnalysis={false}
+        demoAgent
+        onStartDiagnosis={() => {}}
+        onToggleRecovered={() => {}}
+      />,
+    );
+
+    expect(card).toMatch(/<button [^>]*class="agent-avatar-button"[^>]*><span class="agent-avatar"/);
+    expect(card).toMatch(/<img [^>]*src="[^"]*early-warning-agent\.webp"/);
+    expect(card).toContain('aria-label="预警协同智能体，预警"');
+    expect(card).toContain('class="agent-state warning"');
+    expect(card).toContain('启动诊断');
+
+    const marker = renderToStaticMarkup(<AgentAvatar name="气化预警智能体" size="sm" />);
+    expect(marker).toContain('<svg');
+    expect(marker).not.toContain('<img');
+  });
+
   it.each(['factory', 'plant', 'unit'] as const)(
     'omits 3D/2D buttons at the %s level while preserving scene controls',
     (focusLevel) => {

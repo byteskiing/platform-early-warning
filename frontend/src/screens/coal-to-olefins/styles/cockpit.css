@@ -2167,8 +2167,7 @@
   box-shadow: inset 0 0 0 1px rgba(255, 122, 50, 0.55);
 }
 
-.ew-cockpit-root .agent-orbit {
-  position: relative;
+.ew-cockpit-root .agent-avatar-button {
   width: 64px;
   height: 64px;
   display: grid;
@@ -2177,18 +2176,6 @@
   padding: 0;
   background: transparent;
   flex: none;
-}
-
-.ew-cockpit-root .agent-orbit > i {
-  position: absolute;
-  inset: 2px;
-  border: 1px solid rgba(50, 200, 237, 0.22);
-  border-radius: 50%;
-  animation: ew-orbit 8s linear infinite;
-}
-
-@keyframes ew-orbit {
-  to { transform: rotate(360deg); }
 }
 
 .ew-cockpit-root .agent-copy {
@@ -2332,6 +2319,10 @@
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
+}
+
+@keyframes ew-orbit {
+  to { transform: rotate(360deg); }
 }
 
 .ew-cockpit-root .hybrid-model-core > i {

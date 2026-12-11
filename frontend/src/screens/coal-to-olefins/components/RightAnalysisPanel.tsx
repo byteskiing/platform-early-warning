@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import earlyWarningAgent from '../../../../assets/early-warning-agent.webp';
 import type { AgentRunDto, WarningEventDto } from '../../../contracts/data-source.contract';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { HazardEventContext } from './HazardEventRecords';
@@ -98,14 +99,18 @@ export function RightAnalysisPanel({
       <div className={`ew-panel agent-hero ${alertActive ? 'is-alerting' : ''}`}>
         <button
           type="button"
-          className="agent-orbit"
+          className="agent-avatar-button"
           onClick={onReportHazard}
           disabled={!onReportHazard}
           title={onReportHazard ? (alertActive ? '点击恢复正常工况' : '点击智能体，模拟播报气化单元隐患') : '隐患状态'}
           aria-label={onReportHazard ? "点击智能体触发或恢复隐患播报" : "隐患状态"}
         >
-          <i />
-          <AgentAvatar name="预警协同智能体" size="lg" status={alertActive ? 'warning' : agentActive ? 'working' : 'idle'} />
+          <AgentAvatar
+            name="预警协同智能体"
+            src={earlyWarningAgent}
+            size="lg"
+            status={alertActive ? 'warning' : agentActive ? 'working' : 'idle'}
+          />
         </button>
 
         <div className="agent-copy" aria-live="polite">
