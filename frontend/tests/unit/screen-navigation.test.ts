@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screenPath, shellScreenListUrl, standaloneScreenUrl } from '@/workspace/screenNavigation';
+import { screenPath, shellScreenListUrl, standaloneScreenUrl, switchedScreenUrl, resolveScreenRoute } from '@/workspace/screenNavigation';
 
 vi.mock('@/providers/runtimeConfig', () => ({ getShellHomeUrl: () => 'http://localhost:5173' }));
 
@@ -24,4 +24,34 @@ describe('Early Warning directory handoff', () => {
     expect(standaloneScreenUrl('/early-warning', screenPath('screen-1'), new URLSearchParams()))
       .toBe('https://platform.test/early-warning/screens/screen-1');
   });
+  it('preserves and restores the real cockpit when switching source', () => {
+    const real = new URL('http://localhost:5199/early-warning/screens/real-id?list=view%3Dlist');
+    const mock = new URL(switchedScreenUrl(real, 'coal-to-olefins')!);
+    expect(mock.pathname).toBe('/early-warning/screens/coal-to-olefins');
+    expect(mock.searchParams.get('source')).toBe('mock');
+    expect(mock.searchParams.get('realScreen')).toBe('real-id');
+    expect(new URLSearchParams(mock.searchParams.get('list')!).get('source')).toBe('mock');
+    const restored = new URL(switchedScreenUrl(mock, 'coal-to-olefins')!);
+    expect(restored.pathname).toBe('/early-warning/screens/real-id');
+    expect(restored.searchParams.has('source')).toBe(false);
+    expect(restored.searchParams.has('realScreen')).toBe(false);
+    expect(new URLSearchParams(restored.searchParams.get('list')!).get('source')).toBeNull();
+  });
+
+  it('returns to the real list when there is no previously selected real screen', () => {
+    expect(switchedScreenUrl(new URL('http://localhost:5199/early-warning/screens/mock-id?source=mock'), 'coal-to-olefins')).toBeNull();
+  });
+
+  it('passes the mock source across the shell-to-cockpit handoff', () => {
+    vi.stubGlobal('window', { location: new URL('http://localhost:5173/early-warning') });
+    const url = new URL(standaloneScreenUrl('http://localhost:5199', screenPath('mock-id'), new URLSearchParams('source=mock')));
+    expect(url.searchParams.get('source')).toBe('mock');
+  });
+
+  it('selects a demo instance by template when switching from a real cockpit', () => {
+    const screens = [{ id: 'demo-1', templateKey: 'coal-to-olefins' }, { id: 'demo-2', templateKey: 'coal-to-olefins' }];
+    expect(resolveScreenRoute(screens, 'coal-to-olefins')).toBeUndefined();
+    expect(resolveScreenRoute(screens, 'coal-to-olefins', true)?.id).toBe('demo-1');
+  });
+
 });

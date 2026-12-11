@@ -34,24 +34,11 @@
 | POST | `/api/v1/early-warning/faults/reset` | 清除全部故障 |
 | GET | `/api/v1/early-warning/faults/state` | 查看当前故障状态 |
 
-## 3. Rsbuild 代理与模式
+## 3. 数据源与启动
 
-本机通过 BAT 启动独立演示。平台开发使用单独的 Mock 服务代理。
+独立演示使用 `start-mock-demo.bat`，固定连接模拟数据。平台模式默认使用真实数据；启动 `start-mock-server.bat` 后，可在 Early Warning 用户菜单的“设置”中选择模拟数据。模拟服务使用浏览器所在电脑的 `http://127.0.0.1:8299`，没有启动时页面显示连接错误。切回真实数据不会连接 Mock Server。
 
-| 模式 | 命令 | 默认数据模式 | 代理 |
-| --- | --- | --- | --- |
-| 独立 | 双击 `start-mock-demo.bat` | 固定 Mock | 前端 `:5199` 将请求代理至本机 `:8299` |
-| 平台联调 | 从 `frontend/` 运行 `npm run dev` | 现场 OPC，指定未绑定点可用 Mock | 将同源 `/__early-warning-mock` 的 HTTP 和 WebSocket 转至本机 Mock 服务。 |
-| IIS 正式 | 从 Shell 或直接打开 `/early-warning/` | 现场 | 现场请求使用 API Gateway。 |
-
-启动 `start-mock-server.bat` 后，从 `frontend/` 设置待联调的逻辑点位并启动平台开发入口。
-
-```powershell
-$env:EARLY_WARNING_MOCK_POINTS = '["R1201/OXYGEN_COAL_RATIO"]'
-npm run dev
-```
-
-只有真实运行配置明确返回 `unbound` 的项可用作占位。Mock 地址默认是 `http://127.0.0.1:8299`，可用 `EARLY_WARNING_MOCK_URL` 设为其他回环端口。平台正式构建输出到 `frontend/dist/`。
+切换数据源会重新加载页面，驾驶舱与实时订阅按所选来源重新读取。浏览器地址中的 `source=mock` 标识模拟模式；独立演示始终使用 Mock。
 
 ## 4. 故障注入示例
 

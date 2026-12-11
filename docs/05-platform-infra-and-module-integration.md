@@ -21,7 +21,5 @@
 ## 3. 现场和演示数据
 
 - 现场模式读取授权目录和已发布的运行配置。实时流仅订阅该配置返回的 Tag ID，趋势与隐患状态经 EarlyWarning.Api 读取。后端开发端口为 `8202`，联调需要配置数据库、Auth 和上游服务。参见 [数据源与后端调用](06-data-source-inventory-and-platform-api-extension.md)。
-- 开发服务器的「Mock／现场」切换保留同一个驾驶舱目录和画面地址。内置驾驶舱在现场模式读取账号可访问的同模板现场配置。只有一个匹配实例时才自动关联，缺少配置时画面显示待绑定，已绑定点位使用真实 OPC。
-- IIS 构建使用现场来源。平台开发通过点位清单启用未绑定点的 Mock 占位。 [Mock 服务与本地开发](03-mock-server-and-local-dev.md#3-rsbuild-代理与模式)
-- 本地 Demo 使用 `start-mock-demo.bat` 一键拉起前端与 Mock Server。平台开发可单独使用 `start-mock-server.bat` 启动 Mock Server，通过部署或开发配置启用演示域。现场域使用平台会话。
+- 平台入口在用户菜单的“设置”中切换真实数据与模拟数据。模拟模式使用浏览器所在电脑上的 `http://127.0.0.1:8299`，需手动启动 `start-mock-server.bat`。切换时页面重新加载并重新订阅；两种来源不混用。参见 [Mock 服务与本地开发](03-mock-server-and-local-dev.md#3-数据源与启动)。
 - 独立开发双击 `start-mock-demo.bat`，页面固定使用本机 Mock。参见 [模拟数据使用手册](manual/mock-data-user-guide.md)。

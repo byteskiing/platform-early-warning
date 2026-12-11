@@ -13,6 +13,8 @@ function runtimeConfig(): EarlyWarningRuntimeConfig | undefined {
 }
 
 export const isStandaloneMock = import.meta.env.EW_STANDALONE === 'true';
+export const isMockMode = isStandaloneMock || (typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('source') === 'mock');
 export function equipmentParameterTemplateUrl(templateId?: number): string {
   const origin = runtimeConfig()?.SHELL_ORIGIN || import.meta.env.SHELL_ORIGIN || '';
   const route = templateId === undefined ? 'new' : `${templateId}/edit`;
@@ -46,12 +48,6 @@ export function getAuthConfig() {
   };
 }
 
-export function getMockUrl(): string | undefined {
-  if (isStandaloneMock) return '';
-  return import.meta.env.EARLY_WARNING_MOCK_URL || undefined;
-}
-
-export function getMockPointAllowlist(): ReadonlySet<string> {
-  const points: string[] = JSON.parse(import.meta.env.EARLY_WARNING_MOCK_POINTS || '[]');
-  return new Set(points.map((point) => point.toLowerCase()));
+export function getMockUrl(): string {
+  return isStandaloneMock ? '' : 'http://127.0.0.1:8299';
 }

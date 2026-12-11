@@ -2,7 +2,7 @@ import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 import { compositeDataProvider } from './compositeDataProvider';
-import { isStandaloneMock } from './runtimeConfig';
+import { isMockMode } from './runtimeConfig';
 import { CONFIG_REFRESH_INTERVAL_MS } from './screenRuntime';
 
 export function screenWarningsQuery(screenId?: string, version?: number) {
@@ -20,11 +20,11 @@ export function screenWarningsQuery(screenId?: string, version?: number) {
 }
 
 export function useScreenWarnings(screenId?: string, version?: number) {
-  const query = useQuery(screenWarningsQuery(isStandaloneMock ? undefined : screenId, version));
+  const query = useQuery(screenWarningsQuery(isMockMode ? undefined : screenId, version));
   const demoWarnings = useEarlyWarningStore((state) => state.warnings);
   const [demoError, setDemoError] = useState(false);
   useEffect(() => {
-    if (!isStandaloneMock || !screenId) return;
+    if (!isMockMode || !screenId) return;
     const request = new AbortController();
     setDemoError(false);
     useEarlyWarningStore.getState().setWarnings([]);
@@ -34,7 +34,7 @@ export function useScreenWarnings(screenId?: string, version?: number) {
     return () => request.abort();
   }, [screenId]);
 
-  if (isStandaloneMock) return { warnings: demoWarnings, issue: demoError ? '无法读取预警记录' : undefined };
+  if (isMockMode) return { warnings: demoWarnings, issue: demoError ? '无法读取预警记录' : undefined };
   if (!screenId || version == null) return { warnings: [], issue: '预警配置尚未发布' };
   if (query.isPending) return { warnings: [], issue: '正在读取预警记录' };
   if (query.isError) return { warnings: [], issue: '无法读取预警记录' };

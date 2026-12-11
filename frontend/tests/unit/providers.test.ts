@@ -250,22 +250,15 @@ describe('CompositeDataProvider startup sources', () => {
     await stop();
   });
 
-  it('keeps a real subscription when an independent Mock subscription ends', async () => {
+  it('keeps real mode isolated from the mock provider', async () => {
     const mock = createSpyProvider('mock');
     const real = createSpyProvider('real');
-    const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider });
-    const request = new AbortController();
-    const stopReal = await composite.startOpcStream([], [42]);
-    const stopMock = await composite.startMockPointStream([42], request.signal);
+    const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider, source: 'real' });
+    const stop = await composite.startOpcStream([], [42]);
     expect(real.provider.subscribeOpc).toHaveBeenCalledOnce();
-    expect(mock.provider.subscribeOpc).toHaveBeenCalledOnce();
-
-    request.abort();
-    await stopMock();
-    expect(mock.stopFns[0]).toHaveBeenCalledOnce();
-    expect(real.stopFns[0]).not.toHaveBeenCalled();
-    expect(useEarlyWarningStore.getState().transportStatus).toBe('connected');
-    await stopReal();
+    expect(mock.provider.subscribeOpc).not.toHaveBeenCalled();
+    await stop();
+    expect(real.stopFns[0]).toHaveBeenCalledOnce();
   });
 });
 
@@ -361,14 +354,5 @@ describe('Unified runtime point resolution', () => {
     expect(useEarlyWarningStore.getState().pointIndex.get("r1201/GASIFIER_TEMP")?.tagId).toBe(4500);
   });
 
-  it('allows mock points only for explicitly unbound references', async () => {
-    const { applyMockPoints } = await import('@/providers/screenRuntime');
-    const point = { ...runtime.points[0], tagId: 1002 };
-    const allow = new Set(['r1201/gasifier_temp']);
-    const fixtures = { points: [point] };
-    const unbound = { ...runtime, points: [], issues: [{ key: 'R1201/GASIFIER_TEMP', code: 'unbound' }] };
-    expect(applyMockPoints(unbound, fixtures, allow).points).toMatchObject([{ source: 'mock', tagId: 1002 }]);
-    expect(applyMockPoints({ ...unbound, issues: [{ key: 'R1201/GASIFIER_TEMP', code: 'unavailable' }] }, fixtures, allow).points).toEqual([]);
-    expect(applyMockPoints(runtime, fixtures, allow).points[0].tagId).toBe(4312);
-  });
+
 });

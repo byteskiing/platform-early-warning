@@ -1,4 +1,4 @@
-import { isStandaloneMock } from '@/providers/runtimeConfig';
+import { isMockMode } from '@/providers/runtimeConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentRunDto } from '../../contracts/data-source.contract';
 import type {
@@ -21,12 +21,13 @@ import './styles/cockpit.css';
 const DIAGNOSIS_STEP_COUNT = 4;
 const PATROL_INTERVAL_MS = 5000;
 
-export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
+export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack, onSwitchSource }: {
   screenId?: string;
   screenName?: string;
   /** Resolved runtime configuration; demo sessions receive the mock runtime. */
   runtime?: ScreenRuntimeView;
   onBack: () => void;
+  onSwitchSource?: () => void;
 }) {
   void screenName;
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
@@ -65,8 +66,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
   const activeWarning = activeWarnings[0] ?? null;
   const alertActive = activeWarning !== null;
-  const demoWarning = isStandaloneMock;
-  const demoAgent = isStandaloneMock;
+  const demoWarning = isMockMode;
+  const demoAgent = isMockMode;
   const diagnosisWarning = demoWarning
     ? activeWarning ?? warnings.find((warning) => warning.status === 'recovered' && warning.equipCode === 'R1201') ?? null
     : unitHazard(warnings, selectedUnit, selectedEquipCode);
@@ -184,7 +185,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
       data-scene-paused="false"
       data-scene-disposed="false"
       data-draw-calls="0"
-      data-source-mode={isStandaloneMock ? 'mock' : 'real'}
+      data-source-mode={isMockMode ? 'mock' : 'real'}
     >
       <main className="app-shell">
         <CockpitTopbar
@@ -192,8 +193,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
           warningIssue={warningIssue}
           transportStatus={transportStatus}
           onBack={onBack}
+          onSwitchSource={onSwitchSource}
           dataIssue={runtime?.error}
-          hasMockPoints={keyPoints.some((point) => point.source === 'mock')}
           onToggleAlert={demoWarning ? handleReportHazard : undefined}
         />
 

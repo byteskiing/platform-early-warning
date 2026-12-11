@@ -12,7 +12,7 @@ import type {
 } from '@/contracts/data-source.contract';
 import { realOpcProvider } from '@/providers/realOpcProvider';
 import { listPlatformScreens, platformScreens } from '@/providers/platformScreens';
-import { isStandaloneMock } from '@/providers/runtimeConfig';
+import { isMockMode } from '@/providers/runtimeConfig';
 import { loadMockProvider, type MockProvider } from '@/providers/mockBridge';
 import { pointIdentity, useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
@@ -38,7 +38,7 @@ export class CompositeDataProvider {
   ) {}
 
   private get source(): DomainSourceMode {
-    return this.providers.source ?? (isStandaloneMock ? 'mock' : 'real');
+    return this.providers.source ?? (isMockMode ? 'mock' : 'real');
   }
 
   private async primaryProvider(): Promise<IDataSourceProvider> {
@@ -90,16 +90,6 @@ export class CompositeDataProvider {
       this.streamTransition = stop?.().catch(() => undefined) ?? Promise.resolve();
       await this.streamTransition;
     };
-  }
-
-  async startMockPointStream(tagIds: number[], signal: AbortSignal): Promise<() => Promise<void>> {
-    const provider = await this.mockDataSource();
-    if (signal.aborted) return async () => undefined;
-    return provider.subscribeOpc([], tagIds, (batch) => {
-      if (!signal.aborted) useEarlyWarningStore.getState().applyOpcBatch(batch, 'mock');
-    }, (status) => {
-      if (!signal.aborted && status !== 'connected') useEarlyWarningStore.getState().invalidateOpcSource('mock');
-    }, signal);
   }
 
   async queryHistory(

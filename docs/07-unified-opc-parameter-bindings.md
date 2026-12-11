@@ -12,7 +12,7 @@
 | Equipment | 管理资产、OPC 服务器和 Tag、参数定义及设备参数绑定，校验并应用一批绑点变更 | `ParameterTemplateItem` 的键、名称、单位和类型，`ParameterBindingItem.AssetOpcTagId` |
 | OPC Gateway | 使用 Equipment 的采集配置连接 OPC DA 或 UA，提供实时流、质量和历史 | 按 Tag ID 提供运行数据，按服务器报告连接状态 |
 | Float Assistant | 提供驾驶舱引用的隐患状态和事件历史 | 隐患及其事件 |
-| Mock | 按同一套画面模板提供演示和联调占位数据 | 模拟驾驶舱、实时值、历史、隐患、智能体和故障场景 |
+| Mock | 按同一套画面模板提供模拟模式数据 | 模拟驾驶舱、实时值、历史、隐患、智能体和故障场景 |
 
 ```mermaid
 flowchart LR
@@ -181,23 +181,22 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 ## 7. Mock 保留与分批接入
 
-### 一套界面和三种数据配置
+### 一套界面和两种数据配置
 
 `ScreenViewerPage` 按驾驶舱模板注册入口渲染完整版 `CoalToOlefinsScreen`。现有 `PlatformCockpit` 中的现场配置读取、OPC 订阅、真实趋势和隐患读取移入数据提供层。完整版接齐上述链路并验证原设计的 3D、卡片、抽屉及分析交互后，收敛到这一个画面入口。浮层、数值格式和布局由现有组件维护。当前散落在组件内的演示初值、固定历史、隐患和巡检文案迁入 Mock，与真实数据可用状态分开。 [现有画面分流](../frontend/src/pages/ScreenViewerPage.tsx) · [完整版画面](../frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx)
 
 | 模式 | 数据来源 | 使用场景 |
 | --- | --- | --- |
-| 演示（Demo） | Mock Server 提供目录、运行配置、OPC 实时和历史、隐患及智能体 | 从 BAT 一键启动。画面显示「演示数据」 |
-| 联调（Hybrid） | 目录、运行配置、OPC 和隐患使用真实来源。平台开发配置可为明确未绑定的 OPC 点启用 Mock | 开发和测试环境逐批迁移。页面标明「联调」，使用 Mock 的点位单独标明来源 |
+| 模拟（Mock） | Mock Server 提供目录、运行配置、OPC 实时和历史、隐患及智能体 | BAT 独立演示，或在平台页面的用户设置中选择 |
 | 现场（Real） | 已接入能力走真实来源，未接入能力和未绑定点分别显示状态 | 正式站点。源缺失、无权限、断线、坏质量或缺少历史时展示相应状态 |
 
 `CompositeDataProvider` 维护 `screens`、`opc`、`warning`、`agent` 的集中配置。实施时处理以下依赖。
 
 - `screens` 决定驾驶舱列表、实例 ID 和运行配置来源，现场域使用真实驾驶舱上下文。真实 OPC 与真实隐患需要现场实例。以 Mock 目录启动的演示走演示上下文。
 - 同一个 OPC 点的实时值和历史使用同一来源及绑定版本。真实路径继续由 EarlyWarning.Api 解析语义键和历史权限，由 Gateway 提供值。`warning: real` 首批接入 `/hazards` 和事件历史的读取能力。演示里的触发和恢复操作在 Mock 内完成，真实处置使用 Float Assistant 的授权入口。
-- 独立入口使用完整 Mock。平台入口使用真实画面和运行配置，订阅、历史及隐患受真实上下文约束。 [Provider 路由](../frontend/src/providers/compositeDataProvider.ts) · [现场接口](../backend/EarlyWarning.Api/Controllers/ScreensController.cs)
+- 独立入口使用完整 Mock。平台入口默认使用真实画面和运行配置，也可由用户显式切换至完整 Mock。 [Provider 路由](../frontend/src/providers/compositeDataProvider.ts) · [现场接口](../backend/EarlyWarning.Api/Controllers/ScreensController.cs)
 
-**OPC 分批换绑。** 现场可先为导出表中的一批参数填实际 Tag，已绑定项更新，其他项显示「未配置」。联调环境可额外选定需要演示的场景或逻辑点位，由 Mock 为这些尚未绑定的点提供占位值和历史，并在画面标注「演示」。判断依据是实际配置明确返回未绑定且该点在联调占位范围中。绑定应用后，下一次配置刷新同时把该点的实时和历史切到真实来源，清掉原模拟值。生产接入验收后移出占位范围。真实点发生无权限、坏质量、断线或历史缺失时保持真实状态，与未绑定占位分别处理。
+**OPC 分批换绑。** 现场可先为导出表中的一批参数填实际 Tag，已绑定项更新，其他项显示「未配置」。模拟模式独立使用 Mock 配置和值；真实模式下无权限、坏质量、断线或历史缺失不会触发模拟回退。
 
 真实 Tag ID 和模拟 Tag ID 可能重复，服务器 ID 也一样。缓存和回调按来源及驾驶舱会话隔离，卡片通过逻辑引用查当前指定来源。切换时停止受影响的定时器或订阅，清理历史查询并丢弃旧回调。演示值、模拟 ID 和模拟隐患只存在于演示 Provider。真实导表、批次预览与 Equipment 写入仍使用实际场景和点位目录。
 

@@ -11,14 +11,19 @@ let provider: MockProvider | undefined;
 
 export async function loadMockProvider(): Promise<MockProvider> {
   const base = getMockUrl();
-  if (base === undefined) throw new Error('演示数据源未配置');
   if (provider) return provider;
 
   const screens = '/api/v1/early-warning/screens';
   const warnings = '/api/v1/early-warning/warnings';
   const agents = '/api/v1/early-warning/agent';
   async function request<T>(route: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(base + route, { ...init, credentials: 'omit' });
+    let response: Response;
+    try {
+      response = await fetch(base + route, { ...init, credentials: 'omit' });
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      throw new Error('无法连接模拟服务，请启动 Mock Server 后重试');
+    }
     if (!response.ok) throw new Error(`演示服务请求失败 (${response.status})`);
     return response.json() as Promise<T>;
   }

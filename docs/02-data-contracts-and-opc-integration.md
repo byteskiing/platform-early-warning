@@ -29,7 +29,7 @@
 
 ## 3. 启动入口与点位来源
 
-独立 BAT 通过 Mock Server 提供目录、实时 OPC、历史、预警和智能体。平台入口使用授权目录、运行配置和 OPC Gateway。平台开发使用 `EARLY_WARNING_MOCK_POINTS` 为运行配置中明确标记为 `unbound` 的点提供占位，真实订阅可独立启动。
+独立 BAT 通过 Mock Server 提供目录、实时 OPC、历史、预警和智能体。平台入口使用授权目录、运行配置和 OPC Gateway。平台入口可在用户菜单设置中切换真实数据和本机模拟数据，切换时重新加载并隔离数据源。
 
 真实与模拟的 SignalR 连接、点位值、服务器状态及历史按来源隔离。绑定变更时更新对应订阅和点位版本，旧值及晚到回调随旧订阅退出。 [前端数据提供器](../frontend/src/providers/compositeDataProvider.ts) · [平台历史接口](06-data-source-inventory-and-platform-api-extension.md)
 

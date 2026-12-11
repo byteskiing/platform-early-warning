@@ -102,7 +102,7 @@ test('standalone cockpit opens directly with live Mock data', { tag: '@standalon
   expect(runtime.ok()).toBe(true);
   expect((await runtime.json()).screen.templateKey).toBe('coal-to-olefins');
   await expect(page).toHaveURL(path);
-  await expect(page.getByTestId('data-mode-pill')).toHaveText('Mock 演示');
+  await expect(page.locator('[data-source-mode=mock]')).toBeVisible();
   await expect(page.getByText('系统运行中', { exact: true })).toBeVisible();
   await expect(page.locator('.factory-dashboard .load-trend .trend-line')).toBeVisible();
   await expect(page.locator('.factory-hazard-row').first()).toBeVisible();

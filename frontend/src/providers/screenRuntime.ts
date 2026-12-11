@@ -1,11 +1,11 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect } from 'react';
 import { focusManager, useQuery } from '@tanstack/react-query';
 import type { KeyPointConfig, RuntimeCardView, RuntimePointStatus, RuntimePointView, ScreenSummaryDto } from '@/contracts/data-source.contract';
 import { SwaggerException, type RuntimeConfiguration } from '@/providers/generated/early-warning-api-client';
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { platformScreens, screenRequestError } from '@/providers/platformScreens';
 import { PlatformSessionRequiredError } from '@/providers/platformSession';
-import { getMockPointAllowlist, isStandaloneMock } from '@/providers/runtimeConfig';
+import { isMockMode } from '@/providers/runtimeConfig';
 import { pointIdentity, useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
 
 export interface ScreenRuntimeView {
@@ -19,25 +19,23 @@ export const CONFIG_REFRESH_INTERVAL_MS = 30_000;
 
 type ScreenIdentity = Pick<ScreenSummaryDto, 'id' | 'name' | 'templateKey'>;
 
-const mockPointAllowlist = getMockPointAllowlist();
-
 export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeView {
   const setRuntimeConfig = useEarlyWarningStore((state) => state.setRuntimeConfig);
   const screenId = screen?.id;
   const query = useQuery({
     queryKey: ['early-warning-runtime', screenId],
     enabled: Boolean(screenId),
-    refetchInterval: isStandaloneMock ? false : () =>
+    refetchInterval: isMockMode ? false : () =>
       document.visibilityState === 'visible' ? CONFIG_REFRESH_INTERVAL_MS : false,
-    refetchOnWindowFocus: !isStandaloneMock,
+    refetchOnWindowFocus: !isMockMode,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
       if (!screen) return null;
-      const config = isStandaloneMock
+      const config = isMockMode
         ? await (await compositeDataProvider.mockDataSource()).getRuntimeConfig(screen.id, signal)
         : await platformScreens().runtimeConfig(screen.id, signal);
-      return normalizeRuntime(config, screen, isStandaloneMock ? 'mock' : 'real');
+      return normalizeRuntime(config, screen, isMockMode ? 'mock' : 'real');
     },
   });
 
@@ -45,20 +43,7 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
   const accessFailed = signInRequired ||
     (query.error instanceof SwaggerException && [401, 403, 404].includes(query.error.status));
   const platformRuntime = accessFailed ? null : query.data ?? null;
-  const templateKey = screen?.templateKey ?? 'coal-to-olefins';
-  const needsMock = !isStandaloneMock && Boolean(platformRuntime?.issues.some((issue) =>
-    issue.code === 'unbound' && mockPointAllowlist.has(issue.key.toLowerCase())));
-  const fixtures = useQuery({
-    queryKey: ['early-warning-mock-fixtures', screenId, templateKey],
-    enabled: needsMock,
-    retry: false,
-    gcTime: 0,
-    queryFn: async ({ signal }) => (await compositeDataProvider.mockDataSource())
-      .getRuntimeConfig(templateKey, AbortSignal.any([signal, AbortSignal.timeout(5000)])),
-  });
-  const runtime = useMemo(() => platformRuntime && needsMock && fixtures.data
-    ? applyMockPoints(platformRuntime, fixtures.data, mockPointAllowlist)
-    : platformRuntime, [platformRuntime, needsMock, fixtures.data]);
+  const runtime = platformRuntime;
 
   useLayoutEffect(() => {
     setRuntimeConfig(runtime);
@@ -69,29 +54,12 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
     (runtime?.points ?? []).flatMap((point) => point.source === source && point.bindingStatus === 'bound' && point.tagId != null
       ? [[point.tagId, point.referenceRevision]] : []),
   );
-  const primaryKey = tagRevisions(isStandaloneMock ? 'mock' : 'real');
-  const mockKey = tagRevisions('mock');
-
+  const primaryKey = tagRevisions(isMockMode ? 'mock' : 'real');
   useLayoutEffect(() => {
     const ids = subscriptionTagIds(primaryKey);
     if (!screenId || ids.length === 0) return;
-    return subscribeScreenPoints(ids, !isStandaloneMock);
+    return subscribeScreenPoints(ids, !isMockMode);
   }, [screenId, primaryKey]);
-
-  useLayoutEffect(() => {
-    const ids = subscriptionTagIds(mockKey);
-    if (!screenId || isStandaloneMock || ids.length === 0) return;
-    const request = new AbortController();
-    let stop: (() => Promise<void>) | undefined;
-    void compositeDataProvider.startMockPointStream(ids, request.signal).then((dispose) => {
-      if (request.signal.aborted) void dispose();
-      else stop = dispose;
-    }).catch(() => undefined);
-    return () => {
-      request.abort();
-      void stop?.();
-    };
-  }, [screenId, mockKey]);
 
   return {
     status: runtime ? 'ready' : query.isPending && screenId ? 'loading' : 'unavailable',
@@ -154,24 +122,6 @@ function normalizeRuntime(
     )).map((point) => ({ ...point, source })),
     issues: (config.issues ?? []).flatMap((issue) => issue.key && issue.code ? [{ key: issue.key, code: issue.code }] : []),
   };
-}
-
-export function applyMockPoints(
-  runtime: ScreenRuntimeState,
-  fixtures: RuntimeConfiguration,
-  allowlist: ReadonlySet<string>,
-): ScreenRuntimeState {
-  const mock = normalizeRuntime(fixtures, { id: runtime.screenId, name: runtime.name }, 'mock');
-  const boundKeys = new Set(runtime.points.filter((point) => point.bindingStatus === 'bound')
-    .map((point) => pointIdentity(point.sceneKey, point.parameterKey).toLowerCase()));
-  const unboundKeys = new Set(runtime.issues.filter((issue) => issue.code === 'unbound')
-    .map((issue) => issue.key.toLowerCase()));
-  const mockPoints = mock.points.filter((point) => {
-    const key = pointIdentity(point.sceneKey, point.parameterKey).toLowerCase();
-    return point.bindingStatus === 'bound' && point.tagId != null && !boundKeys.has(key) &&
-      unboundKeys.has(key) && allowlist.has(key);
-  });
-  return { ...runtime, points: [...runtime.points, ...mockPoints] };
 }
 
 export function runtimePointRows(runtime: ScreenRuntimeState | null): KeyPointConfig[] {

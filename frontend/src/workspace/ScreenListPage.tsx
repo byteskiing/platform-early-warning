@@ -46,11 +46,12 @@ import {
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 import { listPlatformScreens, screenRequestError } from '../providers/platformScreens';
 import { PlatformSessionRequiredError, startPlatformSignIn } from '../providers/platformSession';
-import { getMockPointAllowlist, isStandaloneMock } from '../providers/runtimeConfig';
+import { isMockMode } from '../providers/runtimeConfig';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { CreatePlatformScreenDialog } from '../pages/CreatePlatformScreenDialog';
 import { ScreenCard } from './ScreenCard';
 import { screenPath, standaloneScreenUrl } from './screenNavigation';
+import { DataSourceSettingsDialog } from '../components/DataSourceSettingsDialog';
 
 const loadLocalProvider = () => import('../providers/compositeDataProvider').then((m) => m.compositeDataProvider);
 
@@ -61,8 +62,8 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
   const navigate = useNavigate();
   const localScreens = useEarlyWarningStore((state) => state.screens);
   const [hostedScreens, setHostedScreens] = useState<ScreenSummaryDto[]>([]);
-  const screens = request ? hostedScreens : localScreens;
-  const isMock = isStandaloneMock;
+  const isMock = isMockMode;
+  const screens = request && !isMock ? hostedScreens : localScreens;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ message: string; signInRequired: boolean } | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -97,14 +98,14 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
     setLoading(true);
     setLoadError(null);
     const loadScreens = async (signal: AbortSignal) => {
-      if (request) return listPlatformScreens(signal, request);
+      if (request && !isMock) return listPlatformScreens(signal, request);
       const provider = await loadLocalProvider();
       signal.throwIfAborted();
       return provider.listScreens(signal);
     };
     loadScreens(controller.signal)
       .then((loaded) => {
-        if (request && !controller.signal.aborted) setHostedScreens(loaded);
+        if (request && !isMock && !controller.signal.aborted) setHostedScreens(loaded);
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -118,7 +119,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [loadAttempt, request]);
+  }, [loadAttempt, request, isMock]);
 
   const connectPlatformSession = () => {
     setConnecting(true);
@@ -134,15 +135,13 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
       .some((text) => text.toLowerCase().includes(query)),
   );
 
-  const modeLabel = isMock ? 'Mock 演示' : getMockPointAllowlist().size > 0 ? '联调' : '现场数据';
-
   const statusLabel = (screen: ScreenSummaryDto) => isMock
     ? (screen.status === 'active' ? '运行监测中' : '待命')
     : (screen.status === 'active' ? '已发布' : '未发布');
 
   const openScreenRoute = (path: string) => {
     if (standaloneBaseUrl) window.location.assign(standaloneScreenUrl(standaloneBaseUrl, path, searchParams));
-    else navigate(path);
+    else navigate(isMock ? `${path}?source=mock` : path);
   };
 
   const handleOpenScreen = (screen: ScreenSummaryDto) => openScreenRoute(screenPath(screen.id));
@@ -239,7 +238,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
         header={
           <PlatformWorkspaceDetailHeader
             title="预警驾驶舱"
-            subtitle={`${modeLabel} · ${filteredScreens.length} 个驾驶舱`}
+            subtitle={`${filteredScreens.length} 个驾驶舱`}
             actions={
               <Button
                 variant="contained"
@@ -462,6 +461,17 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
         </PlatformWorkspaceDetailBody>
       </PlatformWorkspacePanels>
 
+      <DataSourceSettingsDialog open={searchParams.get('settings') === 'data-source'} onAppearance={() => navigate('/settings/appearance')} onClose={() => {
+        const next = new URLSearchParams(searchParams);
+        next.delete('settings');
+        setSearchParams(next, { replace: true });
+      }} onSelect={(mock) => {
+        const next = new URL(window.location.href);
+        next.searchParams.delete('settings');
+        if (mock) next.searchParams.set('source', 'mock');
+        else next.searchParams.delete('source');
+        window.location.assign(next.href);
+      }} />
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={handleMenuClose}>
         <MenuItem
           onClick={() => {

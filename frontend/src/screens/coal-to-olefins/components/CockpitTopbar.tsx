@@ -1,5 +1,5 @@
-import { isStandaloneMock } from '@/providers/runtimeConfig';
 import { ArrowLeft, Bell } from 'lucide-react';
+import { DataSourceUserMenu } from '../../../components/DataSourceUserMenu';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
 interface CockpitTopbarProps {
@@ -7,7 +7,7 @@ interface CockpitTopbarProps {
   warningIssue?: string;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
-  hasMockPoints: boolean;
+  onSwitchSource?: () => void;
   dataIssue?: string;
   onToggleAlert?: () => void;
 }
@@ -18,7 +18,7 @@ export function CockpitTopbar({
   transportStatus,
   onBack,
   onToggleAlert,
-  hasMockPoints,
+  onSwitchSource,
   dataIssue,
 }: CockpitTopbarProps) {
   const warningLabel = activeWarningCount ? `当前隐患 ${activeWarningCount} 条` : '无当前隐患';
@@ -37,7 +37,6 @@ export function CockpitTopbar({
           </span>
         </div>
 
-        <span data-testid="data-mode-pill">{isStandaloneMock ? 'Mock 演示' : hasMockPoints ? '联调' : '现场'}</span>
         <button type="button" className="top-icon-btn" onClick={onBack} aria-label="返回驾驶舱列表">
           <ArrowLeft size={16} />
         </button>
@@ -54,6 +53,7 @@ export function CockpitTopbar({
           {activeWarningCount > 0 && <i>{activeWarningCount}</i>}
         </button>
 
+        {onSwitchSource && <DataSourceUserMenu onSwitchSource={onSwitchSource} />}
         <div className="operator">
           <span>装置经理</span>
           <small>气化装置 · 协同值守</small>
