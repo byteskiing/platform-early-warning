@@ -17,12 +17,15 @@ const PAD_Y = 4;
 
 export function TrendChart({
   data,
+  compare,
   target,
   grid = false,
   showPoints = false,
   className = '',
 }: {
   data: number[];
+  /** Optional second series drawn dashed on the same scale, e.g. the forecast line. */
+  compare?: number[];
   target?: number;
   grid?: boolean;
   showPoints?: boolean;
@@ -30,7 +33,8 @@ export function TrendChart({
 }) {
   const id = useId().replace(/:/g, '');
   const safeData = data.length >= 2 ? data : [data[0] ?? 0, data[0] ?? 0];
-  const values = target === undefined ? safeData : [...safeData, target];
+  const safeCompare = compare && compare.length >= 2 ? compare : undefined;
+  const values = [...safeData, ...(safeCompare ?? []), ...(target === undefined ? [] : [target])];
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const span = hi - lo || 1;
@@ -39,6 +43,11 @@ export function TrendChart({
   const y = (v: number) => VIEW_H - PAD_Y - ((v - low) / (high - low)) * (VIEW_H - PAD_Y * 2);
   const points: Point[] = safeData.map((v, i) => [(i / (safeData.length - 1)) * VIEW_W, y(v)]);
   const line = smoothPath(points);
+  const comparePoints: Point[] | undefined = safeCompare?.map((v, i) => [
+    (i / (safeCompare.length - 1)) * VIEW_W,
+    y(v),
+  ]);
+  const compareLine = comparePoints ? smoothPath(comparePoints) : '';
   const lastY = points[points.length - 1]?.[1] ?? VIEW_H / 2;
 
   return (
@@ -65,6 +74,7 @@ export function TrendChart({
         {target !== undefined && (
           <line className="trend-target" x1="0" x2={VIEW_W} y1={y(target)} y2={y(target)} />
         )}
+        {compareLine && <path className="trend-line trend-compare" d={compareLine} />}
         <path className="trend-line" d={line} />
         {showPoints &&
           points.map(([px, py], index) => (

@@ -10,6 +10,14 @@ const hazardStates: Record<WarningEventDto['status'], string> = {
   active: '处理中', acknowledged: '已确认', recovered: '已恢复', inactive: '未触发', disabled: '停用',
 };
 
+/** Band rows of the gasification unit overview; band text mirrors the mapped workbook limits. */
+const unitBandRows = [
+  { cardId: 'gasifier-temperature', band: '正常 ·1,300-1,380', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
+  { cardId: 'slurry-concentration', band: '目标 60.0%', bandLeft: '38%', bandWidth: '26%', dotLeft: '40%' },
+  { cardId: 'r1201-carbon-conversion', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
+  { cardId: 't1301-syngas-output', band: '参考 155,000-165,000', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
+] as const;
+
 export function LeftOperationsPanel({
   level, unitTitle, selectedUnit, onSelectUnit, alertActive, warnings, warningIssue, demoWarning, points,
 }: {
@@ -88,18 +96,28 @@ export function LeftOperationsPanel({
   }
 
   const ratio = read(pointForCard('r1201-oxygen-coal-ratio'));
+  const forecast = read(pointForCard('r1201-oxygen-coal-ratio-forecast'));
   const isOxyHigh = alertActive || (ratio.value !== null && ratio.value > 412);
+  const ratioHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio'), '2h');
+  const forecastHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio-forecast'), '2h');
+  const deviation = ratio.value !== null && forecast.value !== null
+    ? `${forecast.value >= ratio.value ? '↗' : '↘'}${Math.abs(forecast.value - ratio.value).toFixed(1)}`
+    : '—';
+  const liveTrend = ratioHistory.values.length > 1;
+  const forecastTrend = forecastHistory.values.length > 1;
+  const trendStatus = liveTrend ? ratioHistory.status : forecastHistory.status;
   return (
     <section className="ew-shell process-dashboard unit-process-dashboard">
       <div className="ew-shell-header">
         <div className="ew-icon-tile"><TrendingUp size={16} /></div>
         <div className="ew-shell-header-text"><h3>{unitTitle}</h3></div>
+        <div className="ew-shell-header-aside"><StatusPill tone="positive">实时</StatusPill></div>
       </div>
       <div className={`ew-panel process-primary ${isOxyHigh ? 'is-warning' : ''}`}>
         <div className="process-primary-head">
           <div>
             <div className="ew-icon-tile" data-tone={isOxyHigh ? 'amber' : undefined}><Scale size={15} /></div>
-            <b>氧煤比 (R1201) {ratio.mock && '· 演示'}</b>
+            <b>氧煤比 {ratio.mock && '· 演示'}</b>
           </div>
           <StatusPill tone={ratio.value === null ? 'negative' : isOxyHigh ? 'warning' : 'positive'}>
             {ratio.value === null ? ratio.status : isOxyHigh ? '偏高' : '正常'}
@@ -107,19 +125,51 @@ export function LeftOperationsPanel({
         </div>
         <div className="process-primary-value">
           <strong><RollingNumber value={ratio.display} /><small>{ratio.unit}</small></strong>
-          {ratio.value !== null && <em>{ratio.status}</em>}
         </div>
+        <div className="process-primary-foot">
+          <span>预测 <b>{forecast.value !== null ? forecast.display : '—'}{forecast.unit ?? ''}</b></span>
+          <span>偏差 <b className={isOxyHigh ? 'is-high' : 'is-up'}>{deviation}</b></span>
+        </div>
+        <div className="process-primary-chart-head">
+          <span>历史趋势</span>
+          <small>近 2 小时</small>
+          <span className="process-primary-chart-legend">
+            <i className="is-live" />实时
+            {forecastTrend && <><i className="is-forecast" />预测</>}
+          </span>
+        </div>
+        {liveTrend || forecastTrend
+          ? (
+            <div className="process-primary-chart">
+              {liveTrend
+                ? <TrendChart
+                    data={ratioHistory.values}
+                    compare={forecastTrend ? forecastHistory.values : undefined}
+                    grid
+                    className="text-brand"
+                  />
+                : <TrendChart data={forecastHistory.values} grid className="trend-compare-only text-brand" />}
+            </div>
+          )
+          : <p role="status" className="process-primary-chart-status">{trendStatus}</p>}
+        <div className="chart-axis"><span>-2h</span><span>-1h</span><span>现在</span></div>
       </div>
       <div className="ew-panel process-section unit-parameter-section">
-        <div className="process-section-title"><span>关键运行参数</span></div>
+        <div className="process-section-title"><span>关键运行参数</span><small>实时值 / 参考值</small></div>
         <div className="unit-parameter-list">
-          {cards?.filter((card) => card.region === 'unit-parameters' && card.kind === 'number' && card.id !== 'r1201-oxygen-coal-ratio').map((card) => {
+          {unitBandRows.map(({ cardId, band, bandLeft, bandWidth, dotLeft }) => {
+            const card = cards?.find((item) => item.id === cardId);
+            if (!card) return null;
             const reading = read(pointForCard(card.id), card.fractionDigits ?? undefined);
             return (
               <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={card.id} data-testid={card.id}>
                 <span>{reading.label ?? card.parameterKey}{reading.mock && ' · 演示'}</span>
                 <strong>{reading.display}<small>{reading.unit}</small></strong>
-                <em>{reading.status}</em>
+                <em>{reading.value === null ? reading.status : band}</em>
+                <div className="unit-parameter-bar">
+                  <i style={{ left: bandLeft, width: bandWidth }} />
+                  <b style={{ left: dotLeft }} />
+                </div>
               </div>
             );
           })}

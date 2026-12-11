@@ -36,32 +36,18 @@
       "source": { "sceneKey": "R1201", "parameterKey": "OXYGEN_COAL_RATIO" }
     },
     {
+      "id": "r1201-oxygen-coal-ratio-forecast",
+      "region": "unit-parameters",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "R1201", "parameterKey": "OXYGEN_COAL_RATIO_FORECAST" }
+    },
+    {
       "id": "gasifier-temperature",
       "region": "unit-parameters",
       "kind": "number",
       "fractionDigits": 0,
       "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
-    },
-    {
-      "id": "r1201-gasifier-pressure",
-      "region": "unit-parameters",
-      "kind": "number",
-      "fractionDigits": 2,
-      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_PRESSURE" }
-    },
-    {
-      "id": "r1201-quench-level",
-      "region": "unit-parameters",
-      "kind": "number",
-      "fractionDigits": 1,
-      "source": { "sceneKey": "R1201", "parameterKey": "QUENCH_LEVEL" }
-    },
-    {
-      "id": "r1201-burner-cooling-flow",
-      "region": "unit-parameters",
-      "kind": "number",
-      "fractionDigits": 1,
-      "source": { "sceneKey": "R1201", "parameterKey": "BURNER_COOLING_FLOW" }
     },
     {
       "id": "r1201-carbon-conversion",
@@ -82,13 +68,6 @@
       "kind": "number",
       "fractionDigits": 0,
       "source": { "sceneKey": "T1301", "parameterKey": "SYNGAS_OUTPUT" }
-    },
-    {
-      "id": "t1301-scrubber-level",
-      "region": "unit-parameters",
-      "kind": "number",
-      "fractionDigits": 1,
-      "source": { "sceneKey": "T1301", "parameterKey": "SCRUBBER_LEVEL" }
     },
     {
       "id": "slurry-concentration",
