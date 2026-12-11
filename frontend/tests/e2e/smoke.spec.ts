@@ -82,6 +82,44 @@ async function expect3dOnlyControls(page: Page) {
   await expect(page.getByTestId('process-2d-map')).toHaveCount(0);
 }
 
+test('standalone cockpit opens directly with live Mock data', { tag: '@standalone-mock' }, async ({ page, baseURL }) => {
+  const path = '/early-warning/screens/coal-to-olefins';
+  const externalRequests: string[] = [];
+  const sockets: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (/^https?:$/.test(url.protocol) && url.origin !== baseURL) externalRequests.push(url.href);
+  });
+  page.on('websocket', (socket) => sockets.push(socket.url().split('?')[0]));
+
+  const [runtime, navigation] = await Promise.all([
+    page.waitForResponse(`/api/v1${path}/runtime-config`),
+    page.goto(path),
+  ]);
+  expect(navigation?.ok()).toBe(true);
+  expect(runtime.ok()).toBe(true);
+  expect((await runtime.json()).screen.templateKey).toBe('coal-to-olefins');
+  await expect(page).toHaveURL(path);
+  await expect(page.getByTestId('data-mode-pill')).toHaveText('Mock 演示');
+  await expect(page.getByText('系统运行中', { exact: true })).toBeVisible();
+  await expect(page.locator('.factory-dashboard .load-trend .trend-line')).toBeVisible();
+  await expect(page.locator('.factory-hazard-row').first()).toBeVisible();
+
+  // The ring is absent until a healthy numeric sample arrives from the Mock hub.
+  const load = page.locator('.factory-load-ring .ring-value');
+  await expect(load).toHaveAttribute('stroke-dasharray', /^\d/);
+  const firstReading = await load.getAttribute('stroke-dasharray');
+  await expect.poll(async () => {
+    const nextReading = await load.getAttribute('stroke-dasharray');
+    return Boolean(nextReading && nextReading !== firstReading);
+  }).toBe(true);
+  expect(sockets).toContain(`${baseURL!.replace('http:', 'ws:')}/hubs/opc`);
+  expect(externalRequests).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 test.describe('Early Warning Gate 1 E2E Smoke', () => {
   test('full dashboard lifecycle, 3D scene, equipment picking, fault isolation & disposal', async ({
     page,

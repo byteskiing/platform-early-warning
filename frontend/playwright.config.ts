@@ -58,7 +58,8 @@ export default defineConfig({
       ],
     },
   },
-  webServer: [
+  // The clean-clone test owns both processes through start-mock-demo.bat.
+  webServer: process.env.EARLY_WARNING_E2E_DEMO_STARTED === '1' ? [] : [
     {
       command: 'node server.mjs',
       cwd: path.resolve(__dirname, '../mock-server'),

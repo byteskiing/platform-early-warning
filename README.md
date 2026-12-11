@@ -12,9 +12,12 @@
 
 ## 快速启动（独立开发与预览）
 
-用户操作步骤及无完整后端时的模拟数据演示，请参阅 [模拟数据使用手册](docs/manual/mock-data-user-guide.md)。
+开发驾驶舱前端只需克隆 `platform-early-warning`。无需平台根仓库权限、Shell、登录服务或现场 OPC。
 
-在 Windows x64 安装 Node.js 24、PowerShell 7 和 Edge，按手册恢复离线依赖包，然后双击 `start-mock-demo.bat`。结束时双击 `stop-mock-demo.bat`。
+1. 在 Windows x64 上准备 Node.js 24（含 npm）、PowerShell 7 和 Edge 或 Chrome。
+2. 双击仓库根目录的 `start-mock-demo.bat`。首次启动会按锁文件自动安装依赖，离线环境见[模拟数据使用手册](docs/manual/mock-data-user-guide.md)。
+3. 浏览器会直接打开[煤制烯烃驾驶舱](http://127.0.0.1:5199/early-warning/screens/coal-to-olefins)。确认顶部显示 **Mock 演示** 和 **系统运行中**，即可修改 `frontend/src/screens/coal-to-olefins/` 下的前端代码。
+4. 结束时双击 `stop-mock-demo.bat`。
 
 ---
 
@@ -27,6 +30,7 @@
 | TypeScript 类型检查 | `npm run typecheck` | 执行 `tsc --noEmit` 校验全量契约、组件与 3D 场景类型 |
 | 独立克隆类型检查 | `npm run typecheck:standalone` | 在单仓校验前端类型 |
 | 单仓测试 | `npm test` | 运行前端 Vitest 和 Mock Server 测试 |
+| 独立克隆启动测试 | `npm run test:standalone` | 在临时克隆中调用 BAT，验证驾驶舱直达、实时负荷、历史趋势和预警。先停止本机演示，或[指定备用端口](docs/manual/mock-data-user-guide.md#独立克隆回归测试) |
 | 平台构建契约检查 | `npm run test:platform` | 在完整平台工作区运行 |
 | 端到端浏览器冒烟测试 | `npm run test:e2e` | 运行 Playwright `smoke.spec.ts`（需 `:8299` 与 `:5199` 联调） |
 | IIS 静态部署产物 | `npm run build` | 在完整平台工作区构建 MF2 驾驶舱列表及独立 SPA |

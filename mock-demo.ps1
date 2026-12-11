@@ -50,12 +50,12 @@ function Save-Process($name, $process) {
     ConvertTo-Json -InputObject @($script:entries) | Set-Content -LiteralPath $stateFile -Encoding utf8
 }
 
-function Wait-ForUrl($url, $process, $seconds) {
+function Wait-ForUrl($url, $process, $seconds, $headers = @{}) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
         if ($process.HasExited) { throw "Process exited before $url became available." }
         try {
-            return Invoke-RestMethod -Uri $url -TimeoutSec 2
+            return Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 2
         } catch {
             Start-Sleep -Milliseconds 500
         }
@@ -103,18 +103,20 @@ try {
     $frontend = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c npm run dev:standalone' -WorkingDirectory (Join-Path $PSScriptRoot 'frontend') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateDir 'frontend.out.log') -RedirectStandardError (Join-Path $stateDir 'frontend.err.log')
     Save-Process 'frontend' $frontend
     $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/api/v1/early-warning/screens" $frontend 90
-    $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/" $frontend 90
+    $demoUrl = "http://127.0.0.1:$FrontendPort/early-warning/screens/coal-to-olefins"
+    # Rsbuild applies its SPA fallback to browser navigation requests.
+    $null = Wait-ForUrl $demoUrl $frontend 90 -Headers @{ Accept = 'text/html' }
     $null = Wait-ForUrl "http://127.0.0.1:$FrontendPort/static/js/main.js" $frontend 90
-    Write-Host "Mock demo is ready: http://127.0.0.1:$FrontendPort/"
+    Write-Host "Mock demo is ready: $demoUrl"
     Write-Host "Mock backend: http://127.0.0.1:$MockPort/"
     Write-Host "Mock health:  http://127.0.0.1:$MockPort/health"
     Write-Host "Logs: $stateDir"
     Write-Host 'Use stop-mock-demo.bat to stop it.'
     if (-not $NoBrowser) {
         try {
-            Start-Process "http://127.0.0.1:$FrontendPort/"
+            Start-Process $demoUrl
         } catch {
-            Write-Warning "Could not open the browser. Open http://127.0.0.1:$FrontendPort/ manually."
+            Write-Warning "Could not open the browser. Open $demoUrl manually."
         }
     }
 } catch {

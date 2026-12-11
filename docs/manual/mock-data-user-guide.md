@@ -21,7 +21,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 
 ## 启动演示
 
-双击仓库根目录的 `start-mock-demo.bat`。窗口显示 `Mock demo is ready` 后会自动打开浏览器；如果没有打开，请访问 [http://127.0.0.1:5199/](http://127.0.0.1:5199/)。脚本在后台启动两个服务，关闭启动窗口不会停止服务。结束演示时双击同目录下的 `stop-mock-demo.bat`；停止脚本只关闭由启动脚本记录的进程。
+只需克隆 `platform-early-warning`，双击仓库根目录的 `start-mock-demo.bat`。窗口显示 `Mock demo is ready` 后，浏览器会自动打开[煤制烯烃驾驶舱](http://127.0.0.1:5199/early-warning/screens/coal-to-olefins)。此链接可收藏、直接访问或刷新，无需平台登录。脚本在后台启动两个服务，关闭启动窗口不会停止服务。
 
 启动脚本使用本机端口 `8299` 和 `5199`。如果端口已被其他程序占用，先处理占用再启动；脚本不会停止其他程序。启动失败时请查看 `early-warning\logs\mock-demo` 下的日志，安装依赖后重新启动。
 
@@ -31,11 +31,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 
 ## 操作演示
 
-1. 在驾驶舱列表中打开 **煤制烯烃全厂工艺智能预警驾驶舱**。
-2. 检查顶部显示 **Mock 演示** 和 **系统运行中**。
+1. 检查顶部显示 **Mock 演示** 和 **系统运行中**。
+2. 在 **工厂运行总览** 中确认实时负荷持续更新，并能看到近 24 小时趋势和历史隐患预警。
 3. 切换全厂、装置和单元视图。在单元三维视图中点击设备，可查看参数名、模拟实时值和单位。点位值随模拟节拍变化，点位不可用时显示 `--`。
 4. 点击顶部铃铛触发氧煤比模拟预警，观察预警和分析区域；再次点击铃铛恢复正常状态。也可在界面中打开 **智能问答**，输入问题体验模拟回复。
-5. 返回列表可新建、重命名或删除演示驾驶舱。列表和预警状态存放在 Mock 服务的内存中，重启服务后会恢复初始数据；请勿将演示中创建的数据当作持久记录。
 
 问答回复、演示分析结果、模拟点位和历史由 Mock Server 提供。
 
@@ -43,7 +42,17 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 
 ## 停止与重置
 
-双击 `stop-mock-demo.bat` 停止，重新启动演示可重置驾驶舱列表、预警和故障状态。
+双击 `stop-mock-demo.bat` 停止。脚本只关闭本次演示记录的进程。重新启动演示可重置预警和故障状态。
+
+## 独立克隆回归测试
+
+在模块的 `frontend/` 目录运行 `npm run test:standalone`。测试用 Git 在临时目录克隆本地模块，带入已跟踪文件的改动，不复制现有依赖或未跟踪文件。首次安装依赖需要能访问 npm 或已有完整的 npm 缓存。
+
+测试通过 `start-mock-demo.bat` 启动服务，用全新浏览器会话直达驾驶舱，检查 Mock 配置、实时负荷更新、历史趋势和预警记录，结束后停止临时服务并清理克隆。默认使用 `5199` 和 `8299`。本机演示正在运行时，可指定一对空闲端口：
+
+```powershell
+npm run test:standalone -- -FrontendPort 5209 -MockPort 8309
+```
 
 ## 常见问题
 
