@@ -1,3 +1,4 @@
+import type { ActiveByUnit } from '../hazardSelection';
 import { useCallback, useEffect, useId, useRef, type RefObject } from 'react';
 import type {
   GasificationUnitId,
@@ -21,7 +22,7 @@ interface ModelAgentMarkersProps {
   stageRef: RefObject<HTMLDivElement | null>;
   level: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
-  alertActive: boolean;
+  activeByUnit: ActiveByUnit;
   showDemoIndicators: boolean;
   onRegisterProjector: (fn: MarkerProjectorFn) => void;
   onSelectPlant: () => void;
@@ -58,7 +59,7 @@ export function ModelAgentMarkers({
   stageRef,
   level,
   selectedUnit,
-  alertActive,
+  activeByUnit,
   showDemoIndicators,
   onRegisterProjector,
   onSelectPlant,
@@ -145,8 +146,10 @@ export function ModelAgentMarkers({
         {FACTORY_PLANTS.map((plant) => {
           const markerId = `plant-${plant.id}`;
           const isGasification = plant.id === 'gasification';
-          const isWarning = isGasification && alertActive;
-          const hazardCount = isWarning ? 1 : 0;
+          const hazardCount = isGasification
+            ? Array.from(activeByUnit.values()).reduce((count, group) => count + group.length, 0)
+            : 0;
+          const isWarning = hazardCount > 0;
 
           return (
             <div
@@ -195,8 +198,8 @@ export function ModelAgentMarkers({
     <div className="model-anchor-layer">
       {GASIFICATION_UNITS.map((unit) => {
         if (level === 'unit' && unit.id !== selectedUnit) return null;
-        const isWarning = alertActive && unit.id === 'gas';
-        const hazardCount = isWarning ? 1 : 0;
+        const hazardCount = activeByUnit.get(unit.id)?.length ?? 0;
+        const isWarning = hazardCount > 0;
 
         return (
           <div

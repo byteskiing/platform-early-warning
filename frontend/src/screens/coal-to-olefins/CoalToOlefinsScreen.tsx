@@ -15,7 +15,7 @@ import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
 import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { unitHazard } from './hazardSelection';
+import { activeHazardsByUnit, unitHazard } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
@@ -65,7 +65,11 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const version = runtime?.runtime?.activeVersion;
   const { warnings, issue: warningIssue } = useScreenWarnings(screenId, version);
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
-  const activeWarning = activeWarnings[0] ?? null;
+  const activeByUnit = useMemo(() => activeHazardsByUnit(warnings), [warnings]);
+  const visibleWarnings = isMockMode || focusLevel === 'factory'
+    ? activeWarnings
+    : activeByUnit.get(selectedUnit) ?? [];
+  const activeWarning = visibleWarnings[0] ?? null;
   const alertActive = activeWarning !== null;
   const demoWarning = isMockMode;
   const demoAgent = isMockMode;
@@ -87,7 +91,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   useEffect(() => {
     setExpandedRecordKey(null);
-  }, [alertActive]);
+  }, [recordKey, diagnosisWarning?.status]);
 
   useEffect(
     () => () => {
@@ -182,7 +186,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
       data-focus-level={focusLevel}
       data-view-mode={viewMode}
       data-selected-unit={selectedUnit}
-      data-warning-active={String(alertActive)}
+      data-warning-active={String(activeWarnings.length > 0)}
       data-scene-paused="false"
       data-scene-disposed="false"
       data-draw-calls="0"
@@ -207,7 +211,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               unitTitle={`${activeUnitMeta.name}单元总览`}
               selectedUnit={selectedUnit}
               onSelectUnit={setSelectedUnit}
-              alertActive={alertActive}
+              activeByUnit={activeByUnit}
               warnings={warnings}
               warningIssue={warningIssue}
               demoWarning={demoWarning}
@@ -220,7 +224,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             viewMode={viewMode}
             selectedUnit={selectedUnit}
             selectedEquipCode={selectedEquipCode}
-            alertActive={alertActive}
+            activeByUnit={activeByUnit}
             points={keyPoints}
             onChangeLevel={handleChangeLevel}
             onSelectPlant={handleSelectPlant}
@@ -234,10 +238,9 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
           <aside className="right-panel panel">
             <RightAnalysisPanel
               level={focusLevel}
-              selectedUnit={selectedUnit}
               alertActive={alertActive}
               activeWarning={activeWarning}
-              activeWarningCount={activeWarnings.length}
+              activeWarningCount={visibleWarnings.length}
               warningIssue={warningIssue}
               diagnosisWarning={diagnosisWarning}
               hazardEventContext={!demoWarning && screenId && version != null ? { screenId, version } : undefined}

@@ -1,3 +1,4 @@
+import type { ActiveByUnit } from '../hazardSelection';
 import { Factory, Scale, TrendingUp } from 'lucide-react';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { KeyPointConfig, WarningEventDto } from '../../../contracts/data-source.contract';
@@ -19,13 +20,13 @@ const unitBandRows = [
 ] as const;
 
 export function LeftOperationsPanel({
-  level, unitTitle, selectedUnit, onSelectUnit, alertActive, warnings, warningIssue, demoWarning, points,
+  level, unitTitle, selectedUnit, onSelectUnit, activeByUnit, warnings, warningIssue, demoWarning, points,
 }: {
   level: TwinFocusLevel;
   unitTitle: string;
   selectedUnit: GasificationUnitId;
   onSelectUnit: (unitId: GasificationUnitId) => void;
-  alertActive: boolean;
+  activeByUnit: ActiveByUnit;
   warnings: WarningEventDto[];
   warningIssue?: string;
   demoWarning: boolean;
@@ -97,10 +98,10 @@ export function LeftOperationsPanel({
   }
 
   if (level === 'plant') {
-    return <PlantOperationsPanel selectedUnit={selectedUnit} onSelectUnit={onSelectUnit} alertActive={alertActive} points={points} />;
+    return <PlantOperationsPanel selectedUnit={selectedUnit} onSelectUnit={onSelectUnit} activeByUnit={activeByUnit} points={points} />;
   }
 
-  const isOxyHigh = alertActive || (ratio.value !== null && ratio.value > 412);
+  const isOxyHigh = (demoWarning && activeByUnit.has('gas')) || (ratio.value !== null && ratio.value > 412);
   const deviation = ratio.value !== null && forecast.value !== null
     ? `${forecast.value >= ratio.value ? '↗' : '↘'}${Math.abs(forecast.value - ratio.value).toFixed(1)}`
     : '—';

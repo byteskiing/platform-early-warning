@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { TagValueDto } from '@/contracts/data-source.contract';
+import type { TagValueDto, WarningEventDto } from '@/contracts/data-source.contract';
 import { runtimePointRows } from '@/providers/screenRuntime';
+import { activeHazardsByUnit } from '@/screens/coal-to-olefins/hazardSelection';
 import { LeftOperationsPanel } from '@/screens/coal-to-olefins/components/LeftOperationsPanel';
 import { useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
 
@@ -17,11 +18,11 @@ vi.mock('@/stores/earlyWarningStore', async (importOriginal) => {
 
 describe('Original gasifier temperature panel', () => {
   const client = new QueryClient();
-  function render(tagId: number, value: number, quality: TagValueDto['quality'] = 'Good', connected = true): string {
+  function render(tagId: number, value: number, quality: TagValueDto['quality'] = 'Good', connected = true, warning?: WarningEventDto): string {
     const runtime: ScreenRuntimeState = {
       screenId: 'site-screen', name: '气化装置', activeVersion: 1, templateRevision: 'template',
       cards: [{
-        id: 'gasifier-temperature', region: 'unit-parameters', kind: 'number', fractionDigits: 0,
+        id: warning ? 'r1201-oxygen-coal-ratio' : 'gasifier-temperature', region: 'unit-parameters', kind: 'number', fractionDigits: 0,
         sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP',
       }],
       points: [{
@@ -45,11 +46,22 @@ describe('Original gasifier temperature panel', () => {
       <QueryClientProvider client={client}>
         <LeftOperationsPanel
           level="unit" unitTitle="气化单元总览" selectedUnit="gas" onSelectUnit={() => undefined}
-          alertActive={false} warnings={[]} demoWarning={false} points={runtimePointRows(runtime)}
+          activeByUnit={activeHazardsByUnit(warning ? [warning] : [])} warnings={warning ? [warning] : []} demoWarning={false} points={runtimePointRows(runtime)}
         />
       </QueryClientProvider>,
     );
   }
+
+  it('judges the field oxygen/coal ratio from the measurement even during an active hazard', () => {
+    const warning: WarningEventDto = {
+      id: 'water', status: 'active', title: '灰水隐患', equipCode: 'V1403', unitId: 'water',
+      unitName: '灰水', code: 'H1', severity: 'P2', time: '', durationSec: 0, summary: '',
+      riskStatement: '', causes: [], consequences: [], actions: [],
+    };
+    expect(render(8803, 405, 'Good', true, warning)).not.toContain('偏高');
+    expect(render(8804, 405, 'Good', true, { ...warning, equipCode: 'R1201' })).not.toContain('偏高');
+    expect(render(8805, 413, 'Good', true, warning)).toContain('偏高');
+  });
 
   it('renders live values from both configured Tag IDs in the same original card', () => {
     expect(render(8701, 1337)).toContain('1,337');

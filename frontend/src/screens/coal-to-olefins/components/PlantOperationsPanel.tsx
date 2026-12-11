@@ -1,3 +1,4 @@
+import type { ActiveByUnit } from '../hazardSelection';
 import { Factory } from 'lucide-react';
 import type { GasificationUnitId } from '../../../contracts/scene-controller.contract';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
@@ -6,11 +7,11 @@ import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
 import { useRuntimeReadings } from './runtimeReadings';
 
 export function PlantOperationsPanel({
-  selectedUnit, onSelectUnit, alertActive, points,
+  selectedUnit, onSelectUnit, activeByUnit, points,
 }: {
   selectedUnit: GasificationUnitId;
   onSelectUnit: (unitId: GasificationUnitId) => void;
-  alertActive: boolean;
+  activeByUnit: ActiveByUnit;
   points: KeyPointConfig[];
 }) {
   const { read, pointForCard, cards } = useRuntimeReadings(points);
@@ -40,7 +41,7 @@ export function PlantOperationsPanel({
         <div className="process-section-title"><span>单元健康指数</span></div>
         <div className="plant-ov-tabs" role="tablist" aria-label="装置单元健康指数">
           {GASIFICATION_UNITS.map((unit) => {
-            const isAlert = alertActive && unit.id === 'gas';
+            const isAlert = activeByUnit.has(unit.id);
             const reading = read(pointForCard(`plant-${unit.id}-health-index`), 0);
             return (
               <button key={unit.id} type="button" role="tab" aria-selected={unit.id === selectedUnit}

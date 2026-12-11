@@ -45,7 +45,6 @@ describe('cockpit controls', () => {
     const card = renderToStaticMarkup(
       <RightAnalysisPanel
         level="factory"
-        selectedUnit="gas"
         alertActive
         activeWarning={warning}
         activeWarningCount={1}
@@ -75,7 +74,6 @@ describe('cockpit controls', () => {
     const card = renderToStaticMarkup(
       <RightAnalysisPanel
         level="factory"
-        selectedUnit="gas"
         alertActive
         activeWarning={warning}
         activeWarningCount={1}

@@ -1,4 +1,9 @@
+using System.Security.Claims;
 using ClosedXML.Excel;
+using EarlyWarning.Api;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.SignalR;
+using Platform.Core.Authorization;
 using EarlyWarning.Application;
 using EarlyWarning.Domain;
 using EarlyWarning.Infrastructure.Import;
@@ -485,6 +490,60 @@ public sealed class CockpitDataTests
         Assert.Equal(409, stale.StatusCode);
     }
 
+    [Theory]
+    [InlineData(true, 403)]
+    [InlineData(false, 409)]
+    public async Task SnapshotRechecksReadAccessAndVersionAfterTheOwnerRead(bool withdraw, int status)
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
+        setup.Sources.OnListRead = async token =>
+        {
+            if (withdraw)
+            {
+                setup.Sources.RootUnavailable = true;
+                return;
+            }
+            var current = await setup.Store.FindAsync(setup.Id, token);
+            var draft = await setup.Manager.SaveAsync(setup.Id, current!.Draft.DraftId,
+                new([new("R1201", 2, 1)], []), token);
+            await setup.ApplyAsync(draft.DraftId);
+        };
+
+        var error = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.HazardsAsync(setup.Id, version.Version, "R1201", ct));
+        Assert.Equal(status, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubscriptionCanCloseItsConnectionAfterSignalRDisposesTheHub()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
+        var subscriptions = new HazardSubscriptions(1);
+        var caller = new TestCaller();
+        using (var hub = new HazardsHub(setup.Queries, caller, subscriptions) { Context = caller })
+            await hub.SubscribeScreen(setup.Id, version.Version);
+
+        await Assert.Single(subscriptions.Current).Subscriptions[caller.ConnectionId].CloseAsync();
+        Assert.True(caller.Aborted);
+    }
+
+    private sealed class TestCaller : HubCallerContext, ICurrentAuthorizationContextAccessor
+    {
+        public override string ConnectionId => "one";
+        public override string UserIdentifier => "42";
+        public override ClaimsPrincipal User { get; } = new(new ClaimsIdentity(
+            [new Claim(PlatformClaimTypes.Subject, "42"), new Claim("exp", "2000000000")]));
+        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override IFeatureCollection Features { get; } = new FeatureCollection();
+        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public bool Aborted { get; private set; }
+        public override void Abort() => Aborted = true;
+        public CurrentAuthorizationContext GetCurrent() => new() { UserId = 42 };
+    }
+
     [Fact]
     public async Task StaleOrUnpublishedVersionsRejectHazardReads()
     {
@@ -672,6 +731,8 @@ public sealed class CockpitDataTests
         public bool ReportSecondOnAssetTwo { get; set; }
         /// <summary>Answers 404 like an owner whose hazard just moved away.</summary>
         public bool HistoryUnavailable { get; set; }
+        public bool RootUnavailable { get; set; }
+        public Func<CancellationToken, Task>? OnListRead { get; set; }
         public Func<CancellationToken, Task>? OnEventRead { get; set; }
         public UnifiedTelemetryQueryRequest? LastHistory { get; private set; }
         public bool ChangeTagDuringQuery { get; set; }
@@ -682,7 +743,9 @@ public sealed class CockpitDataTests
         public Task<IReadOnlyList<EquipmentAsset>> GetAssetsAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<EquipmentAsset>>(Assets);
         public Task<EquipmentAsset> GetAssetAsync(int assetId, CancellationToken ct) =>
-            Task.FromResult(Assets.Single(item => item.Id == assetId));
+            Task.FromResult(RootUnavailable && assetId == 1
+                ? new EquipmentAsset(1, null, "ROOT", "Root", null, true, null, "other-site")
+                : Assets.Single(item => item.Id == assetId));
         public IReadOnlyList<EquipmentParameterTemplate> ParameterTemplates { get; set; } =
             [new(1, "Gasifier parameters", true), new(2, "Scrubber parameters", true)];
         public Task<IReadOnlyList<EquipmentParameterTemplate>> GetParameterTemplatesAsync(CancellationToken ct) =>
@@ -698,15 +761,16 @@ public sealed class CockpitDataTests
             }
             return Task.FromResult<IReadOnlyList<EquipmentTag>>(tags);
         }
-        public Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct)
+        public async Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct)
         {
             ListedAssets.Add(assetId);
+            if (OnListRead is not null) await OnListRead(ct);
             if (assetId == UnavailableAssetId)
-                return Task.FromException<IReadOnlyList<SourceHazard>>(new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed."));
+                throw new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed.");
             // The owner lists exactly one asset; the flag simulates a summary that drifted.
             var items = HazardDetails.Values.Where(item => item.AssetId == assetId).ToList();
             if (ReportSecondOnAssetTwo && assetId == 2 && !items.Contains(SecondHazard)) items.Add(SecondHazard);
-            return Task.FromResult<IReadOnlyList<SourceHazard>>(items);
+            return items;
         }
         public Task<SourceHazard> GetAsync(Guid hazardId, CancellationToken ct) =>
             HazardDetails.TryGetValue(hazardId, out var hazard)

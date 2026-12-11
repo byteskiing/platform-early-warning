@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EarlyWarning.Application;
 using Platform.Core.Authorization;
 
@@ -59,8 +60,22 @@ public sealed class HazardNotificationWorker(
     /// <summary>Notifies every announced screen version. A change arriving meanwhile is announced again.</summary>
     internal async Task FlushAsync(CancellationToken ct)
     {
-        foreach (var watch in subscriptions.TakePending())
-            await GuardAsync(NotifyAsync(watch, ct));
+        // Share a check only across connections with the same authorization.
+        // A slow or disconnected client occupies at most one delivery slot.
+        var checks = new ConcurrentDictionary<(HazardWatch, int, string?, string?), Lazy<Task<Verdict>>>();
+        var pending = subscriptions.TakePending().SelectMany(watch =>
+            watch.Subscriptions.Values.Select(subscription => (watch, subscription)));
+        await Parallel.ForEachAsync(pending,
+            new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
+            async (item, token) =>
+            {
+                var (watch, subscription) = item;
+                var auth = subscription.Authorization;
+                var key = (watch, subscription.UserId, auth.SessionVersion, auth.JwtToken);
+                var verdict = checks.GetOrAdd(key, _ => new Lazy<Task<Verdict>>(
+                    () => CheckAsync(watch, subscription, token)));
+                await GuardAsync(NotifyAsync(watch, subscription, verdict, token));
+            });
     }
 
     /// <summary>Closes subscriptions whose token expired; a connection never outlives the token it was authorized with.</summary>
@@ -72,35 +87,22 @@ public sealed class HazardNotificationWorker(
             await GuardAsync(CloseAsync(subscription));
     }
 
-    private async Task NotifyAsync(HazardWatch watch, CancellationToken ct)
+    private async Task NotifyAsync(HazardWatch watch, HazardSubscription subscription,
+        Lazy<Task<Verdict>> checkAccess, CancellationToken ct)
     {
-        // One user with several connections is checked once and told on each of them.
-        var verdicts = new Dictionary<int, Verdict>();
-        foreach (var subscription in watch.Subscriptions.Values.ToArray())
-        {
-            if (subscription.ExpiresAt <= clock.GetUtcNow())
-            {
-                await CloseAsync(subscription);
-                continue;
-            }
-            if (!verdicts.TryGetValue(subscription.UserId, out var verdict))
-                verdicts[subscription.UserId] = verdict = await CheckAsync(watch, subscription, ct);
+        var verdict = subscription.ExpiresAt <= clock.GetUtcNow()
+            ? Verdict.Withdrawn
+            : await checkAccess.Value;
 
-            // The connection may have re-subscribed elsewhere while it was being checked.
-            if (!watch.Subscriptions.TryGetValue(subscription.ConnectionId, out var current) ||
-                !ReferenceEquals(current, subscription))
-                continue;
-            switch (verdict)
-            {
-                case Verdict.Allowed:
-                    await sender.SendAsync(subscription.ConnectionId,
-                        new ScreenHazardsChanged(watch.ScreenId, watch.Version), ct);
-                    break;
-                case Verdict.Withdrawn:
-                    await CloseAsync(subscription);
-                    break;
-            }
-        }
+        // A subscription may have moved or expired while the check was in flight.
+        if (!watch.Subscriptions.TryGetValue(subscription.ConnectionId, out var current) ||
+            !ReferenceEquals(current, subscription))
+            return;
+        if (verdict == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
+            await CloseAsync(subscription);
+        else if (verdict == Verdict.Allowed)
+            await sender.SendAsync(subscription.ConnectionId,
+                new ScreenHazardsChanged(watch.ScreenId, watch.Version), ct);
     }
 
     private async Task<Verdict> CheckAsync(HazardWatch watch, HazardSubscription subscription, CancellationToken ct)

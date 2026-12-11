@@ -1,14 +1,13 @@
 import { ArrowUpRight } from 'lucide-react';
 import earlyWarningAgent from '../../../../assets/early-warning-agent.webp';
 import type { AgentRunDto, WarningEventDto } from '../../../contracts/data-source.contract';
-import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
+import type { TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { HazardEventContext } from './HazardEventRecords';
 import { AgentAvatar, AgentStatusPanel, AgentThinking, StatusPill } from './AgentAvatar';
 import { FactoryRiskPanel, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
 
 interface RightAnalysisPanelProps {
   level: TwinFocusLevel;
-  selectedUnit: GasificationUnitId;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
   activeWarningCount: number;
@@ -78,7 +77,6 @@ function HybridModelPanel() {
 
 export function RightAnalysisPanel({
   level,
-  selectedUnit,
   alertActive,
   activeWarning,
   activeWarningCount,
@@ -152,7 +150,6 @@ export function RightAnalysisPanel({
         <>
           {warningIssue && <p role="status">{warningIssue}</p>}
           <PlantOverviewPanel
-            selectedUnit={selectedUnit}
             alertActive={alertActive}
             activeWarning={activeWarning}
             activeWarningCount={activeWarningCount}

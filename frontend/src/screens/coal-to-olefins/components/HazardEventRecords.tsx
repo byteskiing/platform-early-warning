@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { SwaggerException } from '@/providers/generated/early-warning-api-client';
 import { hazardEventsQueryKey } from '@/providers/hazardNotifications';
 import { platformScreens } from '@/providers/platformScreens';
 import { CONFIG_REFRESH_INTERVAL_MS } from '@/providers/screenRuntime';
@@ -26,7 +27,8 @@ export function HazardEventRecords({
   });
 
   if (events.isPending) return <p role="status">正在读取分析记录</p>;
-  if (events.isError && !events.data) return <p role="status">无法读取分析记录</p>;
+  const invalidScope = events.error instanceof SwaggerException && [401, 403, 404, 409].includes(events.error.status);
+  if (invalidScope || (events.isError && !events.isFetchNextPageError)) return <p role="status">无法读取分析记录</p>;
 
   const records = events.data?.pages.flatMap((page) => page.items ?? []) ?? [];
   if (records.length === 0) return <p role="status">暂无分析记录</p>;

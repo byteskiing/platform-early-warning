@@ -60,17 +60,15 @@ export function FactoryRiskPanel({ activeAlerts, warningIssue }: { activeAlerts:
 }
 
 export function PlantOverviewPanel({
-  selectedUnit,
   alertActive,
   activeWarning,
   activeWarningCount,
 }: {
-  selectedUnit: GasificationUnitId;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
   activeWarningCount: number;
 }) {
-  if (!activeWarning || !alertActive || selectedUnit !== 'gas') return null;
+  if (!activeWarning || !alertActive) return null;
 
   return (
     <div className="plant-ov">

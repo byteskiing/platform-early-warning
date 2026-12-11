@@ -177,6 +177,9 @@ public sealed class CockpitQueries(
                          source.Id != Guid.Empty && source.AssetId == assetId && seen.Add(source.Id)))
                 items.Add(HazardStatus.From(sceneKeyOfAsset, source));
         }
+        // A publish or access change can occur during the per-asset reads.
+        var current = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        await screens.RequirePublishedAsync(current, published.Version.Version, ct);
         return new(published.Version.Version, items, issues.Distinct().ToArray());
     }
 

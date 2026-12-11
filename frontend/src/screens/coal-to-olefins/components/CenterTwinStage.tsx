@@ -1,3 +1,4 @@
+import type { ActiveByUnit } from '../hazardSelection';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentQaResponseDto } from '../../../contracts/data-source.contract';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
@@ -31,7 +32,7 @@ interface CenterTwinStageProps {
   viewMode: TwinViewMode;
   selectedUnit: GasificationUnitId;
   selectedEquipCode: string | null;
-  alertActive: boolean;
+  activeByUnit: ActiveByUnit;
   onChangeLevel: (level: TwinFocusLevel) => void;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
@@ -47,7 +48,7 @@ export function CenterTwinStage({
   viewMode,
   selectedUnit,
   selectedEquipCode,
-  alertActive,
+  activeByUnit,
   onChangeLevel,
   onSelectPlant,
   onSelectUnit,
@@ -129,9 +130,11 @@ export function CenterTwinStage({
     if (focusLevel === 'unit') controllerRef.current?.setHoveredTarget(null);
   }, [focusLevel]);
 
+  // The 3D ring and light are fixed to the R1201 gasifier.
+  const gasifierActive = activeByUnit.get('gas')?.some((warning) => warning.equipCode === 'R1201') ?? false;
   useEffect(() => {
-    controllerRef.current?.setHazardActive(alertActive);
-  }, [alertActive]);
+    controllerRef.current?.setHazardActive(gasifierActive);
+  }, [gasifierActive]);
 
   useEffect(() => {
     const ctrl = controllerRef.current;
@@ -161,7 +164,7 @@ export function CenterTwinStage({
           <Process2DMap
             focusLevel={focusLevel}
             selectedUnit={selectedUnit}
-            alertActive={alertActive}
+            activeByUnit={activeByUnit}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
           />
@@ -170,7 +173,7 @@ export function CenterTwinStage({
             stageRef={stageRef}
             level={focusLevel}
             selectedUnit={selectedUnit}
-            alertActive={alertActive}
+            activeByUnit={activeByUnit}
             showDemoIndicators={Boolean(onAskAgent)}
             onRegisterProjector={registerProjector}
             onSelectPlant={onSelectPlant}

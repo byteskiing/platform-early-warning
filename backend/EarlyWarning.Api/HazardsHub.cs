@@ -42,12 +42,14 @@ public sealed class HazardsHub(
             throw new HubException(error.Code, error);
         }
 
-        var connectionId = Context.ConnectionId;
+        // SignalR disposes the hub after each invocation. Only the connection
+        // context lives long enough for the worker's expiry/revocation callback.
+        var caller = Context;
         try
         {
             subscriptions.Add(new HazardSubscription
             {
-                ConnectionId = connectionId,
+                ConnectionId = caller.ConnectionId,
                 UserId = userId,
                 ScreenId = screenId,
                 Version = version,
@@ -56,7 +58,7 @@ public sealed class HazardsHub(
                 ExpiresAt = expiresAt,
                 CloseAsync = () =>
                 {
-                    Context.Abort();
+                    caller.Abort();
                     return Task.CompletedTask;
                 },
             });

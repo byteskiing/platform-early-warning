@@ -10,14 +10,14 @@
 ## 2 · 跨仓库交付依赖
 
 - [x] T003 [Float Assistant] 内部列表必传正整数资产 ID，新增 `hazards/{hazardId}` 详情，事件历史在一致读取内校验准确资产（FR-002）。
-- [x] T004 [Float Assistant、平台] `HazardChangedV1` 契约与拓扑登记在平台核心；Float Assistant 以 `HazardChangeOutbox` 事务发件箱覆盖 API 写入与引擎事件入库，由持有领导权的引擎实例发布，重试有界（FR-003、FR-007）。
+- [x] T004 [Float Assistant、平台] `HazardChangedV1` 契约与拓扑登记在平台核心；Float Assistant 以 `HazardChangeOutbox` 事务发件箱覆盖 API 写入与引擎事件入库，由持有领导权的引擎实例发布，失败行单独退避并保持其他行的轮询（FR-003、FR-007）。
 - [x] T005 [平台] EW Hub 沿用既有 `early-warning-route`，网关与资源服务对含 `/hubs/` 的路径读取查询令牌；Auth 为 EW 服务主体授予 `float-assistant:internal`；通知降级由 `/health/notifications` 单独报告。到期断开由 EW 订阅登记实现。多实例分发不在本期范围（FR-004、FR-006）。
 
 ## 3 · EW 通知与展示
 
-- [x] T006 新增 `HazardChangedConsumer`、`HazardsHub`、订阅登记与通知合并，移除原始 OPC 隐患消费者、内存覆盖及其旧队列绑定。覆盖重复与无效事件、无订阅、按资产隔离、权限撤销、授权不可用、令牌到期、容量上限与总线启动失败（FR-001、FR-003、FR-004、FR-006、FR-007）。
-- [x] T007 隐患 Provider 接入授权订阅和查询失效。覆盖初次订阅回读、重连回读、在途时收到通知、画面与版本切换、已打开历史重置游标、订阅终止和重启、漏通知轮询兜底（FR-004、FR-005、FR-007）。
-- [x] T008 现场模式不提供模拟诊断与隐患演练入口，保留 Mock 演示行为。画面根节点以 `data-hazard-notify` 暴露通知通道状态（FR-006、FR-008）。
+- [x] T006 新增 `HazardChangedConsumer`、`HazardsHub`、订阅登记与通知合并，移除原始 OPC 隐患消费者、内存覆盖及其旧队列绑定。覆盖重复与无效事件、无订阅、按资产隔离、消费者依赖解析、权限撤销、授权不可用、Hub 释放后令牌过期、单连接发送失败、容量上限与总线启动失败（FR-001、FR-003、FR-004、FR-006、FR-007）。
+- [x] T007 隐患 Provider 接入授权订阅和查询失效。覆盖初次订阅回读、重连回读、已连接时重试订阅、在途读取时合并连续通知、画面与版本切换、已打开历史重置游标、订阅终止和重启、漏通知轮询兜底（FR-004、FR-005、FR-007）。
+- [x] T008 现场模式不提供模拟诊断与隐患演练入口，保留 Mock 演示行为。覆盖非气化隐患的单元归属与氧煤比独立判断。画面根节点以 `data-hazard-notify` 暴露通知通道状态（FR-006、FR-008）。
 
 ## 4 · 验证与发布准备
 

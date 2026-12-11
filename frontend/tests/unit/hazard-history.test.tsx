@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { WarningEventDto } from '@/contracts/data-source.contract';
 import { UnitDiagnosisPanel } from '@/screens/coal-to-olefins/components/PlantAndUnitPanels';
-import { unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
+import { Process2DMap } from '@/screens/coal-to-olefins/components/Process2DMap';
+import { activeHazardsByUnit, unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
 import { ScreensClient } from '@/providers/generated/early-warning-api-client';
 import { screenWarningsQuery, useScreenWarnings } from '@/providers/useScreenWarnings';
 
@@ -59,6 +60,26 @@ describe('Real hazard analysis record', () => {
       environmentManager.setIsServer(() => serverEnvironment);
       vi.useRealTimers();
     }
+  });
+
+  it('marks only the unit that owns the active scene, including simultaneous and recovered hazards', () => {
+    const water = { ...warning, id: 'water', status: 'active' as const, equipCode: 'V1403' };
+    const flash = { ...water, id: 'flash', equipCode: 'flash' };
+    const unknown = { ...water, id: 'other', equipCode: 'unmapped' };
+    const warnings = [water, flash, unknown, { ...warning, status: 'recovered' as const }];
+    const groups = activeHazardsByUnit(warnings);
+    expect(groups.get('water')).toEqual([water]);
+    expect(groups.get('flash')).toEqual([flash]);
+    expect(groups.has('gas')).toBe(false);
+    expect(unitHazard([water, unknown], 'gas', null)).toBeNull();
+    expect(unitHazard([water], 'gas', 'V1403')).toBeNull();
+    const map = renderToStaticMarkup(
+      <Process2DMap focusLevel="plant" selectedUnit="gas" activeByUnit={groups}
+        onSelectPlant={() => undefined} onSelectUnit={() => undefined} />,
+    );
+    expect(map).toContain('map-water warning');
+    expect(map).toContain('map-flash warning');
+    expect(map).not.toContain('map-gas warning');
   });
 
   it('selects a historical hazard for the relevant unit or selected equipment', () => {

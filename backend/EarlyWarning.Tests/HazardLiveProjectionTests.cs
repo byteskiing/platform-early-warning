@@ -111,6 +111,21 @@ public sealed class HazardNotificationTests
     }
 
     [Fact]
+    public async Task One_failed_send_does_not_skip_the_other_connections_on_the_screen()
+    {
+        var fixture = new NotificationFixture();
+        fixture.Subscribe("a1", 1, ScreenA, 3, [2]);
+        fixture.Subscribe("a2", 1, ScreenA, 3, [2]);
+        fixture.Sender.FailFirst = true;
+        fixture.Subscriptions.Changed([2]);
+
+        await fixture.FlushAsync();
+
+        Assert.Single(fixture.Sender.Sent);
+        Assert.Single(fixture.SeenChecks);
+    }
+
+    [Fact]
     public async Task A_burst_of_changes_merges_into_one_notification_per_subscriber()
     {
         var fixture = new NotificationFixture();
@@ -308,7 +323,7 @@ public sealed class HazardNotificationTests
             Checks.TryAdd((userId, screenId), _ => Task.FromResult<int?>(version));
             Subscriptions.Add(NewSubscription(connectionId, userId, screenId, version, assets,
                 expiresAt ?? Clock.GetUtcNow().AddHours(1),
-                () => { Closed.Add(connectionId); return Task.CompletedTask; }));
+                () => { lock (Closed) Closed.Add(connectionId); return Task.CompletedTask; }));
         }
 
         public Task FlushAsync() => Worker.FlushAsync(TestContext.Current.CancellationToken);
@@ -318,8 +333,11 @@ public sealed class HazardNotificationTests
             public async Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct)
             {
                 var context = CurrentAuthorizationContextAccessor.Current!;
-                fixture.SeenChecks.Add(context.UserId!.Value);
-                fixture.SeenTokens.Add(context.JwtToken);
+                lock (fixture.SeenChecks)
+                {
+                    fixture.SeenChecks.Add(context.UserId!.Value);
+                    fixture.SeenTokens.Add(context.JwtToken);
+                }
                 return await fixture.Checks[(context.UserId.Value, screenId)](screenId);
             }
         }
@@ -327,11 +345,20 @@ public sealed class HazardNotificationTests
 
     private sealed class RecordingSender : IHazardNotificationSender
     {
+        public bool FailFirst { get; set; }
         public List<(string ConnectionId, Guid ScreenId, int Version)> Sent { get; } = [];
 
         public Task SendAsync(string connectionId, ScreenHazardsChanged notification, CancellationToken ct)
         {
-            Sent.Add((connectionId, notification.ScreenId, notification.Version));
+            lock (Sent)
+            {
+                if (FailFirst)
+                {
+                    FailFirst = false;
+                    throw new IOException("Connection dropped.");
+                }
+                Sent.Add((connectionId, notification.ScreenId, notification.Version));
+            }
             return Task.CompletedTask;
         }
     }

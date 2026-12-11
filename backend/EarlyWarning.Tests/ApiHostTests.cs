@@ -1,3 +1,6 @@
+using EarlyWarning.Api;
+using EarlyWarning.Application;
+using EarlyWarning.Infrastructure.Sources;
 using System.Net;
 using EarlyWarning.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -29,15 +32,20 @@ public sealed class ApiHostTests
                 builder.UseEnvironment("Test");
                 builder.ConfigureAppConfiguration((_, config) =>
                     config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:EarlyWarning"] = connection }));
-                // The messaging bus needs a real broker and the SCM startup gate;
-                // its health check and hosted services stay out of this
-                // request-pipeline host.
+                // Keep HTTP and hub tests independent of a running RabbitMQ broker.
                 builder.ConfigureTestServices(services =>
                 {
                     services.RemoveAll<IHostedService>();
                 });
             });
             using var client = factory.CreateClient();
+            await using var scope = factory.Services.CreateAsyncScope();
+            var services = scope.ServiceProvider;
+            Assert.Same(services.GetRequiredService<HazardSubscriptions>(),
+                services.GetRequiredService<IHazardChangeNotifier>());
+            // Test skips the transport. Resolve the real consumer's dependencies
+            // from this same host so a missing notifier registration fails here.
+            Assert.NotNull(ActivatorUtilities.CreateInstance<HazardChangedConsumer>(services));
             using var ready = await client.GetAsync("/health/ready", ct);
             Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
 

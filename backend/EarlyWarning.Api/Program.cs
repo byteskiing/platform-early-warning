@@ -46,6 +46,7 @@ builder.Services.AddScoped<IBindingWorkbook, BindingWorkbook>();
 builder.Services.AddScoped<CockpitQueries>();
 builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
 builder.Services.AddSingleton<HazardSubscriptions>();
+builder.Services.AddSingleton<IHazardChangeNotifier>(services => services.GetRequiredService<HazardSubscriptions>());
 builder.Services.AddSingleton<IHazardSubscriptionCheck, ScreenSubscriptionCheck>();
 builder.Services.AddSingleton<IHazardNotificationSender, SignalRHazardNotificationSender>();
 builder.Services.AddSignalR();

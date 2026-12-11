@@ -1,10 +1,11 @@
+import type { ActiveByUnit } from '../hazardSelection';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
 
 interface Process2DMapProps {
   focusLevel: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
-  alertActive: boolean;
+  activeByUnit: ActiveByUnit;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
 }
@@ -20,7 +21,7 @@ const FACTORY_PLANTS = [
 export function Process2DMap({
   focusLevel,
   selectedUnit,
-  alertActive,
+  activeByUnit,
   onSelectPlant,
   onSelectUnit,
 }: Process2DMapProps) {
@@ -37,7 +38,7 @@ export function Process2DMap({
 
         {FACTORY_PLANTS.map((plant) => {
           const isGasification = plant.id === 'gasification';
-          const showWarn = isGasification && alertActive;
+          const showWarn = isGasification && activeByUnit.size > 0;
           return (
             <button
               key={plant.id}
@@ -88,7 +89,7 @@ export function Process2DMap({
       </svg>
 
       {GASIFICATION_UNITS.map((unit) => {
-        const isWarn = alertActive && unit.id === 'gas';
+        const isWarn = activeByUnit.has(unit.id);
         return (
           <button
             key={unit.id}

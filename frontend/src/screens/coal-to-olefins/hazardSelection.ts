@@ -3,23 +3,37 @@ import type { GasificationUnitId } from '@/contracts/scene-controller.contract';
 import { EQUIPMENT_PRESENTATION } from './points';
 import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
 
+function unitOf(warning: WarningEventDto): GasificationUnitId | undefined {
+  const scene = warning.equipCode;
+  if (!scene) return undefined;
+  return GASIFICATION_UNITS.find((unit) => unit.id === scene)?.id ?? EQUIPMENT_PRESENTATION[scene]?.unitId;
+}
+
+export type ActiveByUnit = ReadonlyMap<GasificationUnitId, readonly WarningEventDto[]>;
+
+export function activeHazardsByUnit(warnings: WarningEventDto[]): ActiveByUnit {
+  const units = new Map<GasificationUnitId, WarningEventDto[]>();
+  for (const warning of warnings) {
+    if (warning.status !== 'active') continue;
+    const unit = unitOf(warning);
+    if (!unit) continue;
+    const group = units.get(unit);
+    if (group) group.push(warning);
+    else units.set(unit, [warning]);
+  }
+  return units;
+}
+
 export function unitHazard(
   warnings: WarningEventDto[],
   unitId: GasificationUnitId,
   selectedEquipment: string | null,
 ): WarningEventDto | null {
-  const records = warnings.filter((warning) => warning.id && (warning.status === 'active' || warning.lastTriggeredAt));
+  const records = warnings.filter((warning) => warning.id && unitOf(warning) === unitId &&
+    (warning.status === 'active' || warning.lastTriggeredAt));
   records.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') ||
     (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0));
-  const unitOf = (warning: WarningEventDto) => {
-    const scene = warning.equipCode;
-    if (!scene) return undefined;
-    const namedUnit = GASIFICATION_UNITS.find((unit) => unit.id === scene);
-    if (namedUnit) return namedUnit.id;
-    return EQUIPMENT_PRESENTATION[scene]?.unitId;
-  };
   return records.find((warning) => selectedEquipment && warning.equipCode === selectedEquipment)
-    ?? records.find((warning) => unitOf(warning) === unitId)
-    ?? records.find((warning) => unitOf(warning) === undefined)
+    ?? records[0]
     ?? null;
 }
