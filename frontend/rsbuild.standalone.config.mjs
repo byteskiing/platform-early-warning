@@ -16,7 +16,6 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@/entry/EarlyWarningEntry': path.resolve(dirname, 'src/StandaloneEarlyWarningModule.tsx'),
       '@': path.resolve(dirname, 'src'),
     },
   },

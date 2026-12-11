@@ -203,6 +203,67 @@ describe('Early Warning static invariants', () => {
   });
 });
 
+describe('Standalone repository boundary invariants', () => {
+  const IMPORT_RE =
+    /(?:from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"])/g;
+
+  function resolveLocalModule(fromFile: string, spec: string): string | null {
+    if (!spec.startsWith('.') && !spec.startsWith('@/')) return null;
+    const base = spec.startsWith('@/')
+      ? path.join(SRC_ROOT, spec.slice(2))
+      : path.resolve(path.dirname(fromFile), spec);
+    const candidates = [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      path.join(base, 'index.ts'),
+      path.join(base, 'index.tsx'),
+    ];
+    return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile()) ?? null;
+  }
+
+  function collectStandaloneGraph(entry: string): string[] {
+    const visited = new Set<string>();
+    const queue = [entry];
+    while (queue.length > 0) {
+      const current = queue.shift() as string;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      const content = fs.readFileSync(current, 'utf8');
+      for (const match of content.matchAll(IMPORT_RE)) {
+        const spec = match[1] ?? match[2] ?? match[3];
+        if (!spec) continue;
+        const resolved = resolveLocalModule(current, spec);
+        if (resolved && !visited.has(resolved)) queue.push(resolved);
+      }
+    }
+    return [...visited];
+  }
+
+  it('keeps the standalone bundle graph free of platform workspace dependencies', () => {
+    const entry = path.join(SRC_ROOT, 'main.tsx');
+    const graph = collectStandaloneGraph(entry);
+    const offenders = graph
+      .filter((file) => /@designer-common|@shell-shared|\.\.\/shell\/src/.test(fs.readFileSync(file, 'utf8')))
+      .map(relPath);
+    expect(offenders).toEqual([]);
+    expect(graph.map(relPath)).toContain('src/StandaloneEarlyWarningModule.tsx');
+    expect(graph.map(relPath)).not.toContain('src/EarlyWarningModule.tsx');
+    expect(graph.map(relPath)).not.toContain('src/entry/EarlyWarningEntry.tsx');
+  });
+
+  it('routes the standalone shell to the cockpit module without the platform entry alias', () => {
+    const appSource = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf8');
+    expect(appSource).toContain("from './StandaloneEarlyWarningModule'");
+    expect(appSource).not.toContain('@/entry/EarlyWarningEntry');
+    const standaloneConfig = fs.readFileSync(
+      path.join(FRONTEND_ROOT, 'rsbuild.standalone.config.mjs'),
+      'utf8',
+    );
+    expect(standaloneConfig).not.toContain('@/entry/EarlyWarningEntry');
+  });
+});
+
 describe('Demo bundle boundary invariants', () => {
   const bridgePath = path.join(SRC_ROOT, 'providers', 'mockBridge.ts');
 

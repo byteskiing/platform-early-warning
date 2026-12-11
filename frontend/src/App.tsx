@@ -1,5 +1,5 @@
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import EarlyWarningRoutes from '@/entry/EarlyWarningEntry';
+import EarlyWarningRoutes from './StandaloneEarlyWarningModule';
 import { useEffect, useState } from 'react';
 import { finishPlatformSignIn, finishSilentSignIn } from './providers/platformSession';
 
