@@ -36,6 +36,11 @@ export function LeftOperationsPanel({
   const health = read(pointForCard('factory-health-index'));
   const history = usePointHistory(level === 'factory' ? pointForCard('factory-total-load-trend') : undefined, '24h');
   const hazards = warnings.slice(0, 5);
+  // Unit-level hooks stay unconditional: early returns below must not change hook counts.
+  const ratio = read(pointForCard('r1201-oxygen-coal-ratio'));
+  const forecast = read(pointForCard('r1201-oxygen-coal-ratio-forecast'));
+  const ratioHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio'), '2h');
+  const forecastHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio-forecast'), '2h');
 
   if (level === 'factory') {
     return (
@@ -95,11 +100,7 @@ export function LeftOperationsPanel({
     return <PlantOperationsPanel selectedUnit={selectedUnit} onSelectUnit={onSelectUnit} alertActive={alertActive} points={points} />;
   }
 
-  const ratio = read(pointForCard('r1201-oxygen-coal-ratio'));
-  const forecast = read(pointForCard('r1201-oxygen-coal-ratio-forecast'));
   const isOxyHigh = alertActive || (ratio.value !== null && ratio.value > 412);
-  const ratioHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio'), '2h');
-  const forecastHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio-forecast'), '2h');
   const deviation = ratio.value !== null && forecast.value !== null
     ? `${forecast.value >= ratio.value ? '↗' : '↘'}${Math.abs(forecast.value - ratio.value).toFixed(1)}`
     : '—';
