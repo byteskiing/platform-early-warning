@@ -1,8 +1,9 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { Suspense, useEffect, useState, type ComponentType, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -55,9 +56,11 @@ import { DataSourceSettingsDialog } from '../components/DataSourceSettingsDialog
 
 const loadLocalProvider = () => import('../providers/compositeDataProvider').then((m) => m.compositeDataProvider);
 
-export default function ScreenListPage({ request, standaloneBaseUrl }: {
+export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPanel }: {
   request?: typeof fetch;
   standaloneBaseUrl?: string;
+  /** Shell-hosted read-only hazard ledger panel (Float Assistant `./HazardsLedger`). */
+  hazardsPanel?: ComponentType;
 }) {
   const navigate = useNavigate();
   const localScreens = useEarlyWarningStore((state) => state.screens);
@@ -71,6 +74,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') ?? '';
   const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
+  const hazardsView = searchParams.get('view') === 'hazards';
 
   function updateListParam(key: 'q' | 'view', value: string) {
     const next = new URLSearchParams(searchParams);
@@ -231,6 +235,23 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
 
   const showingGrid = !loadError && filteredScreens.length > 0 && viewMode === 'grid';
   const showingList = !loadError && filteredScreens.length > 0 && viewMode === 'list';
+
+  // The shell-hosted read-only ledger replaces the cockpit directory body;
+  // standalone openings keep the directory when no panel is supplied.
+  if (hazardsView && hazardsPanel) {
+    const HostedHazardsPanel = hazardsPanel;
+    return (
+      <Suspense
+        fallback={
+          <div className="ew-route-state">
+            <CircularProgress size={28} aria-label="正在加载" />
+          </div>
+        }
+      >
+        <HostedHazardsPanel />
+      </Suspense>
+    );
+  }
 
   return (
     <>
