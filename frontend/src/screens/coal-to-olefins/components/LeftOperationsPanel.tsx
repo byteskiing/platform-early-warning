@@ -12,10 +12,10 @@ const hazardStates: Record<WarningEventDto['status'], string> = {
 
 /** Band rows of the gasification unit overview; band text mirrors the mapped workbook limits. */
 const unitBandRows = [
-  { cardId: 'gasifier-temperature', band: '正常 ·1,300-1,380', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
-  { cardId: 'slurry-concentration', band: '目标 60.0%', bandLeft: '38%', bandWidth: '26%', dotLeft: '40%' },
-  { cardId: 'r1201-carbon-conversion', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
-  { cardId: 't1301-syngas-output', band: '参考 155,000-165,000', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
+  { cardId: 'gasifier-temperature', title: '气化炉温度', band: '正常 ·1,300-1,380', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
+  { cardId: 'slurry-concentration', title: '煤浆浓度', band: '目标 60.0%', bandLeft: '38%', bandWidth: '26%', dotLeft: '40%' },
+  { cardId: 'r1201-carbon-conversion', title: '碳转化率', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
+  { cardId: 't1301-syngas-output', title: '有效气产量', band: '参考 155,000-165,000', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
 ] as const;
 
 export function LeftOperationsPanel({
@@ -158,19 +158,21 @@ export function LeftOperationsPanel({
       <div className="ew-panel process-section unit-parameter-section">
         <div className="process-section-title"><span>关键运行参数</span><small>实时值 / 参考值</small></div>
         <div className="unit-parameter-list">
-          {unitBandRows.map(({ cardId, band, bandLeft, bandWidth, dotLeft }) => {
+          {unitBandRows.map(({ cardId, title, band, bandLeft, bandWidth, dotLeft }) => {
             const card = cards?.find((item) => item.id === cardId);
             if (!card) return null;
             const reading = read(pointForCard(card.id), card.fractionDigits ?? undefined);
             return (
               <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={card.id} data-testid={card.id}>
-                <span>{reading.label ?? card.parameterKey}{reading.mock && ' · 演示'}</span>
+                <span>{title}{reading.mock && ' · 演示'}</span>
                 <strong>{reading.display}<small>{reading.unit}</small></strong>
                 <em>{reading.value === null ? reading.status : band}</em>
-                <div className="unit-parameter-bar">
-                  <i style={{ left: bandLeft, width: bandWidth }} />
-                  <b style={{ left: dotLeft }} />
-                </div>
+                {reading.value !== null && (
+                  <div className="unit-parameter-bar">
+                    <i style={{ left: bandLeft, width: bandWidth }} />
+                    <b style={{ left: dotLeft }} />
+                  </div>
+                )}
               </div>
             );
           })}
