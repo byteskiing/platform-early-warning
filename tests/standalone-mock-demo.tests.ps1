@@ -33,7 +33,7 @@ try {
     } finally {
         Pop-Location
         $launcher = Join-Path $clone 'mock-demo.ps1'
-        pwsh -NoProfile -ExecutionPolicy Bypass -File $launcher -Action stop
+        pwsh -NoProfile -ExecutionPolicy Bypass -File $launcher -Action stop @portArgs
     }
 } finally {
     # Keep the launcher's process record available if shutdown itself failed.

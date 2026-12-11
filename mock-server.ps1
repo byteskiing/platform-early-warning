@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'mock-dependency-check.ps1')
+. (Join-Path $PSScriptRoot 'mock-port.ps1')
 $stateDir = Join-Path $PSScriptRoot 'logs\mock-server'
 $stateFile = Join-Path $stateDir 'process.json'
 
@@ -20,40 +21,43 @@ function Get-OwnedProcess($entry) {
 
 try {
     if ($Action -eq 'stop') {
-        if (-not (Test-Path -LiteralPath $stateFile)) {
-            Write-Host 'No launcher-managed mock server found.'
-            $demoState = Join-Path $PSScriptRoot 'logs\mock-demo\processes.json'
-            if (Test-Path -LiteralPath $demoState) {
-                $demoEntries = @(Get-Content -LiteralPath $demoState -Raw | ConvertFrom-Json)
-                if (@($demoEntries | Where-Object { $null -ne (Get-OwnedProcess $_) }).Count -gt 0) {
-                    Write-Host 'Launcher-managed demo processes are still running. Use stop-mock-demo.bat to stop them.'
+        $ok = $true
+        if (Test-Path -LiteralPath $stateFile) {
+            $entry = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+            $process = Get-OwnedProcess $entry
+            if ($null -ne $process) {
+                try {
+                    Stop-Process -Id $process.Id -ErrorAction Stop
+                    $process.WaitForExit()
+                    Write-Host 'Launcher-managed mock server stopped.'
+                } catch {
+                    Write-Warning "Could not stop the launcher-managed mock server: $($_.Exception.Message)"
+                    $ok = $false
                 }
+            } else {
+                Write-Host 'Cleared a stale launcher record.'
             }
-            exit 0
+            Remove-Item -LiteralPath $stateFile
+        } else {
+            Write-Host 'No launcher-managed mock server found.'
         }
-        $entry = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        $process = Get-OwnedProcess $entry
-        if ($null -ne $process) {
-            Stop-Process -Id $process.Id -ErrorAction Stop
-            $process.WaitForExit()
+        if (-not (Stop-PortOwner -Port $Port)) {
+            Write-Warning "Port $Port is still in use."
+            $ok = $false
         }
-        Remove-Item -LiteralPath $stateFile
-        Write-Host 'Launcher-managed mock server stopped.'
+        if (-not $ok) { exit 1 }
         exit 0
     }
 
     if (Test-Path -LiteralPath $stateFile) {
-        $entry = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        if ($null -ne (Get-OwnedProcess $entry)) {
-            throw 'Mock server is already running. Use stop-mock-server.bat first.'
-        }
         Remove-Item -LiteralPath $stateFile
     }
+    Stop-PortOwner -Port $Port | Out-Null
     $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
     try {
         $probe.Start()
     } catch {
-        throw "Port $Port is unavailable. Check whether another service is using it."
+        throw "Port $Port could not be freed. Run as administrator if the holding process runs elevated."
     } finally {
         $probe.Stop()
     }

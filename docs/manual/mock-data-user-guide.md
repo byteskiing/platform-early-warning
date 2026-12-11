@@ -23,7 +23,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File mock-dependencies.ps1 -Action Rest
 
 只需克隆 `platform-early-warning`，双击仓库根目录的 `start-mock-demo.bat`。窗口显示 `Mock demo is ready` 后，浏览器会自动打开[煤制烯烃驾驶舱](http://127.0.0.1:5199/early-warning/screens/coal-to-olefins)。此链接可收藏、直接访问或刷新，无需平台登录。脚本在后台启动两个服务，关闭启动窗口不会停止服务。
 
-启动脚本使用本机端口 `8299` 和 `5199`。如果端口已被其他程序占用，先处理占用再启动；脚本不会停止其他程序。启动失败时请查看 `early-warning\logs\mock-demo` 下的日志，安装依赖后重新启动。
+启动脚本使用本机端口 `8299` 和 `5199`。启动和停止脚本会直接结束占用这两个端口的进程；若端口仍无法释放（如被更高权限程序占用），请以管理员身份运行脚本。启动失败时请查看 `early-warning\logs\mock-demo` 下的日志，安装依赖后重新启动。
 
 独立模式固定使用 Mock，前端请求代理至本机 `8299` 端口。可访问 [健康检查](http://127.0.0.1:8299/health) 确认 Mock 服务已启动。
 

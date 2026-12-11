@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'mock-dependency-check.ps1')
+. (Join-Path $PSScriptRoot 'mock-port.ps1')
 $stateDir = Join-Path $PSScriptRoot 'logs\mock-demo'
 $stateFile = Join-Path $stateDir 'processes.json'
 
@@ -23,13 +24,6 @@ function Get-OwnedProcess($entry) {
 function Stop-Demo {
     if (-not (Test-Path -LiteralPath $stateFile)) {
         Write-Host 'No launcher-managed demo processes found.'
-        $serverState = Join-Path $PSScriptRoot 'logs\mock-server\process.json'
-        if (Test-Path -LiteralPath $serverState) {
-            $serverEntry = Get-Content -LiteralPath $serverState -Raw | ConvertFrom-Json
-            if ($null -ne (Get-OwnedProcess $serverEntry)) {
-                Write-Host 'A mock server started by start-mock-server.bat is still running. Use stop-mock-server.bat to stop it.'
-            }
-        }
         return
     }
     $entries = @(Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json)
@@ -74,23 +68,36 @@ function Wait-ForUrl($url, $process, $seconds, $headers = @{}) {
 
 try {
     if ($Action -eq 'stop') {
-        Stop-Demo
+        $ok = $true
+        try {
+            Stop-Demo
+        } catch {
+            Write-Warning $_.Exception.Message
+            $ok = $false
+        }
+        foreach ($port in $MockPort, $FrontendPort) {
+            if (-not (Stop-PortOwner -Port $port)) {
+                Write-Warning "Port $port is still in use."
+                $ok = $false
+            }
+        }
+        if (-not $ok) { exit 1 }
         exit 0
     }
 
+    if ($MockPort -eq $FrontendPort) { throw 'Mock and frontend ports must be different.' }
     if (Test-Path -LiteralPath $stateFile) {
         $existing = @(Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json)
-        if (@($existing | Where-Object { $null -ne (Get-OwnedProcess $_) }).Count -gt 0) {
-            throw 'Demo already running or partly running. Use stop-mock-demo.bat first.'
+        foreach ($entry in $existing) {
+            $process = Get-OwnedProcess $entry
+            if ($null -ne $process) {
+                try { & taskkill.exe /PID $process.Id /T /F | Out-Null } catch { }
+            }
         }
         Remove-Item -LiteralPath $stateFile
     }
-    if ($MockPort -eq $FrontendPort) { throw 'Mock and frontend ports must be different.' }
-    foreach ($port in $MockPort, $FrontendPort) {
-        if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
-            throw "Port $port is already in use. Stop the existing service and try again."
-        }
-    }
+    Stop-PortOwner -Port $MockPort | Out-Null
+    Stop-PortOwner -Port $FrontendPort | Out-Null
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'npm.cmd was not found on PATH.' }
