@@ -39,10 +39,10 @@ Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 
 | 方法与相对路径 | 关键字段及行为 |
 | --- | --- |
-| `POST /bindings/apply` | 提交 `draftId`，发布至少一个已配置场景。发布时逐项校验已配置场景及隐患。空场景草稿返回 `422`。 |
+| `POST /bindings/apply` | 提交 `draftId`，逐项校验并发布至少一个已配置场景。空场景草稿返回 `422`。发布不校验独立隐患引用，隐患投影见 [规格 002](../../002-hazard-live-projection/spec.md)。 |
 | `GET /runtime-config` | 返回 `screen.activeVersion`、`templateRevision`、`bindingRevision`、`scenes`、`cards`、`points` 和逐点问题。各卡保留 `source`，解析点位按场景与键查找。 |
 | `POST /opc/history` | 输入 `sceneKey`、`parameterKey`、`screenVersion`、`referenceRevision`、`from`、`to` 和 `sourcePreference`。服务端解析授权的真实 Tag，查询完成后再核对同一引用。版本变化返回 `409`。 |
-| `GET /hazards` 与 `GET /hazards/{hazardId}/events` | 沿用现场隐患只读路径，由真实驾驶舱上下文查询。 |
+| `GET /hazards` 与 `GET /hazards/{hazardId}/events` | 沿用现场隐患只读路径，由真实驾驶舱上下文查询。授权资产及实时刷新规则见 [规格 002 的隐患契约](../../002-hazard-live-projection/contracts/hazard-notifications.md)。 |
 
 一个运行点位记录的示例值如下，`4312` 为测试示意。
 

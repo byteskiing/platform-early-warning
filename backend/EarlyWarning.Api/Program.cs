@@ -45,15 +45,21 @@ builder.Services.AddScoped<BindingValidator>();
 builder.Services.AddScoped<IBindingWorkbook, BindingWorkbook>();
 builder.Services.AddScoped<CockpitQueries>();
 builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
-builder.Services.AddSingleton<HazardEventTracker>();
+builder.Services.AddSingleton<HazardSubscriptions>();
+builder.Services.AddSingleton<IHazardSubscriptionCheck, ScreenSubscriptionCheck>();
+builder.Services.AddSingleton<IHazardNotificationSender, SignalRHazardNotificationSender>();
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<HazardNotificationWorker>();
 var startup = new WindowsServiceStartup();
 builder.Services.AddSingleton(startup);
 if (!builder.Environment.IsEnvironment("Test"))
 {
+    // Only the committed Float Assistant business event is consumed here; the
+    // raw OPC equipment event stream no longer drives the cockpit.
     builder.Services.AddPlatformMessaging(builder.Configuration,
         registerBus: bus =>
         {
-            bus.AddConsumer<HazardEventConsumer>();
+            bus.AddConsumer<HazardChangedConsumer>();
             bus.ConfigureHealthCheckOptions(options =>
             {
                 options.Name = "rabbitmq-ready";
@@ -62,8 +68,8 @@ if (!builder.Environment.IsEnvironment("Test"))
                 options.Tags.Add("rabbitmq");
             });
         },
-        configureBus: (rabbit, context) => rabbit.ConfigurePlatformEventEndpoint<OpcEquipmentEventV2, HazardEventConsumer>(
-            context, MessagingTopology.EarlyWarningOpcEventQueue, MessagingTopology.OpcEquipmentEventsExchange));
+        configureBus: (rabbit, context) => rabbit.ConfigurePlatformEventEndpoint<HazardChangedV1, HazardChangedConsumer>(
+            context, MessagingTopology.EarlyWarningHazardChangedQueue, MessagingTopology.FloatAssistantHazardChangedExchange));
     builder.Services.RemoveMassTransitHostedService();
     builder.Services.AddSingleton<MassTransitHostedService>();
     builder.Services.AddHostedService<HazardMessagingWorker>();
@@ -103,8 +109,12 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<HazardsHub>(HazardsHub.Path).RequireAuthorization(ScreenAccess.UserPolicy);
+// The broker only degrades notifications: HTTP reads stay ready without it,
+// and the notification channel reports its own state.
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready").AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => !check.Tags.Contains("rabbitmq") }).AllowAnonymous();
+app.MapHealthChecks("/health/notifications", new HealthCheckOptions { Predicate = check => check.Tags.Contains("rabbitmq") }).AllowAnonymous();
 app.MapGet("/health/identity", () => Results.Ok(new { service = "early-warning" })).AllowAnonymous();
 await startup.RunAsync(app, isWindowsService, async ct =>
 {

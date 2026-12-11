@@ -37,8 +37,31 @@ public interface IEquipmentCatalog
 public interface IHazardSource
 {
     Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct);
+    /// <summary>Reads the hazard's current asset; throws a 404 error when it no longer exists.</summary>
     Task<SourceHazard> GetAsync(Guid hazardId, CancellationToken ct);
-    Task<HazardEventPage> GetEventsAsync(Guid hazardId, string? cursor, int pageSize, CancellationToken ct);
+    /// <summary>
+    /// Reads one history page constrained to <paramref name="assetId"/>: the owner
+    /// answers 404 unless the hazard still belongs to exactly that asset.
+    /// </summary>
+    Task<HazardEventPage> GetEventsAsync(Guid hazardId, int assetId, string? cursor, int pageSize, CancellationToken ct);
+}
+
+/// <summary>Receives committed hazard changes so the screens that show them can re-read.</summary>
+public interface IHazardChangeNotifier
+{
+    /// <summary>Announces that hazards on the given assets changed. Only the refresh timing is affected.</summary>
+    void Changed(IReadOnlyCollection<int> assetIds);
+}
+
+/// <summary>Re-checks a subscribed screen for one subscriber before a notification is sent.</summary>
+public interface IHazardSubscriptionCheck
+{
+    /// <summary>
+    /// Returns the active version the current subscriber may still read, or null when
+    /// the screen is gone, the access was withdrawn or nothing is published. Runs
+    /// under the subscriber's authorization context.
+    /// </summary>
+    Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct);
 }
 
 public interface IOpcHistorySource

@@ -384,6 +384,145 @@ public sealed class CockpitDataTests
             "cursor+", 20, TestContext.Current.CancellationToken);
         Assert.Equal("Triggered", Assert.Single(events.Items).Phase);
         Assert.Equal("cursor+", setup.Sources.LastCursor);
+
+        // A failed asset is an error, not an empty history.
+        var unavailable = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.EventsAsync(setup.Id, setup.Sources.SecondHazard.Id, version.Version, null, 20, TestContext.Current.CancellationToken));
+        Assert.Equal(503, unavailable.StatusCode);
+    }
+
+    [Fact]
+    public async Task HazardReadsUseExactSceneAssetsAndNeverUnboundDescendants()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
+        // Asset 4 sits below scene asset 2 but no scene binds it.
+        setup.Sources.ListedAssets.Clear();
+
+        var result = await setup.Queries.HazardsAsync(setup.Id, version.Version, null, ct);
+        Assert.Equal([2, 3], setup.Sources.ListedAssets.ToArray().OrderBy(assetId => assetId));
+        Assert.DoesNotContain(result.Items, item => item.Id == setup.Sources.ChildHazard.Id);
+
+        // Sitting below a scene asset is not enough to read a hazard's history.
+        var descendant = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.EventsAsync(setup.Id, setup.Sources.ChildHazard.Id, version.Version, null, 20, ct));
+        Assert.Equal(404, descendant.StatusCode);
+        Assert.Equal(0, setup.Sources.EventReads);
+        Assert.Empty(setup.Sources.EventAssets.ToArray());
+
+        // A summary reported for another asset than the one requested is dropped.
+        setup.Sources.ReportSecondOnAssetTwo = true;
+        setup.Sources.ListedAssets.Clear();
+        result = await setup.Queries.HazardsAsync(setup.Id, version.Version, "R1201", ct);
+        Assert.Equal([2], setup.Sources.ListedAssets.ToArray());
+        var only = Assert.Single(result.Items);
+        Assert.Equal(setup.Sources.FirstHazard.Id, only.Id);
+        Assert.Equal(2, only.AssetId);
+    }
+
+    [Fact]
+    public async Task AnAssetBoundByTwoScenesIsReadOnceAndCountsEachHazardOnce()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        // Both template scenes bind asset 2.
+        var draft = await setup.Manager.SaveAsync(setup.Id, setup.Screen.Draft.DraftId,
+            new([new("R1201", 2, 1), new("T1301", 2, 1)], []), ct);
+        var version = await setup.ApplyAsync(draft.DraftId);
+        setup.Sources.ListedAssets.Clear();
+
+        // The first scene in template order attributes the hazard in the overview.
+        var overview = await setup.Queries.HazardsAsync(setup.Id, version.Version, null, ct);
+        var hazard = Assert.Single(overview.Items);
+        Assert.Equal("R1201", hazard.SceneKey);
+        Assert.Equal([2], setup.Sources.ListedAssets.ToArray());
+
+        // The selected scene wins when the cockpit filters by it.
+        setup.Sources.ListedAssets.Clear();
+        var selected = await setup.Queries.HazardsAsync(setup.Id, version.Version, "T1301", ct);
+        Assert.Equal("T1301", Assert.Single(selected.Items).SceneKey);
+        Assert.Equal([2], setup.Sources.ListedAssets.ToArray());
+    }
+
+    [Fact]
+    public async Task HistoryFollowsTheExactAssetAndRechecksTheVersionAfterTheRead()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
+
+        // The history request names the asset the detail read attributed the hazard to.
+        await setup.Queries.EventsAsync(setup.Id, setup.Sources.FirstHazard.Id, version.Version, null, 20, ct);
+        Assert.Equal([2], setup.Sources.EventAssets.ToArray());
+
+        // The hazard moves to an asset outside every scene before the history is read.
+        setup.Sources.HazardDetails[setup.Sources.FirstHazard.Id] =
+            setup.Sources.FirstHazard with { AssetId = 4 };
+        var moved = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.EventsAsync(setup.Id, setup.Sources.FirstHazard.Id, version.Version, null, 20, ct));
+        Assert.Equal(404, moved.StatusCode);
+        Assert.Equal(1, setup.Sources.EventReads);
+        setup.Sources.HazardDetails[setup.Sources.FirstHazard.Id] = setup.Sources.FirstHazard;
+
+        // It moves away between the detail and the history read: the owner answers 404.
+        setup.Sources.HistoryUnavailable = true;
+        var inFlight = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.EventsAsync(setup.Id, setup.Sources.FirstHazard.Id, version.Version, null, 20, ct));
+        Assert.Equal(404, inFlight.StatusCode);
+        setup.Sources.HistoryUnavailable = false;
+
+        // A version published while the upstream read ran makes the page stale.
+        setup.Sources.OnEventRead = async token =>
+        {
+            var current = await setup.Store.FindAsync(setup.Id, token);
+            await setup.Manager.ApplyAsync(setup.Id,
+                (await setup.Manager.SaveAsync(setup.Id, current!.Draft.DraftId,
+                    new([new("R1201", 2, 1), new("T1301", 3, 1)], []), token)).DraftId, token);
+        };
+        var stale = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.EventsAsync(setup.Id, setup.Sources.FirstHazard.Id, version.Version, null, 20, ct));
+        Assert.Equal(409, stale.StatusCode);
+    }
+
+    [Fact]
+    public async Task StaleOrUnpublishedVersionsRejectHazardReads()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var unpublished = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.HazardsAsync(setup.Id, null, null, ct));
+        Assert.Equal(409, unpublished.StatusCode);
+
+        var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
+        var stale = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.HazardsAsync(setup.Id, version.Version + 1, null, ct));
+        Assert.Equal(409, stale.StatusCode);
+        Assert.Empty(setup.Sources.ListedAssets.ToArray());
+        var unknownScene = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.HazardsAsync(setup.Id, version.Version, "unknown", ct));
+        Assert.Equal(404, unknownScene.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublishKeepsStoredHazardReferencesWithoutValidatingOrUsingThem()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        // A reference to a hazard Float Assistant does not know: kept for record checking only.
+        var draft = await setup.Manager.SaveAsync(setup.Id, setup.Screen.Draft.DraftId,
+            new([new("R1201", 2, 1), new("T1301", 3, 1)], [new("R1201", 2, Guid.NewGuid())]), ct);
+        setup.Sources.ListedAssets.Clear();
+
+        var version = await setup.ApplyAsync(draft.DraftId);
+
+        // Publishing no longer asks Float Assistant about hazard references.
+        Assert.Empty(setup.Sources.ListedAssets.ToArray());
+        var published = await setup.Store.FindVersionAsync(setup.Id, version.Version, ct);
+        Assert.Single(published!.Bindings.Hazards);
+        var result = await setup.Queries.HazardsAsync(setup.Id, version.Version, null, ct);
+        Assert.Equal([2, 3], setup.Sources.ListedAssets.ToArray().OrderBy(assetId => assetId));
+        Assert.Equal(2, result.Items.Count);
     }
 
     private static async Task PreviewAndApplyAsync(TestCockpit setup, string parameterKey, string tagName)
@@ -417,7 +556,6 @@ public sealed class CockpitDataTests
     {
         public TestSources Sources { get; } = new();
         public TestBindings Bindings { get; } = new();
-        public HazardEventTracker Tracker { get; } = new(TimeProvider.System);
         public IScreenStore Store { get; private set; } = null!;
         public ScreenDetail Screen { get; private set; } = null!;
         public BindingManagement Manager { get; private set; } = null!;
@@ -442,11 +580,11 @@ public sealed class CockpitDataTests
                 var store = new ScreenStore(db, TimeProvider.System);
                 var screenService = new ScreenService(store, access, setup.Sources);
                 setup.Store = store;
-                setup.Validator = new BindingValidator(setup.Sources, template);
+                setup.Validator = new BindingValidator(template);
                 setup.Manager = new BindingManagement(screenService, template, store, access, setup.Validator,
                     setup.Sources, setup.Bindings, setup.Workbook);
                 setup.Queries = new CockpitQueries(screenService, template, setup.Sources, setup.Bindings,
-                    setup.Sources, setup.Sources, setup.Tracker);
+                    setup.Sources, setup.Sources);
                 setup.Screen = await screenService.CreateAsync("Test cockpit", null, 1, ct);
                 return setup;
             }
@@ -520,11 +658,26 @@ public sealed class CockpitDataTests
 
         public SourceHazard FirstHazard { get; } = new(Guid.NewGuid(), 2, "High temperature", null, null, true, true, null, null, null);
         public SourceHazard SecondHazard { get; } = new(Guid.NewGuid(), 3, "Low level", null, null, true, false, null, null, null);
+        /// <summary>Sits on asset 4, below scene asset 2, where no scene binds it.</summary>
+        public SourceHazard ChildHazard { get; } = new(Guid.NewGuid(), 4, "Sensor fault", null, null, true, true, null, null, null);
+        /// <summary>What the detail read answers; tests move a hazard by replacing its entry.</summary>
+        public Dictionary<Guid, SourceHazard> HazardDetails { get; }
         public int? UnavailableAssetId { get; set; }
+        // Asset reads run in parallel, so each record guards its own writes.
+        public RecordingList ListedAssets { get; } = new();
+        public RecordingList EventAssets { get; } = new();
         public int EventReads { get; private set; }
         public string? LastCursor { get; private set; }
+        /// <summary>Reports the asset-3 hazard as if it sat on asset 2.</summary>
+        public bool ReportSecondOnAssetTwo { get; set; }
+        /// <summary>Answers 404 like an owner whose hazard just moved away.</summary>
+        public bool HistoryUnavailable { get; set; }
+        public Func<CancellationToken, Task>? OnEventRead { get; set; }
         public UnifiedTelemetryQueryRequest? LastHistory { get; private set; }
         public bool ChangeTagDuringQuery { get; set; }
+
+        public TestSources() => HazardDetails = new Dictionary<Guid, SourceHazard>(
+            new[] { FirstHazard, SecondHazard, ChildHazard }.Select(hazard => new KeyValuePair<Guid, SourceHazard>(hazard.Id, hazard)));
 
         public Task<IReadOnlyList<EquipmentAsset>> GetAssetsAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<EquipmentAsset>>(Assets);
@@ -545,21 +698,35 @@ public sealed class CockpitDataTests
             }
             return Task.FromResult<IReadOnlyList<EquipmentTag>>(tags);
         }
-        public Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct) =>
-            assetId == UnavailableAssetId
-                ? Task.FromException<IReadOnlyList<SourceHazard>>(new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed."))
-                : Task.FromResult<IReadOnlyList<SourceHazard>>(new[] { FirstHazard, SecondHazard }.Where(item => item.AssetId == assetId).ToArray());
+        public Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct)
+        {
+            ListedAssets.Add(assetId);
+            if (assetId == UnavailableAssetId)
+                return Task.FromException<IReadOnlyList<SourceHazard>>(new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed."));
+            // The owner lists exactly one asset; the flag simulates a summary that drifted.
+            var items = HazardDetails.Values.Where(item => item.AssetId == assetId).ToList();
+            if (ReportSecondOnAssetTwo && assetId == 2 && !items.Contains(SecondHazard)) items.Add(SecondHazard);
+            return Task.FromResult<IReadOnlyList<SourceHazard>>(items);
+        }
         public Task<SourceHazard> GetAsync(Guid hazardId, CancellationToken ct) =>
-            Task.FromResult(new[] { FirstHazard, SecondHazard }.SingleOrDefault(item => item.Id == hazardId)
+            HazardDetails.TryGetValue(hazardId, out var hazard)
+                ? Task.FromResult(hazard)
                 // The real Float Assistant client maps an upstream 404 onto this error.
-                ?? throw new EarlyWarningException("not_found", 404, "The hazard is unavailable in Float Assistant."));
+                : throw new EarlyWarningException("not_found", 404, "The hazard is unavailable in Float Assistant.");
 
-        public Task<HazardEventPage> GetEventsAsync(Guid hazardId, string? cursor, int pageSize, CancellationToken ct)
+        public async Task<HazardEventPage> GetEventsAsync(Guid hazardId, int assetId, string? cursor, int pageSize, CancellationToken ct)
         {
             EventReads++;
             LastCursor = cursor;
-            return Task.FromResult(new HazardEventPage(
-                [new(Guid.NewGuid(), 5, "High temperature", "Triggered", true, DateTimeOffset.UtcNow, null, null, null, null)], null));
+            EventAssets.Add(assetId);
+            if (assetId == UnavailableAssetId)
+                throw new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed.");
+            if (HistoryUnavailable)
+                throw new EarlyWarningException("not_found", 404, "The hazard is unavailable in Float Assistant.");
+            // The page is ready, but a test may move the screen version before it is returned.
+            if (OnEventRead is { } duringRead) await duringRead(ct);
+            return new HazardEventPage(
+                [new(Guid.NewGuid(), 5, "High temperature", "Triggered", true, DateTimeOffset.UtcNow, null, null, null, null)], null);
         }
 
         public Task<UnifiedTelemetryQueryResponse> QueryAsync(UnifiedTelemetryQueryRequest request, CancellationToken ct)
@@ -569,6 +736,27 @@ public sealed class CockpitDataTests
             {
                 Series = request.TagIds.Select(id => new UnifiedTelemetrySeries { TagId = id }).ToArray()
             });
+        }
+    }
+
+    private sealed class RecordingList
+    {
+        private readonly object gate = new();
+        private readonly List<int> items = [];
+
+        public void Add(int item)
+        {
+            lock (gate) items.Add(item);
+        }
+
+        public void Clear()
+        {
+            lock (gate) items.Clear();
+        }
+
+        public int[] ToArray()
+        {
+            lock (gate) return items.ToArray();
         }
     }
 

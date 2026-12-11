@@ -7,6 +7,9 @@
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="EarlyWarning.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../EarlyWarning.Infrastructure/EarlyWarning.Infrastructure.csproj" />
     <ProjectReference Include="../../../core/Platform.Core.Authorization/Platform.Core.Authorization.csproj" />
     <ProjectReference Include="../../../core/messaging/Platform.Messaging/Platform.Messaging.csproj" />

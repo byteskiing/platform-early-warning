@@ -43,6 +43,11 @@ public sealed class ApiHostTests
 
             using var unauthorized = await client.GetAsync($"/api/v1/early-warning/screens/{Guid.NewGuid():D}/hazards", ct);
             Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+
+            // The cockpit hub is a user channel: an anonymous negotiate is refused.
+            using var negotiate = new HttpRequestMessage(HttpMethod.Post, "/api/v1/early-warning/hubs/hazards/negotiate");
+            using var anonymousHub = await client.SendAsync(negotiate, ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousHub.StatusCode);
         }
         finally
         {

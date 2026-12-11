@@ -1,5 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { hazardEventsQueryKey } from '@/providers/hazardNotifications';
 import { platformScreens } from '@/providers/platformScreens';
+import { CONFIG_REFRESH_INTERVAL_MS } from '@/providers/screenRuntime';
 
 export interface HazardEventContext {
   screenId: string;
@@ -10,10 +12,15 @@ export function HazardEventRecords({
   screenId, version, hazardId,
 }: HazardEventContext & { hazardId: string }) {
   const events = useInfiniteQuery({
-    queryKey: ['early-warning-hazard-events', screenId, version, hazardId],
+    // Keyed by the screen version so a notification resets the whole cursor chain, never one page.
+    queryKey: [...hazardEventsQueryKey(screenId, version), hazardId],
     queryFn: ({ pageParam, signal }) => platformScreens().events(screenId, hazardId, version, pageParam, 25, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    // Periodic refresh stays as the fallback for a lost notification; a hidden page stops reading.
+    refetchInterval: () => typeof document !== 'undefined' && document.visibilityState !== 'hidden'
+      ? CONFIG_REFRESH_INTERVAL_MS
+      : false,
     gcTime: 0,
     retry: false,
   });

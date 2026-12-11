@@ -5,15 +5,16 @@ namespace EarlyWarning.Api;
 
 /// <summary>
 /// Starts the MassTransit bus after the Windows service startup gate so the
-/// service reports to SCM first. Hosts that never open the gate (test servers
-/// started directly through WebApplicationFactory) fall back to starting the
-/// bus after the configured delay; a missing broker must not block requests —
-/// the hazard poll keeps the cockpit correct without the bus.
+/// service reports to SCM first. A broker that is missing or slow must neither
+/// block requests nor stop the host: hazard reads and the periodic refresh keep
+/// the cockpit correct while this keeps retrying in the background.
 /// </summary>
 internal sealed class HazardMessagingWorker(
     WindowsServiceStartup startup, MassTransitHostedService bus,
     IConfiguration configuration, ILogger<HazardMessagingWorker> logger) : BackgroundService
 {
+    private bool connected;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var timeout = configuration.GetValue<TimeSpan?>("Messaging:StartupGateTimeout") ?? TimeSpan.FromSeconds(10);
@@ -23,22 +24,42 @@ internal sealed class HazardMessagingWorker(
         }
         catch (TimeoutException)
         {
-            logger.LogWarning("The startup gate did not open within {Timeout}; starting the hazard event bus directly.", timeout);
+            logger.LogWarning("The startup gate did not open within {Timeout}; starting the hazard notification bus directly.", timeout);
         }
-        if (stoppingToken.IsCancellationRequested) return;
-        try
+        var delay = TimeSpan.FromSeconds(1);
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await bus.StartAsync(stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Host shutdown while connecting; nothing to start anymore.
+            try
+            {
+                await bus.StartAsync(stoppingToken);
+                connected = true;
+                return;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown while connecting; nothing to start anymore.
+                return;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception,
+                    "The hazard notification bus is not connected; hazard reads fall back to the periodic refresh. Retrying.");
+                try
+                {
+                    await Task.Delay(delay, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 2));
+            }
         }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        await bus.StopAsync(cancellationToken);
+        if (connected) await bus.StopAsync(cancellationToken);
     }
 }

@@ -37,7 +37,7 @@ SDD 使用平台文档结构，遵循[模块指引](../../AGENTS.md)和[平台�
 
 将一份画面模板随 EarlyWarning.Api 打包，装载时校验场景、卡片 ID 和渲染类型。现场前端读取卡片清单和解析结果，独立演示前端随构建打包相同声明。沿用 `CoalToOlefinsScreen` 模板注册和原路由，将 `PlatformCockpit` 中已有的现场配置、历史、隐患读取接入同一个数据提供入口。验证完整版行为覆盖后，收敛页面入口。
 
-使用场景的 `AssetId` 与 `ParameterTemplateId` 和卡片引用进行批量解析。运行配置按 `(sceneKey, parameterKey)` 索引，导表按实际 Equipment 参数实例汇总。导表、场景发布与真实运行各保留必要授权。现有画面草稿继续保存场景、隐患及显示设置，切换版本的 OPC 写入统一通过 Equipment。
+使用场景的 `AssetId` 与 `ParameterTemplateId` 和卡片引用进行批量解析。运行配置按 `(sceneKey, parameterKey)` 索引，导表按实际 Equipment 参数实例汇总。导表、场景发布与真实运行各保留必要授权。画面草稿维护场景与显示设置，既有隐患引用用于迁移核对。切换版本的 OPC 写入统一通过 Equipment。隐患数据的归属与通知见 [规格 002](../002-hazard-live-projection/spec.md)。
 
 ### 导表、应用和历史
 

@@ -8,7 +8,7 @@
 | --- | --- |
 | `ScreenTemplate` | `templateKey` 对应已注册模板，`schemaVersion` 标识模板结构，`templateRevision` 对应打包内容。发布件和演示前端共享同一源码模板。 |
 | `CardDefinition` | `id` 在模板内唯一，`region` 和 `kind` 来自已注册渲染器。`source` 使用 `sceneKey` 与 `parameterKey`。生产 Tag ID、服务器和 OPC 地址由运行时查询获得。 |
-| `SceneBinding` | 现有 `SceneKey`、`AssetId` 扩展 `ParameterTemplateId`。供 OPC 使用的已生效场景需要有效模板。`AssetId` 处于驾驶舱根资产内。场景、隐患和显示限值属于 Early Warning 发布版本。 |
+| `SceneBinding` | 现有 `SceneKey`、`AssetId` 扩展 `ParameterTemplateId`。供 OPC 使用的已生效场景需要有效模板。`AssetId` 处于驾驶舱根资产内。场景与显示限值属于 Early Warning 发布版本。隐患运行投影见 [规格 002](../002-hazard-live-projection/spec.md)，既有隐患引用保留作历史核对。 |
 | `RuntimePoint` | 用 `(sceneKey, parameterKey)` 定位，含参数名称、单位、`tagId`、`serverId`、`bindingStatus` 与 `referenceRevision`。只有授权且有效的真实映射才有 `tagId`，计算点的 `serverId` 可空。 |
 
 ## Equipment 参数实例

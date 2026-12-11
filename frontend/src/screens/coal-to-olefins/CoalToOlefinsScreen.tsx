@@ -31,6 +31,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 }) {
   void screenName;
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
+  const hazardNotifyStatus = useEarlyWarningStore((s) => s.hazardNotifyStatus);
   const agentRunFromStore = useEarlyWarningStore((s) => s.agentRun);
   const selectedUnit = useEarlyWarningStore((s) => s.selectedUnit);
   const focusLevel = useEarlyWarningStore((s) => s.focusLevel);
@@ -186,6 +187,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
       data-scene-disposed="false"
       data-draw-calls="0"
       data-source-mode={isMockMode ? 'mock' : 'real'}
+      data-hazard-notify={isMockMode ? 'demo' : hazardNotifyStatus}
     >
       <main className="app-shell">
         <CockpitTopbar
@@ -245,7 +247,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               showRecoveredAnalysis={showRecoveredAnalysis}
               onReportHazard={demoWarning ? handleReportHazard : undefined}
               demoAgent={demoAgent}
-              onStartDiagnosis={handleStartDiagnosis}
+              // The field cockpit shows Float Assistant's records; only the demo starts a simulated diagnosis.
+              onStartDiagnosis={demoWarning ? handleStartDiagnosis : undefined}
               onToggleRecovered={() => setExpandedRecordKey((key) => key === recordKey ? null : recordKey)}
             />
           </aside>

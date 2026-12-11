@@ -24,20 +24,25 @@ public sealed class EquipmentCatalogClient(HttpClient http) : IEquipmentCatalog
         await Upstream.GetAsync<EquipmentTag[]>(http, $"api/v1/equipment/opc/assets/{assetId}/tags", "Equipment", ct);
 }
 
+/// <summary>
+/// Reads the Float Assistant internal hazard surface under the Early Warning
+/// service identity. Every read names one exact asset, and the history read
+/// passes it along so the owner can refuse a hazard that moved away.
+/// </summary>
 public sealed class FloatAssistantHazardClient(HttpClient http) : IHazardSource
 {
-    private const string Path = "internal/v1/float-assistant/hazards";
+    private const string Path = "internal/v1/float-assistant";
     private const string Source = "Float Assistant";
 
     public async Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct) =>
-        await Upstream.GetAsync<SourceHazard[]>(http, $"{Path}?assetId={assetId}", Source, ct);
+        await Upstream.GetAsync<SourceHazard[]>(http, $"{Path}/hazards?assetId={assetId}", Source, ct);
 
     public Task<SourceHazard> GetAsync(Guid hazardId, CancellationToken ct) =>
-        Upstream.GetAsync<SourceHazard>(http, $"{Path}/{hazardId:D}", Source, ct);
+        Upstream.GetAsync<SourceHazard>(http, $"{Path}/hazards/{hazardId:D}", Source, ct);
 
-    public Task<HazardEventPage> GetEventsAsync(Guid hazardId, string? cursor, int pageSize, CancellationToken ct)
+    public Task<HazardEventPage> GetEventsAsync(Guid hazardId, int assetId, string? cursor, int pageSize, CancellationToken ct)
     {
-        var path = $"{Path}/{hazardId:D}/event-history?pageSize={pageSize}";
+        var path = $"{Path}/{hazardId:D}/event-history?assetId={assetId}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(cursor))
             path += $"&cursor={Uri.EscapeDataString(cursor)}";
         return Upstream.GetAsync<HazardEventPage>(http, path, Source, ct);

@@ -16,6 +16,7 @@ import type {
   TwinFocusLevel,
   TwinViewMode,
 } from '@/contracts/scene-controller.contract';
+import type { HazardNotifyStatus } from '@/providers/hazardNotifications';
 
 export function pointIdentity(sceneKey: string, parameterKey: string): string {
   return `${sceneKey.toLowerCase()}/${parameterKey}`;
@@ -52,6 +53,8 @@ export interface EarlyWarningState {
   mockTagsById: Record<number, TagValueDto>;
   mockServersById: Record<number, OpcConnectionStateDto>;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
+  /** Live hazard channel only; a degraded channel leaves the OPC transport and the reads untouched. */
+  hazardNotifyStatus: HazardNotifyStatus;
   warnings: WarningEventDto[];
   activeWarning: WarningEventDto | null;
   agentRun: AgentRunDto | null;
@@ -67,6 +70,7 @@ export interface EarlyWarningState {
   applyOpcBatch: (batch: OpcBatchUpdate, source?: DomainSourceMode) => void;
   invalidateOpcSource: (source: DomainSourceMode) => void;
   setTransportStatus: (status: 'connected' | 'reconnecting' | 'disconnected') => void;
+  setHazardNotifyStatus: (status: HazardNotifyStatus) => void;
   setWarnings: (warnings: WarningEventDto[]) => void;
   setAgentRun: (run: AgentRunDto | null) => void;
   setScreens: (screens: ScreenSummaryDto[]) => void;
@@ -85,6 +89,7 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   mockTagsById: {},
   mockServersById: {},
   transportStatus: 'disconnected',
+  hazardNotifyStatus: 'unavailable',
   warnings: [],
   activeWarning: null,
   agentRun: null,
@@ -118,6 +123,8 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   }),
 
   setTransportStatus: (transportStatus) => set({ transportStatus }),
+
+  setHazardNotifyStatus: (hazardNotifyStatus) => set({ hazardNotifyStatus }),
 
   setWarnings: (warnings) =>
     set({

@@ -17,6 +17,12 @@
 - 独立 BAT 启动全量 Mock。平台开发只为清单内明确未绑定的点启用 Mock，占位变化时更新受影响订阅、清除旧数据并丢弃旧回调。现场模式按 API 返回的生效配置订阅点位。模拟数据和故障逻辑统一在 `mock-server/` 维护。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
 - OPC 断线按服务器隔离，点位质量异常按点位隔离。其他服务器、健康点位和 3D 交互继续运行。保留实时更新的按点合并和断线状态的即时提交。故障注入在本地 Mock 服务中验证。
 
+## 隐患投影与实时通知
+
+- Float Assistant 拥有隐患状态和历史。快照、事件历史与实时订阅共用生效版本的场景资产范围（`HazardProjection`），只读取已绑定场景资产的准确 ID，不保存另一份隐患状态。
+- Float Assistant 提交隐患变更后经 RabbitMQ `HazardChangedV1` 通知本模块，`HazardsHub` 提醒匹配的画面版本重新读取。消息只决定刷新时机，不修改隐患状态。发送前按订阅者授权复验画面读取权限。
+- 前端收到通知后重读列表并从首页重建已打开的历史，保留 30 秒轮询和窗口聚焦刷新作为兜底。通知通道故障不影响 OPC 订阅和 HTTP 读取。现场模式不提供模拟诊断与隐患演练入口。
+
 ## 本地验证
 
 - 在 `frontend/` 运行 `npm run typecheck` 和 `npm test`，覆盖类型、Provider、Store 与静态不变量。行为变更应补充对应的回归用例。

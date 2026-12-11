@@ -9,12 +9,11 @@ namespace EarlyWarning.Application;
 /// Projects a cockpit's runtime picture: packed template cards, published
 /// scenes, and per-(scene, parameter) points resolved through the Equipment
 /// parameter catalog. History queries re-verify the exact point revision they
-/// were authorized against.
+/// were authorized against, and hazard reads use the published scene assets.
 /// </summary>
 public sealed class CockpitQueries(
     ScreenService screens, ScreenTemplateCatalog template, IEquipmentCatalog equipmentCatalog,
-    IEquipmentBindings equipmentBindings, IHazardSource hazards, IOpcHistorySource history,
-    HazardEventTracker hazardEvents)
+    IEquipmentBindings equipmentBindings, IHazardSource hazards, IOpcHistorySource history)
 {
     public const string StatusBound = "bound";
     public const string StatusUnbound = "unbound";
@@ -142,35 +141,42 @@ public sealed class CockpitQueries(
         return new(published.Version.Version, query.SceneKey, query.ParameterKey, resolved.Point.ReferenceRevision, result);
     }
 
+    /// <summary>
+    /// The authorized scene assets of one active screen version, keyed by asset id.
+    /// Snapshot reads, history and live subscriptions all resolve their scope here.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<int, string>> SceneAssetsAsync(
+        Guid id, int? version, string? sceneKey, CancellationToken ct)
+    {
+        var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        var published = await screens.RequirePublishedAsync(screen, version, ct);
+        var assets = await screens.GetAssetCatalogAsync(screen, ct);
+        return HazardProjection.SceneAssets(template, published, assets, sceneKey);
+    }
+
     public async Task<HazardStatusResult> HazardsAsync(Guid id, int? version, string? sceneKey, CancellationToken ct)
     {
         var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
         var published = await screens.RequirePublishedAsync(screen, version, ct);
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
-        var selected = sceneKey is null ? null : published.Bindings.Scenes.FirstOrDefault(scene => scene.SceneKey == sceneKey)
-            ?? throw EarlyWarningException.Missing("The selected scene is not bound.");
+        var sceneAssets = HazardProjection.SceneAssets(template, published, assets, sceneKey);
 
-        // Float Assistant owns hazard selection and asset binding; the cockpit
-        // only projects its published scene map, so every hazard on the bound
-        // scene assets flows through unchanged.
-        var sceneAssets = published.Bindings.Scenes
-            .Where(scene => assets.Contains(scene.AssetId) &&
-                (selected is null || assets.IsWithin(scene.AssetId, selected.AssetId)))
-            .GroupBy(scene => scene.AssetId)
-            .ToDictionary(group => group.Key, group => group.First().SceneKey);
+        // Float Assistant owns hazard selection and asset binding; the cockpit only
+        // projects its published scene map and keeps what belongs to the asset it asked for.
         var groups = await SourceReads.ByAssetAsync(sceneAssets.Keys, hazards.ListAsync, ct);
         var items = new List<HazardStatus>();
         var issues = new List<SourceIssue>();
+        var seen = new HashSet<Guid>();
         foreach (var (assetId, sceneKeyOfAsset) in sceneAssets)
         {
             var group = groups[assetId];
             if (group.Error is { } error)
                 issues.Add(new(sceneKeyOfAsset, error));
-            else
-                items.AddRange(group.Items.Select(source => HazardStatus.From(sceneKeyOfAsset, source)));
+            // One hazard counts once in the overview, whichever assets report it.
+            foreach (var source in group.Items.Where(source =>
+                         source.Id != Guid.Empty && source.AssetId == assetId && seen.Add(source.Id)))
+                items.Add(HazardStatus.From(sceneKeyOfAsset, source));
         }
-        hazardEvents.Apply(items);
-        hazardEvents.Prune(items.Select(item => item.Id));
         return new(published.Version.Version, items, issues.Distinct().ToArray());
     }
 
@@ -182,11 +188,21 @@ public sealed class CockpitQueries(
         var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
         var published = await screens.RequirePublishedAsync(screen, version, ct);
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
+        // History follows the hazard's current asset, and that exact asset must be a
+        // bound scene asset; sitting below one in the hierarchy is not enough.
         var hazard = await hazards.GetAsync(hazardId, ct);
-        if (hazard.Id != hazardId || !assets.IsWithin(hazard.AssetId, screen.RootAssetId) ||
-            !published.Bindings.Scenes.Any(scene => assets.IsWithin(hazard.AssetId, scene.AssetId)))
+        if (hazard.Id != hazardId ||
+            !HazardProjection.SceneAssets(template, published, assets, null).ContainsKey(hazard.AssetId))
             throw EarlyWarningException.Missing("The hazard is unavailable for this screen.");
-        var result = await hazards.GetEventsAsync(hazardId, cursor, pageSize, ct);
+
+        // Float Assistant checks this exact asset with the page, so a hazard that
+        // moves away in between answers 404 instead of disclosing its history.
+        var result = await hazards.GetEventsAsync(hazardId, hazard.AssetId, cursor, pageSize, ct);
+
+        // Re-verify access and version before the page leaves: either may have
+        // changed while the upstream read was running.
+        var current = (await screens.RequireAsync(id, edit: false, ct)).Screen;
+        await screens.RequirePublishedAsync(current, published.Version.Version, ct);
         return new(published.Version.Version, result.Items, result.NextCursor);
     }
 
