@@ -63,10 +63,12 @@ export function PlantOverviewPanel({
   selectedUnit,
   alertActive,
   activeWarning,
+  activeWarningCount,
 }: {
   selectedUnit: GasificationUnitId;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
+  activeWarningCount: number;
 }) {
   if (!activeWarning || !alertActive || selectedUnit !== 'gas') return null;
 
@@ -74,7 +76,7 @@ export function PlantOverviewPanel({
     <div className="plant-ov">
       <div className="plant-ov-active-hazards">
         <div className="plant-ov-label">
-          <span>当前隐患 · 1</span>
+          <span>当前隐患 · {activeWarningCount}</span>
         </div>
         <div className="ew-inset plant-ov-hazard plant-ov-warning">
           <header>

@@ -15,6 +15,7 @@ import { listPlatformScreens, platformScreens } from '@/providers/platformScreen
 import { isMockMode } from '@/providers/runtimeConfig';
 import { loadMockProvider, type MockProvider } from '@/providers/mockBridge';
 import { pointIdentity, useEarlyWarningStore } from '@/stores/earlyWarningStore';
+import { sceneDisplayName } from '@/screens/coal-to-olefins/points';
 
 const PRESET_MS: Record<HistoryRangePreset, number> = {
   '24h': 24 * 3600_000,
@@ -190,8 +191,13 @@ export class CompositeDataProvider {
       id: item.id ?? '',
       code: item.code ?? '',
       title: item.name ?? '',
-      status: item.status === 'active' || item.status === 'disabled' ? item.status : 'inactive',
-      unitId: '', unitName: item.sceneKey ?? '', equipCode: item.sceneKey ?? undefined,
+      // A hazard that fired before keeps showing in the history lists after
+      // the condition clears, so map those to the recovered status.
+      status: item.status === 'active' ? 'active'
+        : item.status === 'disabled' ? 'disabled'
+        : item.lastTriggeredAt ? 'recovered' : 'inactive',
+      unitId: '', unitName: item.sceneKey ? sceneDisplayName(item.sceneKey) : '',
+      equipCode: item.sceneKey ?? undefined,
       lastTriggeredAt: item.lastTriggeredAt,
       time: item.lastTriggeredAt ? new Date(item.lastTriggeredAt).toLocaleString() : '',
       durationSec: 0, summary: item.description ?? '', riskStatement: item.description ?? '',

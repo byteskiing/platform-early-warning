@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../EarlyWarning.Domain/EarlyWarning.Domain.csproj" />
     <ProjectReference Include="../../../core/Platform.OPC/OPC.Shared/OPC.Shared.csproj" />
+    <ProjectReference Include="../../../core/shared-events/Platform.Shared.Events.csproj" />
   </ItemGroup>
 </Project>

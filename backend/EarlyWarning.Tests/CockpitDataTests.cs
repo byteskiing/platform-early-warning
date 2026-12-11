@@ -365,12 +365,13 @@ public sealed class CockpitDataTests
     }
 
     [Fact]
-    public async Task FloatSourceFailureLeavesTheOtherAssetUsableAndHistoryRequiresBoundHazard()
+    public async Task FloatSourceFailureLeavesTheOtherAssetUsableAndHistoryRequiresSceneHazard()
     {
         await using var setup = await TestCockpit.CreateAsync();
         var version = await setup.ApplyAsync((await setup.SaveAsync()).DraftId);
         setup.Sources.UnavailableAssetId = 3;
 
+        // Hazards flow from the published scene assets without their own bindings.
         var result = await setup.Queries.HazardsAsync(setup.Id, version.Version, null, TestContext.Current.CancellationToken);
         Assert.Equal("active", Assert.Single(result.Items).Status);
         Assert.Equal("T1301", Assert.Single(result.Issues).Key);
@@ -416,6 +417,7 @@ public sealed class CockpitDataTests
     {
         public TestSources Sources { get; } = new();
         public TestBindings Bindings { get; } = new();
+        public HazardEventTracker Tracker { get; } = new(TimeProvider.System);
         public IScreenStore Store { get; private set; } = null!;
         public ScreenDetail Screen { get; private set; } = null!;
         public BindingManagement Manager { get; private set; } = null!;
@@ -444,7 +446,7 @@ public sealed class CockpitDataTests
                 setup.Manager = new BindingManagement(screenService, template, store, access, setup.Validator,
                     setup.Sources, setup.Bindings, setup.Workbook);
                 setup.Queries = new CockpitQueries(screenService, template, setup.Sources, setup.Bindings,
-                    setup.Sources, setup.Sources);
+                    setup.Sources, setup.Sources, setup.Tracker);
                 setup.Screen = await screenService.CreateAsync("Test cockpit", null, 1, ct);
                 return setup;
             }
@@ -457,8 +459,7 @@ public sealed class CockpitDataTests
 
         public Task<BindingDraft> SaveAsync(int scrubberTemplateId = 1) =>
             Manager.SaveAsync(Id, Screen.Draft.DraftId,
-                new([new("R1201", 2, 1), new("T1301", 3, scrubberTemplateId)],
-                    [new("R1201", 2, Sources.FirstHazard.Id), new("T1301", 3, Sources.SecondHazard.Id)]),
+                new([new("R1201", 2, 1), new("T1301", 3, scrubberTemplateId)], []),
                 TestContext.Current.CancellationToken);
 
         public Task<BindingVersion> ApplyAsync(Guid draftId) => Manager.ApplyAsync(Id, draftId, TestContext.Current.CancellationToken);
@@ -549,7 +550,9 @@ public sealed class CockpitDataTests
                 ? Task.FromException<IReadOnlyList<SourceHazard>>(new EarlyWarningException("upstream_unavailable", 503, "Float Assistant failed."))
                 : Task.FromResult<IReadOnlyList<SourceHazard>>(new[] { FirstHazard, SecondHazard }.Where(item => item.AssetId == assetId).ToArray());
         public Task<SourceHazard> GetAsync(Guid hazardId, CancellationToken ct) =>
-            Task.FromResult(new[] { FirstHazard, SecondHazard }.Single(item => item.Id == hazardId));
+            Task.FromResult(new[] { FirstHazard, SecondHazard }.SingleOrDefault(item => item.Id == hazardId)
+                // The real Float Assistant client maps an upstream 404 onto this error.
+                ?? throw new EarlyWarningException("not_found", 404, "The hazard is unavailable in Float Assistant."));
 
         public Task<HazardEventPage> GetEventsAsync(Guid hazardId, string? cursor, int pageSize, CancellationToken ct)
         {

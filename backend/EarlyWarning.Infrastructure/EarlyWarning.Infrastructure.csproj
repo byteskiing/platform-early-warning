@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../EarlyWarning.Application/EarlyWarning.Application.csproj" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="MassTransit" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Microsoft.Extensions.Http" />

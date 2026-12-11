@@ -119,7 +119,7 @@ export function RightAnalysisPanel({
           {agentRun.detail && <p>{agentRun.detail}</p>}
         </div>
 
-        {alertActive && demoAgent ? (
+        {alertActive ? (
           <button type="button" className="agent-enter-analysis" onClick={onStartDiagnosis}>
             启动诊断
             <ArrowUpRight size={12} />
@@ -154,6 +154,7 @@ export function RightAnalysisPanel({
             selectedUnit={selectedUnit}
             alertActive={alertActive}
             activeWarning={activeWarning}
+            activeWarningCount={activeWarningCount}
           />
         </>
       ) : (

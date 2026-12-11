@@ -4,12 +4,15 @@ using EarlyWarning.Application;
 using EarlyWarning.Infrastructure.Import;
 using EarlyWarning.Infrastructure.Persistence;
 using EarlyWarning.Infrastructure.Sources;
+using MassTransit;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Http.Resilience;
 using Platform.Core.Authorization;
 using Platform.Core.SharedConfig;
+using Platform.Messaging;
+using Platform.Shared.Events;
 
 var isWindowsService = OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService();
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -42,6 +45,29 @@ builder.Services.AddScoped<BindingValidator>();
 builder.Services.AddScoped<IBindingWorkbook, BindingWorkbook>();
 builder.Services.AddScoped<CockpitQueries>();
 builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
+builder.Services.AddSingleton<HazardEventTracker>();
+var startup = new WindowsServiceStartup();
+builder.Services.AddSingleton(startup);
+if (!builder.Environment.IsEnvironment("Test"))
+{
+    builder.Services.AddPlatformMessaging(builder.Configuration,
+        registerBus: bus =>
+        {
+            bus.AddConsumer<HazardEventConsumer>();
+            bus.ConfigureHealthCheckOptions(options =>
+            {
+                options.Name = "rabbitmq-ready";
+                options.Tags.Clear();
+                options.Tags.Add("ready");
+                options.Tags.Add("rabbitmq");
+            });
+        },
+        configureBus: (rabbit, context) => rabbit.ConfigurePlatformEventEndpoint<OpcEquipmentEventV2, HazardEventConsumer>(
+            context, MessagingTopology.EarlyWarningOpcEventQueue, MessagingTopology.OpcEquipmentEventsExchange));
+    builder.Services.RemoveMassTransitHostedService();
+    builder.Services.AddSingleton<MassTransitHostedService>();
+    builder.Services.AddHostedService<HazardMessagingWorker>();
+}
 
 builder.Services.AddPlatformJwtAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddPlatformAuthorizationGatewayFromConfiguration(builder.Configuration);
@@ -55,7 +81,7 @@ AddSource("Equipment", TimeSpan.FromSeconds(3))
     .AddTypedClient<IEquipmentCatalog, EquipmentCatalogClient>()
     .AddTypedClient<IEquipmentBindings, EquipmentBindingClient>();
 AddSource("FloatAssistant", TimeSpan.FromSeconds(4))
-    .AddHttpMessageHandler<JwtForwardingHandler>()
+    .UsePlatformServiceAuthentication()
     .AddTypedClient<IHazardSource, FloatAssistantHazardClient>();
 AddSource("OpcGateway", TimeSpan.FromSeconds(12))
     .UsePlatformServiceAuthentication();
@@ -66,7 +92,6 @@ if (await OpenApiDocumentExporter.TryExportAsync(args, app))
     await app.DisposeAsync();
     return;
 }
-var startup = new WindowsServiceStartup();
 startup.Configure(app);
 app.UseExceptionHandler();
 app.UseAuthorizationDependencyFailures();

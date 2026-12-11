@@ -2,8 +2,12 @@ using System.Net;
 using EarlyWarning.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace EarlyWarning.Tests;
@@ -25,10 +29,18 @@ public sealed class ApiHostTests
                 builder.UseEnvironment("Test");
                 builder.ConfigureAppConfiguration((_, config) =>
                     config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:EarlyWarning"] = connection }));
+                // The messaging bus needs a real broker and the SCM startup gate;
+                // its health check and hosted services stay out of this
+                // request-pipeline host.
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IHostedService>();
+                });
             });
             using var client = factory.CreateClient();
             using var ready = await client.GetAsync("/health/ready", ct);
             Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+
             using var unauthorized = await client.GetAsync($"/api/v1/early-warning/screens/{Guid.NewGuid():D}/hazards", ct);
             Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
         }

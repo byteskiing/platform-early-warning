@@ -13,7 +13,8 @@ namespace EarlyWarning.Application;
 /// </summary>
 public sealed class CockpitQueries(
     ScreenService screens, ScreenTemplateCatalog template, IEquipmentCatalog equipmentCatalog,
-    IEquipmentBindings equipmentBindings, IHazardSource hazards, IOpcHistorySource history)
+    IEquipmentBindings equipmentBindings, IHazardSource hazards, IOpcHistorySource history,
+    HazardEventTracker hazardEvents)
 {
     public const string StatusBound = "bound";
     public const string StatusUnbound = "unbound";
@@ -148,23 +149,28 @@ public sealed class CockpitQueries(
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
         var selected = sceneKey is null ? null : published.Bindings.Scenes.FirstOrDefault(scene => scene.SceneKey == sceneKey)
             ?? throw EarlyWarningException.Missing("The selected scene is not bound.");
-        var eligible = published.Bindings.Hazards
-            .Where(binding => (selected is null || assets.IsWithin(binding.AssetId, selected.AssetId)) &&
-                InBoundScene(binding.SceneKey, binding.AssetId, published.Bindings.Scenes, assets))
-            .ToArray();
-        var groups = await SourceReads.ByAssetAsync(eligible.Select(binding => binding.AssetId), hazards.ListAsync, ct);
+
+        // Float Assistant owns hazard selection and asset binding; the cockpit
+        // only projects its published scene map, so every hazard on the bound
+        // scene assets flows through unchanged.
+        var sceneAssets = published.Bindings.Scenes
+            .Where(scene => assets.Contains(scene.AssetId) &&
+                (selected is null || assets.IsWithin(scene.AssetId, selected.AssetId)))
+            .GroupBy(scene => scene.AssetId)
+            .ToDictionary(group => group.Key, group => group.First().SceneKey);
+        var groups = await SourceReads.ByAssetAsync(sceneAssets.Keys, hazards.ListAsync, ct);
         var items = new List<HazardStatus>();
         var issues = new List<SourceIssue>();
-        foreach (var binding in eligible)
+        foreach (var (assetId, sceneKeyOfAsset) in sceneAssets)
         {
-            var group = groups[binding.AssetId];
-            var source = group.Items.FirstOrDefault(item => item.Id == binding.HazardId && item.AssetId == binding.AssetId);
-            if (source is null)
-                // Use the scene key because a missing result can mean the caller cannot see the upstream hazard.
-                issues.Add(new(binding.SceneKey, group.Error ?? "hazard_unavailable"));
+            var group = groups[assetId];
+            if (group.Error is { } error)
+                issues.Add(new(sceneKeyOfAsset, error));
             else
-                items.Add(HazardStatus.From(binding.SceneKey, source));
+                items.AddRange(group.Items.Select(source => HazardStatus.From(sceneKeyOfAsset, source)));
         }
+        hazardEvents.Apply(items);
+        hazardEvents.Prune(items.Select(item => item.Id));
         return new(published.Version.Version, items, issues.Distinct().ToArray());
     }
 
@@ -175,12 +181,10 @@ public sealed class CockpitQueries(
 
         var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;
         var published = await screens.RequirePublishedAsync(screen, version, ct);
-        var binding = published.Bindings.Hazards.FirstOrDefault(item => item.HazardId == hazardId);
         var assets = await screens.GetAssetCatalogAsync(screen, ct);
-        if (binding is null || !InBoundScene(binding.SceneKey, binding.AssetId, published.Bindings.Scenes, assets))
-            throw EarlyWarningException.Missing("The hazard is unavailable for this screen.");
         var hazard = await hazards.GetAsync(hazardId, ct);
-        if (hazard.Id != hazardId || hazard.AssetId != binding.AssetId)
+        if (hazard.Id != hazardId || !assets.IsWithin(hazard.AssetId, screen.RootAssetId) ||
+            !published.Bindings.Scenes.Any(scene => assets.IsWithin(hazard.AssetId, scene.AssetId)))
             throw EarlyWarningException.Missing("The hazard is unavailable for this screen.");
         var result = await hazards.GetEventsAsync(hazardId, cursor, pageSize, ct);
         return new(published.Version.Version, result.Items, result.NextCursor);
@@ -214,9 +218,6 @@ public sealed class CockpitQueries(
         return (new(sceneKey, parameterKey, parameter.NameZh ?? parameter.Key, unit, tagId,
             parameter.TagServerId, StatusBound, revision), tag);
     }
-
-    private static bool InBoundScene(string sceneKey, int assetId, IEnumerable<SceneBinding> scenes, AssetCatalog assets) =>
-        assets.Contains(assetId) && scenes.Any(scene => scene.SceneKey == sceneKey && assets.IsWithin(assetId, scene.AssetId));
 
     /// <summary>Single-point revision; only moves when this point's binding identity moves.</summary>
     private static string PointRevision(ScreenSummary screen, string sceneKey, EquipmentResolvedParameter parameter) =>
