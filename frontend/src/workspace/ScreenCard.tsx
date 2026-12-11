@@ -2,22 +2,19 @@ import type { MouseEvent } from 'react';
 import { Box, ButtonBase, IconButton, Stack, Tooltip } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
+  ArrowForwardRounded,
   MoreVertOutlined,
-  OpenInNewOutlined,
-  OpenInNewRounded,
   TuneOutlined,
 } from '@mui/icons-material';
 import {
   PlatformStatusIndicator,
-  PlatformText,
   PlatformTitle,
 } from '@designer-common/mui-theme';
-import factoryOverview from '../../assets/factory-overview.webp';
+import factoryOverview from '../../assets/coal-to-olefins-factory-cover.webp';
 import type { ScreenSummaryDto } from '../contracts/data-source.contract';
 
 export interface ScreenCardProps {
   screen: ScreenSummaryDto;
-  isMock: boolean;
   statusLabel: string;
   onOpen: (screen: ScreenSummaryDto) => void;
   onConfigureBindings?: (screen: ScreenSummaryDto) => void;
@@ -26,7 +23,6 @@ export interface ScreenCardProps {
 
 export function ScreenCard({
   screen,
-  isMock,
   statusLabel,
   onOpen,
   onConfigureBindings,
@@ -36,11 +32,13 @@ export function ScreenCard({
 
   return (
     <Box
+      component="article"
       data-testid={`screen-card-${screen.id}`}
       sx={({ palette, platform, transitions }) => {
         const isDark = palette.mode === 'dark';
         const brandMain = platform.brand.primary.main;
         return {
+          position: 'relative',
           display: 'flex',
           flexDirection: 'column',
           minWidth: 0,
@@ -61,7 +59,7 @@ export function ScreenCard({
               boxShadow: `0 6px 16px -4px ${alpha(brandMain, isDark ? 0.24 : 0.1)}, ${platform.shadows.sm}`,
               '& .ew-card-open-icon': {
                 color: brandMain,
-                transform: 'translate(2px, -2px)',
+                transform: 'translateX(2px)',
               },
             },
           },
@@ -79,139 +77,82 @@ export function ScreenCard({
         };
       }}
     >
-      <ButtonBase
-        onClick={() => onOpen(screen)}
-        disableRipple
+      <Box
         sx={({ platform }) => ({
-          flex: 1,
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'stretch',
-          justifyContent: 'flex-start',
-          textAlign: 'start',
-          '&:focus-visible': {
-            outline: `2px solid ${platform.brand.primary.main}`,
-            outlineOffset: -2,
-          },
+          position: 'relative',
+          backgroundColor: platform.surface.panelSubtle,
+          borderBottom: `1px solid ${platform.border.subtle}`,
         })}
       >
         <Box
+          component="img"
+          src={factoryOverview}
+          width={1008}
+          height={574}
+          alt=""
+          sx={{ display: 'block', width: '100%', height: 'auto' }}
+        />
+        <PlatformStatusIndicator
+          status={isActive ? 'success' : 'neutral'}
+          variant="soft-badge"
+          label={statusLabel}
+          sx={({ palette, platform }) => ({
+            position: 'absolute',
+            top: 10,
+            left: 10,
+            backgroundColor: alpha(platform.surface.panel, palette.mode === 'dark' ? 0.88 : 0.94),
+            border: `1px solid ${platform.border.default}`,
+          })}
+        />
+      </Box>
+
+      <Stack direction="row" alignItems="center" spacing={0.75} sx={{ flex: 1, px: 2, py: 1.5 }}>
+        <ButtonBase
+          onClick={() => onOpen(screen)}
+          aria-label={`打开驾驶舱 · ${screen.name}`}
+          disableRipple
           sx={({ platform }) => ({
-            position: 'relative',
-            width: '100%',
-            backgroundColor: platform.surface.panelSubtle,
-            borderBottom: `1px solid ${platform.border.subtle}`,
-            overflow: 'hidden',
+            position: 'static',
+            flex: 1,
+            minWidth: 0,
+            justifyContent: 'space-between',
+            gap: 0.75,
+            textAlign: 'start',
+            '&::after': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              borderRadius: `${platform.shape.card}px`,
+            },
+            '&:focus-visible::after': {
+              outline: `2px solid ${platform.brand.primary.main}`,
+              outlineOffset: -2,
+              '@media (forced-colors: active)': { outlineColor: 'Highlight' },
+            },
           })}
         >
-          <Box
-            component="img"
-            src={factoryOverview}
-            width={1920}
-            height={914}
-            alt=""
-            sx={{
-              display: 'block',
-              width: '100%',
-              height: 'auto',
-              aspectRatio: '1920 / 914',
-              objectFit: 'cover',
-            }}
-          />
-          <Box
-            sx={({ palette, platform }) => ({
-              position: 'absolute',
-              top: 10,
-              left: 10,
-              display: 'inline-flex',
-              borderRadius: `${platform.shape.control}px`,
-              backgroundColor: alpha(platform.surface.panel, palette.mode === 'dark' ? 0.88 : 0.94),
-              border: `1px solid ${platform.border.default}`,
+          <PlatformTitle level="sm" component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            {screen.name}
+          </PlatformTitle>
+          <ArrowForwardRounded
+            aria-hidden="true"
+            className="ew-card-open-icon"
+            sx={({ platform, transitions }) => ({
+              color: platform.text.muted,
+              fontSize: 16,
+              flexShrink: 0,
+              transition: transitions.create(['color', 'transform'], {
+                duration: transitions.duration.shorter,
+              }),
             })}
-          >
-            <PlatformStatusIndicator
-              status={isActive ? 'success' : 'neutral'}
-              variant="soft-badge"
-              size="small"
-              pulse={isActive}
-              label={statusLabel}
-            />
-          </Box>
-        </Box>
-
-        <Stack spacing={0.5} sx={{ width: '100%', p: 2, flex: 1 }}>
-          {isMock && screen.plantName ? (
-            <PlatformText
-              level="helper"
-              component="p"
-              sx={({ platform }) => ({
-                m: 0,
-                color: platform.brand.primary.main,
-                overflowWrap: 'anywhere',
-              })}
-            >
-              {screen.plantName}
-            </PlatformText>
-          ) : null}
-          <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
-            <PlatformTitle
-              level="sm"
-              component="h2"
-              sx={{ color: 'text.primary', minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}
-            >
-              {screen.name}
-            </PlatformTitle>
-            <OpenInNewRounded
-              aria-hidden="true"
-              className="ew-card-open-icon"
-              sx={({ platform, transitions }) => ({
-                color: platform.text.muted,
-                fontSize: 16,
-                flexShrink: 0,
-                transition: transitions.create(['color', 'transform'], {
-                  duration: transitions.duration.shorter,
-                }),
-              })}
-            />
-          </Stack>
-          <PlatformText
-            level="compact"
-            component="p"
-            color="text.secondary"
-            sx={{ m: 0, overflowWrap: 'anywhere' }}
-          >
-            {screen.description}
-          </PlatformText>
-        </Stack>
-      </ButtonBase>
-
-      <Box
-        sx={({ platform }) => ({
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          px: 2,
-          py: 1,
-          borderTop: `1px solid ${platform.border.subtle}`,
-        })}
-      >
-        <PlatformText level="helper" component="span" color="text.secondary" noWrap>
-          {isMock
-            ? `${screen.zoneCount} 工艺区 · ${screen.unitCount} 核心单元`
-            : `根资产 ${screen.rootAssetId ?? '—'}`}
-        </PlatformText>
-        <Stack direction="row" alignItems="center" spacing={0.25} sx={{ flexShrink: 0 }}>
-          <Tooltip title="打开驾驶舱">
-            <IconButton
-              size="small"
-              onClick={() => onOpen(screen)}
-              aria-label="打开驾驶舱"
-            >
-              <OpenInNewOutlined fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          />
+        </ButtonBase>
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={0.25}
+          sx={{ flexShrink: 0, '& .MuiIconButton-root': { position: 'relative', zIndex: 1 } }}
+        >
           {onConfigureBindings ? (
             <Tooltip title="驾驶舱数据配置">
               <IconButton
@@ -235,7 +176,7 @@ export function ScreenCard({
             </Tooltip>
           ) : null}
         </Stack>
-      </Box>
+      </Stack>
     </Box>
   );
 }

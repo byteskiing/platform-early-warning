@@ -354,7 +354,6 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
                   <ScreenCard
                     key={screen.id}
                     screen={screen}
-                    isMock={isMock}
                     statusLabel={statusLabel(screen)}
                     onOpen={handleOpenScreen}
                     onConfigureBindings={!isMock ? handleConfigureBindings : undefined}

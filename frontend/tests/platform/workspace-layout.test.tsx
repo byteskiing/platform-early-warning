@@ -72,7 +72,7 @@ describe('early-warning platform workspace layout', () => {
     expect(html).not.toContain('aria-label="登录平台"');
   });
 
-  it('renders ScreenCard with platform status indicator and card metadata', () => {
+  it('renders the factory cover, cockpit title, publication status, and actions', () => {
     const html = renderToStaticMarkup(
       <PlatformThemeSettingsProvider enableRemoteSync={false}>
         <PlatformMuiThemeBoundary applyCssBaseline={false}>
@@ -89,18 +89,25 @@ describe('early-warning platform workspace layout', () => {
               status: 'active',
               updatedAt: '2026-12-10T08:00:00Z',
             }}
-            isMock
-            statusLabel="运行监测中"
+            statusLabel="已发布"
             onOpen={() => undefined}
+            onConfigureBindings={() => undefined}
+            onMenuOpen={() => undefined}
           />
         </PlatformMuiThemeBoundary>
       </PlatformThemeSettingsProvider>,
     );
     expect(html).toContain('data-testid="screen-card-coal-to-olefins"');
+    expect(html).toMatch(/<img[^>]+coal-to-olefins-factory-cover\.webp/);
     expect(html).toContain('煤制烯烃全厂工艺智能预警驾驶舱');
-    expect(html).toContain('煤制烯烃示范基地');
-    expect(html).toContain('运行监测中');
-    expect(html).toContain('25 工艺区 · 6 核心单元');
+    expect(html).toContain('已发布');
+    expect(html).not.toContain('煤制烯烃示范基地');
+    expect(html).not.toContain('煤制烯烃全厂及水煤浆气化装置工艺数字孪生与智能预警驾驶舱');
+    expect(html).not.toContain('根资产');
+    expect(html).not.toContain('工艺区');
+    expect(html).toContain('aria-label="打开驾驶舱 · 煤制烯烃全厂工艺智能预警驾驶舱"');
+    expect(html).toContain('aria-label="驾驶舱数据配置 · 煤制烯烃全厂工艺智能预警驾驶舱"');
+    expect(html).toContain('aria-label="操作 煤制烯烃全厂工艺智能预警驾驶舱"');
   });
 
   it('renders workspace placeholder pages for hazards, hazard-analysis, and knowledge-base', () => {
