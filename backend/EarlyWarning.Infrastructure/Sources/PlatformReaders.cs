@@ -26,7 +26,7 @@ public sealed class EquipmentCatalogClient(HttpClient http) : IEquipmentCatalog
 
 public sealed class FloatAssistantHazardClient(HttpClient http) : IHazardSource
 {
-    private const string Path = "api/v1/float-assistant/hazards";
+    private const string Path = "internal/v1/float-assistant/hazards";
     private const string Source = "Float Assistant";
 
     public async Task<IReadOnlyList<SourceHazard>> ListAsync(int assetId, CancellationToken ct) =>
