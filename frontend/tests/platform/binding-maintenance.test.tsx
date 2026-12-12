@@ -86,7 +86,7 @@ describe('cockpit data configuration', () => {
 
   it('opens a screen with unpublished changes on its instances and says so', () => {
     const html = render('', { pending: true, draft: draftRequirements });
-    expect(html).toContain('aria-label="场景实例"');
+    expect(html).toContain('role="tree"');
     expect(html).not.toContain('aria-label="当前点位绑定"');
     expect(html).toContain('草稿有未发布变更');
     expect(html).toContain('草稿待发布');
@@ -199,6 +199,13 @@ describe('binding maintenance', () => {
     const html = points('&section=analysis');
     expect(html).toContain('画面分区');
     expect(html).toContain('analysis');
+  });
+
+  it('renders the scope tree beside the points table', () => {
+    const html = points();
+    expect(html).toContain('role="tree"');
+    expect(html).toContain('aria-label="场景范围树"');
+    expect(html).toContain('全部场景');
   });
 });
 

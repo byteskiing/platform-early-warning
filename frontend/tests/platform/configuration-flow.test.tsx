@@ -293,8 +293,8 @@ function open(server: Server, search = '') {
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name });
-const row = (name: RegExp | string) => screen.getByRole('row', { name });
-const rowEventually = (name: RegExp | string) => screen.findByRole('row', { name }, { timeout: 5000 });
+const treeItem = (name: RegExp | string) => screen.getByRole('treeitem', { name });
+const treeItemEventually = (name: RegExp | string) => screen.findByRole('treeitem', { name }, { timeout: 5000 });
 
 describe('configuration loop on a published screen', () => {
   it('binds the points of a batch that exists only in the draft, then checks and publishes it', async () => {
@@ -363,17 +363,17 @@ describe('configuration loop on a published screen', () => {
     fireEvent.change(name, { target: { value: 'A 区' } });
     fireEvent.click(within(drawer).getByRole('button', { name: '保存草稿' }));
 
-    const groupRow = await rowEventually(/S0040/);
-    expect(within(groupRow).getByText('分组 · 未投用')).toBeTruthy();
+    const groupNode = await treeItemEventually(/S0040/);
     const added = server.called('PUT', `${server.base}/scene-plan`)[0].body.instances.find(
       (item: { reference: string }) => item.reference === 'new-1',
     );
     expect(added).toMatchObject({ parentReference: 'S0011', sceneTypeKey: 'gasification-plant', assetId: null, displayName: 'A 区', inService: false });
 
-    fireEvent.click(within(groupRow).getByRole('button', { name: '配置' }));
-    const editor = await screen.findByRole('dialog', { name: 'S0040 A 区' });
-    fireEvent.click(within(editor).getByRole('switch'));
-    fireEvent.click(within(editor).getByRole('button', { name: '保存草稿' }));
+    fireEvent.click(groupNode);
+    await screen.findByRole('heading', { name: 'S0040 A 区' });
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
     await waitFor(() => expect(server.called('PUT', `${server.base}/scene-plan`)).toHaveLength(2));
     const enabled = server.called('PUT', `${server.base}/scene-plan`)[1].body.instances.find(
       (item: { reference: string }) => item.reference === 'S0040',
@@ -386,11 +386,11 @@ describe('configuration loop on a published screen', () => {
       scenes: [{ sceneKey: 'R1201', assetId: 286, parameterTemplateId: 2 }], hazards: [],
     } } });
     open(server, '?tab=scenes');
-    fireEvent.click(within(await rowEventually(/R1201/)).getByRole('button', { name: '配置' }));
-    const drawer = await screen.findByRole('dialog', { name: /R1201/ });
-    fireEvent.mouseDown(within(drawer).getByRole('combobox', { name: '资产' }));
+    fireEvent.click(await treeItemEventually(/R1201/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '资产' }));
     fireEvent.click(await screen.findByRole('option', { name: /文丘里洗涤器 A/ }));
-    fireEvent.click(within(drawer).getByRole('button', { name: '保存草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
     await waitFor(() => expect(server.called('PUT', `${server.base}/draft`)).toHaveLength(1));
     expect(server.called('PUT', `${server.base}/draft`)[0].body.bindings.scenes)
       .toEqual([{ sceneKey: 'R1201', assetId: 303, parameterTemplateId: null }]);
@@ -413,22 +413,24 @@ describe('configuration loop on a published screen', () => {
     expect(await screen.findByText('设备投用 1 / 2 已建，计划 4')).toBeTruthy();
   }, 30000);
 
-  it('commissions a device from its instance drawer, which rotates the draft and reloads its points', async () => {
+  it('commissions a device from its detail view, which rotates the draft and reloads its points', async () => {
     const server = startServer();
     open(server);
     expect(await screen.findByText('设备投用 1 / 2 已建，计划 3')).toBeTruthy();
 
-    fireEvent.click(within(row(/S0021/)).getByRole('button', { name: '配置' }));
-    const drawer = await screen.findByRole('dialog', { name: 'S0021 文丘里洗涤器 A' });
-    expect(within(drawer).getByText('未投用')).toBeTruthy();
+    fireEvent.click(treeItem(/S0021/));
+    await screen.findByRole('heading', { name: 'S0021 文丘里洗涤器 A' });
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    const serviceSwitch = screen.getByRole('switch');
+    expect(serviceSwitch).toHaveProperty('checked', false);
     // An assigned instance keeps its asset; moving it to another device is a new instance.
-    expect(within(drawer).queryByRole('combobox', { name: '资产' })).toBeNull();
-    expect(within(drawer).getByText('文丘里洗涤器 A · 0802 装置 / 气化装置 / 文丘里洗涤器 A')).toBeTruthy();
-    fireEvent.click(within(drawer).getByRole('switch'));
-    expect(within(drawer).getByText('已投用')).toBeTruthy();
-    fireEvent.click(within(drawer).getByRole('button', { name: '保存草稿' }));
+    expect(screen.queryByRole('combobox', { name: '资产' })).toBeNull();
+    expect(screen.getByText('文丘里洗涤器 A · 0802 装置 / 气化装置 / 文丘里洗涤器 A')).toBeTruthy();
+    fireEvent.click(serviceSwitch);
+    expect(serviceSwitch).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
     const put = server.called('PUT', `${server.base}/scene-plan`);
     expect(put).toHaveLength(1);
     const sent = put[0].body.instances.find((item: { reference: string }) => item.reference === 'S0021');
@@ -451,12 +453,12 @@ describe('configuration loop on a published screen', () => {
   it('rejects a stale instance editor without overwriting a newer draft', async () => {
     const server = startServer();
     open(server);
-    fireEvent.click(within(await rowEventually(/S0021/)).getByRole('button', { name: '配置' }));
-    const drawer = await screen.findByRole('dialog', { name: 'S0021 文丘里洗涤器 A' });
-    fireEvent.click(within(drawer).getByRole('switch'));
+    fireEvent.click(await treeItemEventually(/S0021/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.click(screen.getByRole('switch'));
     server.state.draft = { ...server.state.draft, draftId: 'someone-elses-draft' };
-    fireEvent.click(within(drawer).getByRole('button', { name: '保存草稿' }));
-    expect(await within(drawer).findByText('配置版本已变更，请刷新页面')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(await screen.findByText('配置版本已变更，请刷新页面')).toBeTruthy();
     expect(server.called('PUT', `${server.base}/scene-plan`)).toHaveLength(0);
     expect(server.state.draft.draftId).toBe('someone-elses-draft');
   }, 30000);
@@ -464,7 +466,7 @@ describe('configuration loop on a published screen', () => {
   it('restores an older version as a new draft and takes the operator to the check', async () => {
     const server = startServer({ draft: { draftId: 'draft-3', bindings: planDraft.bindings! }, versions: [liveVersion, { version: 1, appliedBy: 1, appliedAt: '2026-12-11T08:00:00Z', draftId: 'draft-1' }] });
     open(server, '?tab=versions');
-    fireEvent.click(within(await rowEventually(/^v1/)).getByRole('button', { name: '恢复为草稿' }));
+    fireEvent.click(within(await screen.findByRole('row', { name: /^v1/ })).getByRole('button', { name: '恢复为草稿' }));
     const dialog = await screen.findByRole('dialog', { name: '恢复为草稿' });
     fireEvent.click(within(dialog).getByRole('button', { name: '恢复为草稿' }));
     expect(server.called('POST', `${server.base}/versions/1/restore-draft`)[0].body).toEqual({ draftId: 'draft-3' });
@@ -482,7 +484,7 @@ describe('configuration loop on a published screen', () => {
       versions: [liveVersion, { version: 1, appliedBy: 1, draftId: 'draft-1' }],
     });
     const { client } = open(server, '?tab=versions');
-    fireEvent.click(within(await rowEventually(/^v1/)).getByRole('button', { name: '恢复为草稿' }));
+    fireEvent.click(within(await screen.findByRole('row', { name: /^v1/ })).getByRole('button', { name: '恢复为草稿' }));
     const dialog = await screen.findByRole('dialog', { name: '恢复为草稿' });
     const newer = { ...server.state.draft, draftId: 'someone-elses-draft' };
     server.state.draft = newer;
@@ -659,31 +661,56 @@ describe('configuration loop on a published screen', () => {
     open(server, '?tab=scenes');
 
     // Opening S0021 (has asset, no template) stays clean even after coverage resolves, and disables assigned assets on S0022.
-    fireEvent.click(within(await rowEventually(/S0021/)).getByRole('button', { name: '配置' }));
-    const s21 = await screen.findByRole('dialog', { name: 'S0021 文丘里洗涤器 A' });
+    fireEvent.click(await treeItemEventually(/S0021/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
     await waitFor(() => expect(server.called('GET', `${server.base}/options/scenes/S0021/assets/303/coverage?overrideOptional=true`).length).toBeGreaterThan(0));
-    expect(within(s21).getByRole('button', { name: '保存草稿' })).toHaveProperty('disabled', true);
-    fireEvent.click(within(s21).getByRole('button', { name: '取消' }));
+    expect(screen.getByRole('button', { name: '保存草稿' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(screen.queryByRole('dialog', { name: '放弃未保存的修改？' })).toBeNull();
 
     // Unavailable collectionAssetId (888) and incompatible/missing templateId (999) render safely without crashing,
     // and toggling an optional parameter re-queries coverage with the updated parameter list.
-    fireEvent.click(within(row(/S0019/)).getByRole('button', { name: '配置' }));
-    const s19 = await screen.findByRole('dialog', { name: 'S0019 水煤浆气化炉' });
-    expect(within(s19).getByText('资产 888（不可用）')).toBeTruthy();
-    expect(within(s19).getByText('模板 999（不可用）')).toBeTruthy();
+    fireEvent.click(treeItem(/S0019/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    expect(screen.getByText('资产 888（不可用）')).toBeTruthy();
+    expect(screen.getByText('模板 999（不可用）')).toBeTruthy();
     await waitFor(() => expect(server.calls.some((call) => call.path.includes('/scenes/S0019/assets/286/coverage?overrideOptional=true&optionalParameter=OXYGEN_COAL_RATIO'))).toBe(true));
-    fireEvent.click(within(s19).getByRole('checkbox', { name: /氧煤比/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /氧煤比/ }));
     await waitFor(() => expect(server.calls.some((call) => call.path.endsWith('/scenes/S0019/assets/286/coverage?overrideOptional=true'))).toBe(true));
-    fireEvent.click(within(s19).getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     fireEvent.click(await screen.findByRole('button', { name: '放弃' }));
 
     // Unassigned instance disables assets already assigned to other instances.
-    fireEvent.click(within(row(/S0022/)).getByRole('button', { name: '配置' }));
-    const s22 = await screen.findByRole('dialog', { name: 'S0022 文丘里洗涤器' });
-    fireEvent.mouseDown(within(s22).getByRole('combobox', { name: '资产' }));
+    fireEvent.click(treeItem(/S0022/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '资产' }));
     const assignedOption = await screen.findByRole('option', { name: /气化炉 A/ });
     expect(assignedOption.getAttribute('aria-disabled')).toBe('true');
+  }, 30000);
+
+  it('guards unsaved inline edits when switching tree nodes and pre-fills parent when adding child instances', async () => {
+    const server = startServer();
+    open(server, '?tab=scenes&scene=S0015');
+    fireEvent.click(await screen.findByRole('button', { name: '新增子实例' }));
+    const drawer = await screen.findByRole('dialog', { name: '新增实例' });
+    expect(within(drawer).getByText(/S0015.*气化单元/)).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: '取消' }));
+
+    fireEvent.click(treeItem(/S0021/));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(treeItem(/S0019/));
+    const discard = await screen.findByRole('dialog', { name: '放弃未保存的修改？' });
+    fireEvent.click(within(discard).getByRole('button', { name: '继续编辑' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('heading', { name: 'S0021 文丘里洗涤器 A' })).toBeTruthy();
+
+    fireEvent.click(treeItem(/S0019/));
+    const confirmDiscard = await screen.findByRole('dialog', { name: '放弃未保存的修改？' });
+    fireEvent.click(within(confirmDiscard).getByRole('button', { name: '放弃' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByRole('heading', { name: 'S0019 水煤浆气化炉' })).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
   }, 30000);
 
   it('uses the live version instance tree when PointsTab is switched to active scope', async () => {
@@ -704,7 +731,10 @@ describe('configuration loop on a published screen', () => {
     server.state.tags['a303-t4-VENTURI_DP'] = 77;
     open(server, '?tab=points&scope=active');
     expect(await screen.findByText('洗涤器差压')).toBeTruthy();
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '实例' }));
-    expect(await screen.findByRole('option', { name: /S0021 文丘里洗涤器 A/ })).toBeTruthy();
+    const s21Node = await screen.findByRole('treeitem', { name: /文丘里洗涤器 A.*S0021/ });
+    fireEvent.click(s21Node);
+    expect(location).toContain('scene=S0021');
+    expect(screen.getByText('洗涤器差压')).toBeTruthy();
+    expect(screen.queryByText('气化炉温度')).toBeNull();
   }, 30000);
 });
