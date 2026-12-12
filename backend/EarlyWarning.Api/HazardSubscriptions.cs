@@ -29,7 +29,7 @@ public sealed class HazardSubscription
     public required Func<Task> CloseAsync { get; init; }
 }
 
-/// <summary>Every subscription to one screen version; they all show the same scene assets.</summary>
+/// <summary>Connections share a screen version but may have different visible scene assets.</summary>
 public sealed class HazardWatch
 {
     internal HazardWatch(Guid screenId, int version)
@@ -40,7 +40,6 @@ public sealed class HazardWatch
 
     public Guid ScreenId { get; }
     public int Version { get; }
-    public HashSet<int> Assets { get; } = [];
     public ConcurrentDictionary<string, HazardSubscription> Subscriptions { get; } = new();
 }
 
@@ -52,12 +51,12 @@ public sealed class HazardWatch
 public sealed class HazardSubscriptions : IHazardChangeNotifier
 {
     private const int DefaultMaximumSubscriptions = 2000;
-    // Pending work is one entry per screen version, so the merge state stays bounded.
-    private const int MaximumPendingScreens = 4096;
     private readonly ConcurrentDictionary<(Guid ScreenId, int Version), HazardWatch> watches = new();
-    private readonly ConcurrentDictionary<string, HazardSubscription> byConnection = new();
-    private readonly ConcurrentDictionary<(Guid ScreenId, int Version), byte> pending = new();
-    private readonly SemaphoreSlim signal = new(0, int.MaxValue);
+    private readonly Dictionary<string, HazardSubscription> byConnection = new();
+    private readonly Dictionary<int, HashSet<HazardSubscription>> byAsset = new();
+    // A connection has one subscription and at most one pending refresh.
+    private readonly HashSet<HazardSubscription> pending = [];
+    private readonly SemaphoreSlim signal = new(0, 1);
     private readonly object gate = new();
     private readonly int maximumSubscriptions;
 
@@ -89,7 +88,12 @@ public sealed class HazardSubscriptions : IHazardChangeNotifier
                 throw new InvalidOperationException("Hazard subscriptions are at capacity.");
             var watch = watches.GetOrAdd((subscription.ScreenId, subscription.Version),
                 key => new HazardWatch(key.ScreenId, key.Version));
-            watch.Assets.UnionWith(subscription.Assets);
+            foreach (var asset in subscription.Assets)
+            {
+                if (!byAsset.TryGetValue(asset, out var subscribers))
+                    byAsset[asset] = subscribers = [];
+                subscribers.Add(subscription);
+            }
             watch.Subscriptions[subscription.ConnectionId] = subscription;
             byConnection[subscription.ConnectionId] = subscription;
         }
@@ -104,9 +108,25 @@ public sealed class HazardSubscriptions : IHazardChangeNotifier
         }
     }
 
+    internal bool RemoveIfCurrent(HazardSubscription subscription)
+    {
+        lock (gate)
+        {
+            if (!ReferenceEquals(byConnection.GetValueOrDefault(subscription.ConnectionId), subscription)) return false;
+            RemoveUnderLock(subscription);
+            return true;
+        }
+    }
+
     private void RemoveUnderLock(HazardSubscription subscription)
     {
-        byConnection.TryRemove(subscription.ConnectionId, out _);
+        byConnection.Remove(subscription.ConnectionId);
+        pending.Remove(subscription);
+        foreach (var asset in subscription.Assets)
+        {
+            if (byAsset.TryGetValue(asset, out var subscribers) && subscribers.Remove(subscription) && subscribers.Count == 0)
+                byAsset.Remove(asset);
+        }
         var key = (subscription.ScreenId, subscription.Version);
         if (watches.TryGetValue(key, out var watch) && watch.Subscriptions.TryRemove(subscription.ConnectionId, out _) &&
             watch.Subscriptions.IsEmpty)
@@ -115,15 +135,14 @@ public sealed class HazardSubscriptions : IHazardChangeNotifier
 
     public void Changed(IReadOnlyCollection<int> assetIds)
     {
-        var announced = false;
-        foreach (var watch in watches.Values)
+        lock (gate)
         {
-            if (!watch.Assets.Overlaps(assetIds)) continue;
-            var key = (watch.ScreenId, watch.Version);
-            if (pending.ContainsKey(key) || pending.Count >= MaximumPendingScreens) continue;
-            announced |= pending.TryAdd(key, 0);
+            var wasEmpty = pending.Count == 0;
+            foreach (var asset in assetIds)
+                if (byAsset.TryGetValue(asset, out var subscribers))
+                    pending.UnionWith(subscribers);
+            if (wasEmpty && pending.Count > 0 && signal.CurrentCount == 0) signal.Release();
         }
-        if (announced) signal.Release();
     }
 
     /// <summary>Waits for an announced screen; the coalesce delay lets a burst of changes merge into one flush.</summary>
@@ -140,17 +159,15 @@ public sealed class HazardSubscriptions : IHazardChangeNotifier
         }
     }
 
-    /// <summary>Takes every announced screen version for one flush. A change arriving during the flush is announced again.</summary>
-    public IReadOnlyList<HazardWatch> TakePending()
+    /// <summary>Only the connections that matched the announcement at that time are eligible.</summary>
+    internal IReadOnlyList<(HazardWatch Watch, HazardSubscription Subscription)> TakePending()
     {
-        var due = new List<HazardWatch>();
-        foreach (var key in pending.Keys)
+        lock (gate)
         {
-            if (!pending.TryRemove(key, out _)) continue;
-            if (watches.TryGetValue(key, out var watch) && !watch.Subscriptions.IsEmpty)
-                due.Add(watch);
+            var due = pending.Select(s => (watches[(s.ScreenId, s.Version)], s)).ToArray();
+            pending.Clear();
+            return due;
         }
-        return due;
     }
 }
 

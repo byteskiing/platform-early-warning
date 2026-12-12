@@ -144,6 +144,29 @@ public sealed class HazardNotificationTests
     }
 
     [Fact]
+    public async Task Changes_match_each_subscribers_assets_even_when_the_screen_version_is_shared()
+    {
+        var fixture = new NotificationFixture();
+        fixture.Subscribe("a1", 1, ScreenA, 3, [2]);
+        fixture.Subscribe("a2", 2, ScreenA, 3, [3]);
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Equal([("a1", ScreenA, 3)], fixture.Sender.Sent);
+
+        fixture.Sender.Sent.Clear();
+        fixture.Subscriptions.Changed([2]);
+        fixture.Subscribe("a1", 1, ScreenA, 3, [4]);
+        await fixture.FlushAsync();
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Sender.Sent);
+        fixture.Subscriptions.Changed([3]);
+        fixture.Subscriptions.Changed([4]);
+        await fixture.FlushAsync();
+        Assert.Equal(Sorted([("a1", ScreenA, 3), ("a2", ScreenA, 3)]), Sorted(fixture.Sender.Sent));
+    }
+
+    [Fact]
     public async Task One_failed_send_does_not_skip_the_other_connections_on_the_screen()
     {
         var fixture = new NotificationFixture();
@@ -416,6 +439,33 @@ public sealed class HazardNotificationLoopTests
     private static readonly Guid Screen = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
 
     [Fact]
+    public async Task One_stalled_sender_does_not_block_the_next_flush()
+    {
+        var clock = new ManualClock();
+        var subscriptions = new HazardSubscriptions(2);
+        var sender = new CountingSender { StallFirst = true };
+        using var worker = new HazardNotificationWorker(subscriptions, new VersionCheck(3), sender, clock,
+            NullLogger<HazardNotificationWorker>.Instance);
+        subscriptions.Add(Subscription("a1", 1, clock.GetUtcNow().AddHours(1), []));
+        subscriptions.Changed([2]);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var first = worker.FlushAsync(stop.Token);
+        try
+        {
+            await sender.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), stop.Token);
+            await clock.AdvanceAsync(TimeSpan.FromSeconds(10));
+            await first.WaitAsync(TimeSpan.FromSeconds(2), stop.Token);
+            subscriptions.Changed([2]);
+            await worker.FlushAsync(stop.Token);
+            Assert.Single(sender.Sent);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
+    }
+
+    [Fact]
     public async Task Flushes_after_the_merge_window_and_keeps_its_waiter_across_a_sweep()
     {
         var clock = new ManualClock();
@@ -512,10 +562,13 @@ public sealed class HazardNotificationLoopTests
 
     private sealed class CountingSender : IHazardNotificationSender
     {
+        public bool StallFirst { get; init; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<(string ConnectionId, Guid ScreenId, int Version)> Sent { get; } = [];
 
         public Task SendAsync(string connectionId, ScreenHazardsChanged notification, CancellationToken ct)
         {
+            if (StallFirst && Started.TrySetResult()) return Task.Delay(Timeout.Infinite, ct);
             Sent.Add((connectionId, notification.ScreenId, notification.Version));
             return Task.CompletedTask;
         }

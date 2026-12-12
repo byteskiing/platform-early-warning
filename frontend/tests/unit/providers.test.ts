@@ -178,6 +178,49 @@ describe('EarlyWarningStore OPC fault isolation', () => {
     });
   });
 
+  it('waits for a new value from each affected point after server reconnection', () => {
+    const store = useEarlyWarningStore.getState();
+    const sibling = makeTag(20, 2, 20);
+    const prior = { ...makeTag(10, 1, 10), telemetrySequence: 5 };
+    store.applyOpcBatch({ tags: [prior, sibling], connectionStates: [], receivedAt: Date.now() });
+    store.applyOpcBatch({ tags: [], connectionStates: [makeServerState(1, false)], receivedAt: Date.now() });
+    store.applyOpcBatch({ tags: [], connectionStates: [makeServerState(1, true)], receivedAt: Date.now() });
+    expect(store.resolveTagHealth(10).isHealthy).toBe(false);
+    store.applyOpcBatch({ tags: [prior], connectionStates: [], receivedAt: Date.now() });
+    expect(store.resolveTagHealth(10).isHealthy).toBe(false);
+    expect(store.resolveTagHealth(20).isHealthy).toBe(true);
+    store.applyOpcBatch({ tags: [{ ...prior, telemetrySequence: 6, value: 11 }], connectionStates: [], receivedAt: Date.now() });
+    expect(store.resolveTagHealth(10)).toMatchObject({ isHealthy: true, tag: { value: 11 } });
+  });
+
+  it('rejects a late snapshot in the same gateway but accepts a restarted gateway with a new counter', () => {
+    const store = useEarlyWarningStore.getState();
+    const prior = makeTag(10, 1, 10);
+    const cut = { ...prior, sourceInvalidated: true, telemetrySequence: 2 };
+    const dispatcher = new DoubleBufferedOpcDispatcher((batch) => store.applyOpcBatch(batch));
+    try {
+      dispatcher.pushValue(cut);
+      dispatcher.pushSnapshot({ values: [prior], generatedAt: prior.sourceTimestamp, gatewayInstanceId: 'gw-test-1', connectionStates: [] });
+      dispatcher.flush();
+      expect(store.resolveTagHealth(10).isHealthy).toBe(false);
+      dispatcher.pushBatch([prior]);
+      dispatcher.flush();
+      expect(store.resolveTagHealth(10).isHealthy).toBe(false);
+      dispatcher.pushValue({ ...prior, value: 15, source: { ...prior.source!, gatewayInstanceId: 'gw-test-2' } });
+      dispatcher.flush();
+      expect(store.resolveTagHealth(10)).toMatchObject({ isHealthy: true, tag: { value: 15 } });
+    } finally {
+      dispatcher.dispose();
+    }
+  });
+
+  it('does not show a value from another server while the runtime binding is changing', () => {
+    const store = useEarlyWarningStore.getState();
+    store.applyOpcBatch({ tags: [makeTag(10, 1, 10)], connectionStates: [], receivedAt: Date.now() });
+    expect(store.resolveTagHealth(10, 2).isHealthy).toBe(false);
+    expect(store.resolveTagHealth(10, 1).isHealthy).toBe(true);
+  });
+
   it('isolates Bad tag quality on tagId 1002 without affecting healthy tags on server 1 or server 2', () => {
     const store = useEarlyWarningStore.getState();
     store.applyOpcBatch({

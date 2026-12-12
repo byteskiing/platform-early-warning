@@ -17,6 +17,7 @@ import type {
   TwinViewMode,
 } from '@/contracts/scene-controller.contract';
 import type { HazardNotifyStatus } from '@/providers/hazardNotifications';
+import { isOlderObservation } from '@/providers/opcObservation';
 
 export function pointIdentity(sceneKey: string, parameterKey: string): string {
   return `${sceneKey.toLowerCase()}/${parameterKey}`;
@@ -24,6 +25,7 @@ export function pointIdentity(sceneKey: string, parameterKey: string): string {
 
 const OPC_BAD_UNCERTAIN_MASK = 0xc0000000;
 
+type CachedTag = TagValueDto & { serverDisconnected?: true };
 
 export interface TagHealthResolution {
   tag?: TagValueDto;
@@ -48,9 +50,9 @@ export interface EarlyWarningState {
   screens: ScreenSummaryDto[];
   runtimeConfig: ScreenRuntimeState | null;
   pointIndex: Map<string, RuntimePointView>;
-  tagsById: Record<number, TagValueDto>;
+  tagsById: Record<number, CachedTag>;
   serverStatesById: Record<number, OpcConnectionStateDto>;
-  mockTagsById: Record<number, TagValueDto>;
+  mockTagsById: Record<number, CachedTag>;
   mockServersById: Record<number, OpcConnectionStateDto>;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   /** Live hazard channel only; a degraded channel leaves the OPC transport and the reads untouched. */
@@ -111,9 +113,26 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       const tagsKey = source === 'mock' ? 'mockTagsById' : 'tagsById';
       const serversKey = source === 'mock' ? 'mockServersById' : 'serverStatesById';
       const tags = { ...state[tagsKey] };
-      for (const tag of batch.tags) tags[tag.tagId] = tag;
+      for (const tag of batch.tags) {
+        const prior = tags[tag.tagId];
+        if (isOlderObservation(prior, tag)) continue;
+        if (prior?.serverDisconnected && prior.source?.gatewayInstanceId === tag.source?.gatewayInstanceId &&
+            prior.source?.generation === tag.source?.generation && prior.telemetrySequence === tag.telemetrySequence) continue;
+        tags[tag.tagId] = tag;
+      }
       const servers = { ...state[serversKey] };
       for (const server of batch.connectionStates) servers[server.serverId] = server;
+      // A connection becoming healthy cannot revive values read before its loss.
+      // Keep this distinct from a browser reconnect, which may legitimately
+      // replay the same still-current observation from the Gateway.
+      const disconnected = new Set(batch.connectionStates.filter((server) => !server.isConnected).map((server) => server.serverId));
+      if (disconnected.size > 0) {
+        for (const tag of Object.values(tags)) {
+          if (tag.source && disconnected.has(tag.source.serverId)) {
+            tags[tag.tagId] = { ...tag, serverDisconnected: true };
+          }
+        }
+      }
       return { [tagsKey]: tags, [serversKey]: servers };
     }),
 
@@ -152,7 +171,7 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
           }
         }
       }
-      const keep = (tags: Record<number, TagValueDto>, ids: Set<number>) =>
+      const keep = (tags: Record<number, CachedTag>, ids: Set<number>) =>
         Object.fromEntries(Object.entries(tags).filter(([id]) => ids.has(Number(id))));
       return { runtimeConfig: runtime, pointIndex, tagsById: keep(state.tagsById, keepReal), mockTagsById: keep(state.mockTagsById, keepMock) };
     }),
@@ -177,6 +196,9 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
     const tagsById = source === 'mock' ? state.mockTagsById : state.tagsById;
     const serverStatesById = source === 'mock' ? state.mockServersById : state.serverStatesById;
     const tag = tagsById[tagId];
+    if (tag?.source && configuredServerId != null && tag.source.serverId !== configuredServerId) {
+      return { isHealthy: false, reason: '点位来源已变更' };
+    }
     const serverId = tag?.source?.serverId ?? configuredServerId ?? 0;
     const serverState = serverStatesById[serverId];
     if (serverState && serverState.isConnected === false) {
@@ -188,7 +210,7 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       };
     }
 
-    if (!tag) return { serverState, isHealthy: false, reason: '等待读数' };
+    if (!tag || tag.serverDisconnected) return { serverState, isHealthy: false, reason: '等待读数' };
     if (tag.sourceInvalidated) return { tag, serverState, isHealthy: false, reason: '链路已断开' };
 
     const hasBadOrUncertainStatus = ((tag.statusCode >>> 0) & OPC_BAD_UNCERTAIN_MASK) !== 0;

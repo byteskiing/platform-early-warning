@@ -20,6 +20,7 @@ public sealed class HazardNotificationWorker(
 {
     internal static readonly TimeSpan CoalesceWindow = TimeSpan.FromMilliseconds(200);
     internal static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -63,9 +64,7 @@ public sealed class HazardNotificationWorker(
         // Share a check only across connections with the same authorization.
         // A slow or disconnected client occupies at most one delivery slot.
         var checks = new ConcurrentDictionary<(HazardWatch, int, string?, string?), Lazy<Task<Verdict>>>();
-        var pending = subscriptions.TakePending().SelectMany(watch =>
-            watch.Subscriptions.Values.Select(subscription => (watch, subscription)));
-        await Parallel.ForEachAsync(pending,
+        await Parallel.ForEachAsync(subscriptions.TakePending(),
             new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
             async (item, token) =>
             {
@@ -101,8 +100,21 @@ public sealed class HazardNotificationWorker(
         if (!check.HasModuleAccess || verdict == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
             await CloseAsync(subscription);
         else if (verdict == Verdict.Allowed)
-            await sender.SendAsync(subscription.ConnectionId,
-                new ScreenHazardsChanged(watch.ScreenId, watch.Version), ct);
+        {
+            // Do not let a backed-up workstation stall future flushes or the expiry sweep.
+            using var timeout = new CancellationTokenSource(SendTimeout, clock);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+            try
+            {
+                await sender.SendAsync(subscription.ConnectionId,
+                    new ScreenHazardsChanged(watch.ScreenId, watch.Version), bounded.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("Hazard notification timed out for screen {ScreenId}, connection {ConnectionId}.",
+                    watch.ScreenId, subscription.ConnectionId);
+            }
+        }
     }
 
     private async Task<Verdict> CheckAsync(HazardWatch watch, HazardSubscription subscription, CancellationToken ct)
@@ -136,8 +148,8 @@ public sealed class HazardNotificationWorker(
 
     private async Task CloseAsync(HazardSubscription subscription)
     {
-        subscriptions.Remove(subscription.ConnectionId);
-        await subscription.CloseAsync();
+        if (subscriptions.RemoveIfCurrent(subscription))
+            await subscription.CloseAsync();
     }
 
     private async Task GuardAsync(Task operation)
