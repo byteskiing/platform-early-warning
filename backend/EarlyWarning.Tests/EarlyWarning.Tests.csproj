@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EarlyWarning.Api/EarlyWarning.Api.csproj" />
+    <Content Include="../../resource/0802-demo/installation.json" CopyToOutputDirectory="PreserveNewest" Link="0802-installation.json" />
+    <Content Include="../../specs/003-code-driven-scenes/examples/scene-plan.json" CopyToOutputDirectory="PreserveNewest" Link="scene-plan.json" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />

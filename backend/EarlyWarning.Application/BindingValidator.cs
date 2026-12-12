@@ -16,8 +16,12 @@ public sealed class BindingValidator(ScreenTemplateCatalog template)
     public Task<IReadOnlyList<BindingIssue>> ValidateAsync(ScreenBindings bindings, AssetCatalog assets, bool requireScene, CancellationToken ct)
     {
         if (bindings.Scenes is null || bindings.Hazards is null ||
-            bindings.Scenes.Count > template.Scenes.Count || bindings.Hazards.Count > 500)
+            bindings.Scenes.Count > (bindings.Plan is null ? template.Scenes.Count : ScenePlanning.MaxInstances) ||
+            bindings.Hazards.Count > 500)
             throw EarlyWarningException.Invalid("The binding collections are missing or exceed the template limits.");
+
+        if (bindings.Plan is not null)
+            return Task.FromResult(ScenePlanning.Validate(bindings, template.RequireTypes(), assets, requireScene));
 
         var issues = new List<BindingIssue>();
         var scenes = new Dictionary<string, SceneBinding>(StringComparer.Ordinal);

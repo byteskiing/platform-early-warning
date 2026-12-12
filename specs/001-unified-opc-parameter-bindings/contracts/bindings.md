@@ -10,45 +10,45 @@
 {
   "schemaVersion": 1,
   "templateKey": "coal-to-olefins",
-  "scenes": [
-    { "sceneKey": "R1201" }
-  ],
+  "scenes": ["gasifier"],
   "cards": [
     {
       "id": "gasifier-temperature",
       "region": "unit-parameters",
       "kind": "number",
       "fractionDigits": 0,
-      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+      "source": { "sceneKey": "gasifier", "parameterKey": "GASIFIER_TEMP" }
     },
     {
       "id": "gasifier-temperature-trend",
       "region": "equipment-details",
       "kind": "trend",
-      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
+      "source": { "sceneKey": "gasifier", "parameterKey": "GASIFIER_TEMP" }
     }
   ]
 }
 ```
 
-独立 Demo 由本地同源模板和 Fixture 提供逻辑点映射。现场及联调中的真实数据使用发布后的实际场景及参数模板。
+画面文件里的 `sceneKey` 指向[类型目录](../../../templates/coal-to-olefins.scenes.json)中的语义键。运行时 `sceneKey` 使用该屏的实例短号。独立 Demo 由本地同源模板和 Fixture 提供逻辑点映射。现场及联调中的真实数据使用发布后的实际场景及参数模板。
 
 ## 运行和历史
+
+Equipment 的 `resolve-batch` 为获授权的点位返回 `tagCollectionMode`。现场画面只接受 `Subscription`、`SubscriptionAndPolling` 和 `Computed`。纯轮询或无法确认采集模式的点位在选点、导入预览和发布检查中报告 `subscription_required`。发布后改为纯轮询时，运行配置停止订阅该点、撤销旧读数并显示问题，其他健康点继续运行。
 
 Early Warning 路径前缀为 `/api/v1/early-warning/screens/{id}`。
 
 | 方法与相对路径 | 关键字段及行为 |
 | --- | --- |
-| `POST /bindings/apply` | 提交 `draftId`，逐项校验并发布至少一个已配置场景。空场景草稿返回 `422`。发布不校验独立隐患引用，隐患投影见 [规格 002](../../002-hazard-live-projection/spec.md)。 |
-| `GET /runtime-config` | 返回 `screen.activeVersion`、`templateRevision`、`bindingRevision`、`scenes`、`cards`、`points` 和逐点问题。各卡保留 `source`，解析点位按场景与键查找。 |
-| `POST /opc/history` | 输入 `sceneKey`、`parameterKey`、`screenVersion`、`referenceRevision`、`from`、`to` 和 `sourcePreference`。服务端解析授权的真实 Tag，查询完成后再核对同一引用。版本变化返回 `409`。 |
+| `POST /bindings/apply` | 固定位置屏提交 `draftId`。实例树同时提交 `POST /bindings/check` 返回的 `bindingRevision`，逐项核验投用范围。详见[实例契约](../../003-code-driven-scenes/contracts/scene-runtime.md)。空场景草稿返回 `422`。发布不校验独立隐患引用，隐患投影见 [规格 002](../../002-hazard-live-projection/spec.md)。 |
+| `GET /runtime-config` | 返回 `screen.activeVersion`、`templateRevision`、`bindingRevision`、`scenes`、`cards`、`points` 和逐点问题。运行卡片将模板的 `source` 展开为 `sceneKey` 和 `parameterKey`。 |
+| `POST /opc/history` | 输入 `sceneKey`、`parameterKey`、`version`、`referenceRevision`、`from`、`to` 和 `sourcePreference`。服务端解析授权的真实 Tag，查询完成后再核对同一引用。版本变化返回 `409`。 |
 | `GET /hazards` 与 `GET /hazards/{hazardId}/events` | 沿用现场隐患只读路径，由真实驾驶舱上下文查询。授权资产及实时刷新规则见 [规格 002 的隐患契约](../../002-hazard-live-projection/contracts/hazard-notifications.md)。 |
 
 一个运行点位记录的示例值如下，`4312` 为测试示意。
 
 ```json
 {
-  "sceneKey": "R1201",
+  "sceneKey": "S0019",
   "parameterKey": "GASIFIER_TEMP",
   "label": "气化炉温度",
   "unit": "°C",

@@ -17,6 +17,7 @@ import type {
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { platformFetch, requirePlatformAccessToken } from './platformSession';
+import { isOlderObservation } from './opcObservation';
 import { getGatewayUrl } from './runtimeConfig';
 
 export class DoubleBufferedOpcDispatcher {
@@ -40,11 +41,7 @@ export class DoubleBufferedOpcDispatcher {
   pushSnapshot(snapshot: OpcTelemetrySnapshotDto): void {
     if (this.disposed) return;
     this.start();
-    if (Array.isArray(snapshot.values)) {
-      for (const value of snapshot.values) {
-        this.writeTags.set(value.tagId, value);
-      }
-    }
+    this.pushBatch(snapshot.values);
     if (Array.isArray(snapshot.connectionStates)) {
       for (const state of snapshot.connectionStates) {
         this.writeServers.set(state.serverId, state);
@@ -55,15 +52,12 @@ export class DoubleBufferedOpcDispatcher {
   pushValue(value: TagValueDto): void {
     if (this.disposed) return;
     this.start();
-    this.writeTags.set(value.tagId, value);
+    if (!isOlderObservation(this.writeTags.get(value.tagId), value)) this.writeTags.set(value.tagId, value);
   }
 
   pushBatch(values: TagValueDto[]): void {
     if (this.disposed || !Array.isArray(values)) return;
-    this.start();
-    for (const value of values) {
-      this.writeTags.set(value.tagId, value);
-    }
+    for (const value of values) this.pushValue(value);
   }
 
   pushConnectionState(state: OpcConnectionStateDto): void {

@@ -4,7 +4,7 @@ import {
   Alert, Button, CircularProgress, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Typography,
 } from '@mui/material';
-import { platformBindings, screenRequestError } from '../providers/platformScreens';
+import { platformBindings, publishCheckedDraft, SCENE_ISSUES, screenRequestError } from '../providers/platformScreens';
 import type { BindingDraft, ImportRequirement, SceneBinding } from '../providers/generated/early-warning-api-client';
 import { SceneMappingRow } from './SceneMappingRow';
 
@@ -20,19 +20,6 @@ interface ScreenSceneConfigurationProps {
   onPublishingChange?: (publishing: boolean) => void;
   onShowAllScenes?: () => void;
 }
-
-const SCENE_ISSUES: Record<string, string> = {
-  template_unavailable: '参数模板不存在或已停用',
-  template_asset_type_mismatch: '参数模板与设备类型不匹配',
-  template_parameters_missing: '参数模板缺少此场景使用的参数',
-  invalid_or_duplicate_scene: '请选择有效的场景资产和参数模板',
-  invalid_or_duplicate_hazard: '已有隐患引用，请保留对应的场景资产',
-  scene_required: '至少配置一个场景',
-  hazard_unavailable: '已关联的隐患不可用',
-  not_found: '参数模板不可用',
-  access_denied: '无权读取参数模板或关联对象',
-  upstream_unavailable: '暂时无法读取上游配置',
-};
 
 export function ScreenSceneConfiguration(props: ScreenSceneConfigurationProps) {
   return <SceneConfigurationForm key={props.screenId} {...props} />;
@@ -111,12 +98,14 @@ function SceneConfigurationForm({
   const { draft, options } = configuration.data;
   const existing = (edits?.base ?? draft).bindings?.scenes ?? [];
   const selected = edits?.scenes ?? existing;
+  const plan = draft.bindings?.plan;
+  const directory = new Map(options.directory?.map((item) => [item.sceneKey, item]));
   const scenes = options.scenes ?? [];
   const unmapped = new Set(requirements?.filter((row) => row.status === 'scene_unbound').flatMap((row) => row.sceneKeys ?? []));
   const visible = unmappedOnly ? scenes.filter((key) => requirements?.length
     ? unmapped.has(key) : !existing.some((row) => row.sceneKey === key && row.assetId && row.parameterTemplateId)) : scenes;
-  const autoEdit = !existing.length || unmappedOnly;
-  const mapped = selected.filter((row) => row.assetId && row.parameterTemplateId).length;
+  const autoEdit = !plan && (!existing.length || unmappedOnly);
+  const mapped = selected.filter((row) => row.assetId && (plan || row.parameterTemplateId)).length;
 
   function update(sceneKey: string, assetId: number | null, parameterTemplateId: number | null) {
     setError(undefined);
@@ -138,7 +127,7 @@ function SceneConfigurationForm({
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (publishing) return;
-    if (!selected.length || selected.some((row) => !row.parameterTemplateId)) {
+    if (!selected.length || (!plan && selected.some((row) => !row.parameterTemplateId))) {
       setError('请至少配置一个场景，并为每个已选资产选择参数模板');
       return;
     }
@@ -157,7 +146,7 @@ function SceneConfigurationForm({
         queryClient.setQueryData(['early-warning-scene-edits', screenId], accepted);
         if (mounted.current) setEdits(accepted);
       }
-      await client.apply(screenId, { draftId: saved.draftId });
+      await publishCheckedDraft(client, screenId, saved);
       const target = edits?.changed.size === 1 ? Array.from(edits.changed)[0] : highlightScene;
       queryClient.removeQueries({ queryKey: ['early-warning-scene-edits', screenId], exact: true });
       if (mounted.current) {
@@ -190,7 +179,9 @@ function SceneConfigurationForm({
         <Stack direction="row" alignItems="baseline" spacing={1.5}>
           <Typography component="h2" variant="subtitle1">{unmappedOnly ? '待映射场景' : '场景与资产映射'}</Typography>
           <Typography variant="body2" color="text.secondary">
-            {unmappedOnly ? visible.length + ' 个场景' : '已映射 ' + mapped + ' / ' + scenes.length}
+            {unmappedOnly ? visible.length + ' 个场景' : plan
+              ? '已投用 ' + (plan.instances ?? []).filter((item) => item.inService).length + ' / ' + scenes.length
+              : '已映射 ' + mapped + ' / ' + scenes.length}
           </Typography>
           {unmappedOnly && onShowAllScenes && <Button size="small" onClick={onShowAllScenes}>全部场景</Button>}
         </Stack>
@@ -219,6 +210,7 @@ function SceneConfigurationForm({
           </TableHead>
           <TableBody>
             {visible.map((sceneKey) => <SceneMappingRow key={sceneKey} screenId={screenId} request={request} sceneKey={sceneKey}
+              instance={plan ? directory.get(sceneKey) : undefined}
               binding={selected.find((row) => row.sceneKey === sceneKey)}
               assets={options.assets ?? []} templates={options.templates ?? []}
               requirements={requirements?.filter((row) => row.sceneKeys?.includes(sceneKey)) ?? []}

@@ -15,7 +15,7 @@ using Xunit;
 namespace EarlyWarning.Tests;
 
 [Trait("Category", "Integration")]
-public sealed class CockpitDataTests
+public sealed partial class CockpitDataTests
 {
     private const string TemplateJson = """
         {
@@ -212,6 +212,48 @@ public sealed class CockpitDataTests
         Assert.Equal(404, unknownAsset.StatusCode);
         var unknownScene = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.SceneTemplateCoverageAsync(setup.Id, "unlisted", 2, ct));
         Assert.Equal(404, unknownScene.StatusCode);
+        Assert.Empty(setup.Bindings.Previews);
+    }
+
+    [Fact]
+    public async Task Polling_only_points_are_rejected_before_publish_and_isolated_after_a_mode_change()
+    {
+        await using var setup = await TestCockpit.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var tags = setup.Sources.Tags;
+        void Mode(int id, string mode)
+        {
+            var index = tags.FindIndex(t => t.Id == id);
+            tags[index] = tags[index] with { CollectionMode = mode };
+        }
+        setup.Bindings.Set(3, "SCRUBBER_LEVEL", 201);
+        Mode(101, "Polling");
+        var draft = await setup.SaveAsync();
+        var error = await Assert.ThrowsAsync<EarlyWarningException>(() => setup.ApplyAsync(draft.DraftId));
+        Assert.Contains(error.Issues!, i => i.Key == "R1201/GASIFIER_TEMP" && i.Code == "subscription_required");
+
+        Mode(101, "SubscriptionAndPolling");
+        await setup.ApplyAsync(draft.DraftId);
+        Assert.Equal(2, (await setup.Queries.RuntimeAsync(setup.Id, ct)).Points.Count);
+
+        Mode(101, "Computed");
+        Assert.Equal(2, (await setup.Queries.RuntimeAsync(setup.Id, ct)).Points.Count);
+        Mode(101, "");
+        var missingMode = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Contains(new SourceIssue("R1201/GASIFIER_TEMP", "subscription_required"), missingMode.Issues);
+
+        Mode(101, "Polling");
+        Mode(102, "Polling");
+        var runtime = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(201, Assert.Single(runtime.Points).TagId);
+        Assert.Contains(new SourceIssue("R1201/GASIFIER_TEMP", "subscription_required"), runtime.Issues);
+        var requirements = await setup.Manager.PointRequirementsAsync(setup.Id, ct);
+        var point = Assert.Single(requirements.Rows, r => r.ParameterKey == "GASIFIER_TEMP");
+        Assert.Equal("subscription_required", point.Status);
+        Assert.Empty(await setup.Manager.PointTagsAsync(setup.Id, point.ReferenceKey, "id:102", ct));
+        var preview = await setup.Manager.PreviewPointAsync(setup.Id,
+            new(point.ReferenceKey, 102, point.CurrentTagId, requirements.BindingRevision), ct);
+        Assert.Equal("subscription_required", Assert.Single(preview.Rows).IssueCode);
         Assert.Empty(setup.Bindings.Previews);
     }
 
@@ -614,7 +656,7 @@ public sealed class CockpitDataTests
     private sealed class TestCockpit(EarlyWarningDbContext db) : IAsyncDisposable
     {
         public TestSources Sources { get; } = new();
-        public TestBindings Bindings { get; } = new();
+        public TestBindings Bindings { get; private set; } = null!;
         public IScreenStore Store { get; private set; } = null!;
         public ScreenDetail Screen { get; private set; } = null!;
         public BindingManagement Manager { get; private set; } = null!;
@@ -623,7 +665,7 @@ public sealed class CockpitDataTests
         public BindingWorkbook Workbook { get; } = new();
         public Guid Id => Screen.Screen.Id;
 
-        public static async Task<TestCockpit> CreateAsync(string templateJson = TemplateJson)
+        public static async Task<TestCockpit> CreateAsync(string templateJson = TemplateJson, ScreenTemplateCatalog? catalog = null)
         {
             var ct = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<EarlyWarningDbContext>()
@@ -634,9 +676,10 @@ public sealed class CockpitDataTests
             try
             {
                 await db.Database.MigrateAsync(ct);
-                var template = ScreenTemplateCatalog.FromJson(templateJson);
+                var template = catalog ?? ScreenTemplateCatalog.FromJson(templateJson);
+                setup.Bindings = new TestBindings(setup.Sources);
                 var access = new TestAccess();
-                var store = new ScreenStore(db, TimeProvider.System);
+                var store = new ScreenStore(db, TimeProvider.System, template);
                 var screenService = new ScreenService(store, access, setup.Sources);
                 setup.Store = store;
                 setup.Validator = new BindingValidator(template);
@@ -697,7 +740,7 @@ public sealed class CockpitDataTests
     /// <summary>Assets: 1 root, 2 gasifier (R1201), 3 scrubber tower (T1301).</summary>
     private sealed class TestSources : IEquipmentCatalog, IHazardSource, IOpcHistorySource
     {
-        private static readonly EquipmentAsset[] Assets =
+        public List<EquipmentAsset> Assets { get; } =
         [
             new(1, null, "ROOT", "Root", null, true, null, "site"),
             new(2, 1, "R1201", "Gasifier", null, true, null, "site"),
@@ -705,7 +748,7 @@ public sealed class CockpitDataTests
             new(4, 2, "SENSOR", "Gasifier sensor", null, true, null, "site"),
         ];
 
-        private static readonly EquipmentTag[] Tags =
+        public List<EquipmentTag> Tags { get; } =
         [
             new(101, 2, 7, "FurnaceTemp", "ua-1", "Double", "Read", "°C", true, "Subscription"),
             new(102, 2, 7, "FurnaceTempB", "ua-1b", "Double", "Read", "°C", true, "Subscription"),
@@ -829,8 +872,16 @@ public sealed class CockpitDataTests
     /// GASIFIER_TEMP (item 11) and SCRUBBER_LEVEL (item 12); bindings are
     /// asset → item → tag. Preview stages only, apply mutates the bindings.
     /// </summary>
-    private sealed class TestBindings : IEquipmentBindings
+    private sealed class TestBindings(TestSources sources) : IEquipmentBindings
     {
+        public Dictionary<string, (int ItemId, string Unit)> Parameters { get; } = new()
+        {
+            ["GASIFIER_TEMP"] = (11, "°C"),
+            ["SCRUBBER_LEVEL"] = (12, "%")
+        };
+        public void Set(int assetId, string key, int tagId) => bindings[(assetId, Parameters[key].ItemId)] = tagId;
+        public System.Collections.Concurrent.ConcurrentQueue<int[]> ResolvedAssets { get; } = new();
+        public Dictionary<int, string> SourceRevisions { get; } = [];
         public List<EquipmentBatchPreviewRequest> Previews { get; } = [];
         public int? UnavailableTemplateId { get; set; }
         public int ApplyCalls { get; private set; }
@@ -844,6 +895,7 @@ public sealed class CockpitDataTests
         public Task<EquipmentBatchResolveResult> ResolveBatchAsync(int templateId, IReadOnlyList<int> assetIds,
             IReadOnlyList<string> keys, CancellationToken ct)
         {
+            ResolvedAssets.Enqueue(assetIds.ToArray());
             if (templateId == UnavailableTemplateId)
                 throw EarlyWarningException.Missing("Parameter template not found.");
             var assets = assetIds.Select(assetId =>
@@ -902,42 +954,21 @@ public sealed class CockpitDataTests
         public Task<EquipmentBatchPreview> RestoreBatchPreviewAsync(Guid batchId, string? sourceContext, CancellationToken ct) =>
             throw new NotSupportedException("Restore previews are covered by the Equipment-side tests.");
 
-        private static string KeyOf(int templateItemId) => templateItemId switch
-        {
-            11 => "GASIFIER_TEMP",
-            12 => "SCRUBBER_LEVEL",
-            _ => throw new NotSupportedException(),
-        };
+        private string KeyOf(int templateItemId) => Parameters.Single(p => p.Value.ItemId == templateItemId).Key;
+        private EquipmentTag TestTagCatalog(int tagId) => sources.Tags.Single(tag => tag.Id == tagId);
 
-        private static int ItemOf(string key) => key switch
-        {
-            "GASIFIER_TEMP" => 11,
-            "SCRUBBER_LEVEL" => 12,
-            _ => throw new NotSupportedException(),
-        };
-
-        private static EquipmentTag TestTagCatalog(int tagId) => tagId switch
-        {
-            101 => new(101, 2, 7, "FurnaceTemp", "ua-1", "Double", "Read", "°C", true, "Subscription"),
-            102 => new(102, 2, 7, "FurnaceTempB", "ua-1b", "Double", "Read", "°C", true, "Subscription"),
-            103 => new(103, 2, 7, "FurnaceTempC", "ua-1c", "Double", "Read", "°C", true, "Subscription"),
-            201 => new(201, 3, 8, "LevelSensor", "ua-2", "Double", "Read", "%", true, "Subscription"),
-            202 => new(202, 3, 8, "WrongUnitSensor", "ua-2w", "Double", "Read", "°C", true, "Subscription"),
-            301 => new(301, 4, 7, "ChildFurnaceTemp", "ua-child", "Double", "Read", "°C", true, "Subscription"),
-            _ => throw new NotSupportedException(),
-        };
-
-        private static string? TagName(int? tagId) => tagId is null ? null : TestTagCatalog(tagId.Value).Name;
+        private string? TagName(int? tagId) => tagId is null ? null : TestTagCatalog(tagId.Value).Name;
 
         private EquipmentResolvedParameter MakeParameter(int assetId, string key)
         {
-            var itemId = ItemOf(key);
+            var (itemId, unit) = Parameters[key];
             int? tagId = bindings.TryGetValue((assetId, itemId), out var bound) ? bound : null;
             var tag = tagId is null ? null : TestTagCatalog(tagId.Value);
             return new(itemId, key, key == "GASIFIER_TEMP" ? "气化炉温度" : "洗涤塔液位", null,
-                key == "GASIFIER_TEMP" ? "°C" : "%", true,
+                unit, true,
                 tag is null ? "unbound" : "bound",
-                tag?.Id, tag?.Name, tag?.OpcServerId, tag?.DataType, tag?.EngineeringUnits, tag?.IsActive, tag?.AssetId, tag?.Address);
+                tag?.Id, tag?.Name, tag?.OpcServerId, tag?.DataType, tag?.EngineeringUnits, tag?.IsActive, tag?.AssetId, tag?.Address,
+                SourceRevisions.GetValueOrDefault(assetId), tag?.CollectionMode);
         }
 
         private List<EquipmentBatchRow> MapRows(IEnumerable<EquipmentBatchRowRequest> rows) => rows

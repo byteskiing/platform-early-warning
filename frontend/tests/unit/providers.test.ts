@@ -348,6 +348,22 @@ describe('Unified runtime point resolution', () => {
     expect(applied).toHaveLength(2);
   });
 
+  it('drops a newly polling-only reading and keeps its subscription issue on the card', async () => {
+    const { runtimePointRows } = await import('@/providers/screenRuntime');
+    const { useEarlyWarningStore } = await import('@/stores/earlyWarningStore');
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(runtime);
+    useEarlyWarningStore.setState({ tagsById: { 4312: makeTag(4312, 7, 1348) } });
+    store.setRuntimeConfig({
+      ...runtime, points: runtime.points.slice(1),
+      issues: [{ key: 'R1201/GASIFIER_TEMP', code: 'subscription_required' }],
+    });
+    const state = useEarlyWarningStore.getState();
+    expect(state.tagsById[4312]).toBeUndefined();
+    expect(runtimePointRows(state.runtimeConfig)[0]).toMatchObject({ tagId: 0, bindingStatus: 'subscription_required' });
+    store.setRuntimeConfig(null);
+  });
+
   it('advances the runtime index and clears per-point caches when the configuration version moves', async () => {
     const { useEarlyWarningStore } = await import('@/stores/earlyWarningStore');
     useEarlyWarningStore.setState({ tagsById: { 1002: makeTag(1002, 1, 1348) } });

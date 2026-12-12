@@ -20,14 +20,14 @@ public sealed record ImportRequirement(
     int TemplateId, string TemplateName, int TemplateItemId, string ParameterKey, string Label, string? Unit,
     string Status, int? CurrentTagId, string? CurrentTagName,
     int? BindingId = null, DateTime? BindingUpdatedAt = null, string Section = "",
-    IReadOnlyList<string>? UsedSections = null);
+    IReadOnlyList<string>? UsedSections = null, string? SceneLabel = null, int? CollectionAssetId = null, string? SourceRevision = null);
 
 public sealed record PointRequirements(string BindingRevision, IReadOnlyList<ImportRequirement> Rows,
     IReadOnlyDictionary<string, string> Sections);
 public sealed record PointTagChoice(int Id, string Name, string AssetPath, string? EngineeringUnits, int? ServerId);
 public sealed record PointBindingInput(string ReferenceKey, int TagId, int? ExpectedTagId, string BindingRevision);
 public sealed record SceneConfigurationOptions(IReadOnlyList<string> Scenes, IReadOnlyList<AssetChoice> Assets,
-    IReadOnlyList<EquipmentParameterTemplate> Templates);
+    IReadOnlyList<EquipmentParameterTemplate> Templates, IReadOnlyList<SceneDirectoryEntry>? Directory = null);
 public sealed record SceneTemplateCoverage(IReadOnlyList<string> RequiredParameterKeys, IReadOnlyList<SceneTemplateMatch> Templates);
 public sealed record SceneTemplateMatch(int TemplateId, IReadOnlyList<string> MissingParameterKeys, int BoundCount, string? Error);
 
@@ -66,17 +66,28 @@ public sealed partial class BindingManagement(
     public async Task<BindingDraft> SaveAsync(Guid id, Guid expectedDraftId, ScreenBindings bindings, CancellationToken ct)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
-        await ValidateAsync(screen, expectedDraftId, bindings, requireScene: false, ct);
+        var current = screen.Draft.Bindings;
+        // A binding-only editor may update a template, but cannot replace identities, drop a tree or reset its sequence.
+        if (current.Plan is not null && (bindings.Scenes is null || bindings.Scenes.Count != current.Scenes.Count ||
+            bindings.Scenes.Any(b => b is null) ||
+            current.Scenes.Any(s => !bindings.Scenes.Any(b => b.SceneKey == s.SceneKey && b.AssetId == s.AssetId))))
+            throw EarlyWarningException.Invalid("Use the scene plan to add or remove asset assignments.");
+        bindings = bindings with { Plan = current.Plan, LastSceneNumber = current.LastSceneNumber };
+        EnsureDraft(screen.Draft, expectedDraftId);
+        ThrowIssues(await validator.ValidateAsync(bindings, await screens.GetAssetCatalogAsync(screen.Screen, ct), requireScene: false, ct));
         return await store.SaveDraftAsync(id, expectedDraftId, bindings, ct);
     }
 
-    public async Task<BindingVersion> ApplyAsync(Guid id, Guid expectedDraftId, CancellationToken ct)
+    public async Task<BindingVersion> ApplyAsync(Guid id, Guid expectedDraftId, CancellationToken ct, string? bindingRevision = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var userId = access.UserId ?? throw EarlyWarningException.Denied();
         if (await store.FindAppliedDraftAsync(id, expectedDraftId, ct) is { } applied)
             return applied;
-        await ValidateAsync(screen, expectedDraftId, screen.Draft.Bindings, requireScene: true, ct);
+        var check = await CheckDraftAsync(screen, expectedDraftId, ct);
+        ThrowIssues(check.Issues);
+        if ((screen.Draft.Bindings.Plan is not null || bindingRevision is not null) && check.BindingRevision != bindingRevision)
+            throw EarlyWarningException.Conflict("Check the current draft and its Equipment bindings before publishing.");
         return await store.ApplyAsync(id, expectedDraftId, userId, ct);
     }
 
@@ -92,7 +103,11 @@ public sealed partial class BindingManagement(
         var old = await store.FindVersionAsync(id, version, ct) ?? throw EarlyWarningException.Missing("Binding version not found.");
         EnsureDraft(screen.Draft, expectedDraftId);
         // Preserve old references in the draft so the operator can correct retired assets before applying it.
-        return await store.SaveDraftAsync(id, expectedDraftId, old.Bindings, ct);
+        var restored = old.Bindings with
+        {
+            LastSceneNumber = Math.Max(screen.Draft.Bindings.LastSceneNumber, old.Bindings.LastSceneNumber)
+        };
+        return await store.SaveDraftAsync(id, expectedDraftId, restored, ct);
     }
 
     public static void EnsureDraft(BindingDraft draft, Guid expectedDraftId)
@@ -103,14 +118,19 @@ public sealed partial class BindingManagement(
 
     // ---- OPC import workflow ----
 
-    public async Task<byte[]> ExportImportAsync(Guid id, CancellationToken ct, IReadOnlyCollection<string>? referenceKeys = null)
+    public async Task<byte[]> ExportImportAsync(Guid id, CancellationToken ct, IReadOnlyCollection<string>? referenceKeys = null, Guid? draftId = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var requirements = await BuildRequirementsAsync(screen, assets, ct);
-        var revision = ImportRevision(screen, requirements);
+        var scope = await ScopeAsync(screen, draftId, ct);
+        var requirements = await BuildRequirementsAsync(scope, assets, ct);
+        var revision = ImportRevision(scope, requirements);
         var selected = SelectExportRequirements(requirements, referenceKeys);
-        return workbook.Export(screen, template, revision, selected);
+        if (selected.Count == 0)
+            throw EarlyWarningException.Invalid("There are no in-service point requirements to export.");
+        if (selected.Count > 1000)
+            throw EarlyWarningException.Invalid("Select up to 1000 point requirements for each workbook.");
+        return workbook.Export(screen, scope.View, revision, selected);
     }
 
     private static IReadOnlyList<ImportRequirement> SelectExportRequirements(
@@ -136,17 +156,21 @@ public sealed partial class BindingManagement(
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
         var templates = await equipmentCatalog.GetParameterTemplatesAsync(ct);
-        return new(template.Scenes, assets.Choices, templates.Where(item => item.IsEnabled).ToArray());
+        var view = template.Expand(screen.Draft.Bindings, includeInactive: true);
+        return new(view.Scenes, assets.Choices, templates.Where(item => item.IsEnabled).ToArray(),
+            template.Types?.Directory(screen.Draft.Bindings));
     }
 
     public async Task<SceneTemplateCoverage> SceneTemplateCoverageAsync(Guid id, string sceneKey, int assetId, CancellationToken ct)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        if (!template.Scenes.Contains(sceneKey) || !assets.Contains(assetId))
+        var view = template.Expand(screen.Draft.Bindings, includeInactive: true);
+        var node = screen.Draft.Bindings.Plan?.Instances.FirstOrDefault(n => n.SceneKey == sceneKey);
+        if (!view.Scenes.Contains(sceneKey) || !assets.Contains(assetId))
             throw EarlyWarningException.Missing("The scene or asset is unavailable for this screen.");
 
-        var requiredKeys = template.ParameterKeysForScene(sceneKey);
+        var requiredKeys = view.ParameterKeysForScene(sceneKey);
         var assetType = assets.GetAssetType(assetId);
         var candidates = (await equipmentCatalog.GetParameterTemplatesAsync(ct))
             .Where(item => item.IsEnabled && IsApplicable(item, assetType))
@@ -154,7 +178,7 @@ public sealed partial class BindingManagement(
         if (requiredKeys.Count == 0)
             return new(requiredKeys, candidates.Select(scene => new SceneTemplateMatch(scene.ParameterTemplateId!.Value, [], 0, null)).ToArray());
 
-        var resolved = await SourceReads.ByParameterTemplateAsync(candidates, template, equipmentBindings, ct);
+        var resolved = await SourceReads.ByParameterTemplateAsync(candidates, view, equipmentBindings, ct);
         var matches = new List<SceneTemplateMatch>(candidates.Length);
         foreach (var candidate in candidates)
         {
@@ -166,7 +190,9 @@ public sealed partial class BindingManagement(
                 matches.Add(new(templateId, [], 0, group.Error ?? asset?.Error ?? CockpitQueries.StatusUnavailable));
                 continue;
             }
-            if (asset.Parameters.Any(parameter => IsUnauthorized(parameter, assets, assetId)))
+            string Status(EquipmentResolvedParameter p) => ScenePointResolver.ParameterStatus(p, assets, assetId,
+                node?.CollectionAssetId, ScenePointResolver.ExpectedUnit(view, node, p.Key));
+            if (asset.Parameters.Any(p => Status(p) == CockpitQueries.StatusUnauthorized))
             {
                 matches.Add(new(templateId, [], 0, CockpitQueries.StatusUnauthorized));
                 continue;
@@ -174,8 +200,10 @@ public sealed partial class BindingManagement(
             var available = asset.Parameters.Where(item => item.TemplateItemId > 0).ToDictionary(item => item.Key, StringComparer.Ordinal);
             var missing = requiredKeys.Where(key => !available.ContainsKey(key)).ToArray();
             var boundCount = requiredKeys.Count(key => available.TryGetValue(key, out var item) &&
-                item.Status == CockpitQueries.StatusBound && item.TagId is not null);
-            matches.Add(new(templateId, missing, boundCount, null));
+                Status(item) == CockpitQueries.StatusBound);
+            var problem = available.Values.Select(Status).FirstOrDefault(s =>
+                s is not (CockpitQueries.StatusBound or CockpitQueries.StatusUnbound));
+            matches.Add(new(templateId, missing, boundCount, problem));
         }
         return new(requiredKeys, matches);
     }
@@ -183,31 +211,29 @@ public sealed partial class BindingManagement(
     private static bool IsApplicable(EquipmentParameterTemplate item, string? assetType) =>
         string.IsNullOrEmpty(item.TargetAssetNodeTypeCode) || string.Equals(item.TargetAssetNodeTypeCode, assetType, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsUnauthorized(EquipmentResolvedParameter parameter, AssetCatalog assets, int assetId) =>
-        parameter.Status == CockpitQueries.StatusUnauthorized ||
-        (parameter.TagId is not null && (parameter.TagAssetNodeId is not int ownerId || !assets.IsWithin(ownerId, assetId)));
-
-    public async Task<PointRequirements> PointRequirementsAsync(Guid id, CancellationToken ct)
+    public async Task<PointRequirements> PointRequirementsAsync(Guid id, CancellationToken ct, Guid? draftId = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
-        var rows = await BuildRequirementsAsync(screen, await screens.GetAssetCatalogAsync(screen.Screen, ct), ct);
+        var scope = await ScopeAsync(screen, draftId, ct);
+        var rows = await BuildRequirementsAsync(scope, await screens.GetAssetCatalogAsync(screen.Screen, ct), ct);
         var sections = ScreenTemplateCatalog.SectionLabels
             .Where(section => rows.Any(row => row.UsedSections!.Contains(section.Key)))
             .ToDictionary(section => section.Key, section => section.Value, StringComparer.Ordinal);
-        return new(ImportRevision(screen, rows), rows, sections);
+        return new(ImportRevision(scope, rows), rows, sections);
     }
 
-    public async Task<IReadOnlyList<PointTagChoice>> PointTagsAsync(Guid id, string referenceKey, string? query, CancellationToken ct)
+    public async Task<IReadOnlyList<PointTagChoice>> PointTagsAsync(Guid id, string referenceKey, string? query, CancellationToken ct, Guid? draftId = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var requirements = await BuildRequirementsAsync(screen, assets, ct);
+        var scope = await ScopeAsync(screen, draftId, ct);
+        var requirements = await BuildRequirementsAsync(scope, assets, ct);
         var requirement = RequirePoint(requirements, referenceKey);
         if (query?.Length > 200)
             throw EarlyWarningException.Invalid("Search for a tag using at most 200 characters.");
 
         var search = query?.Trim() ?? "";
-        var owners = assets.Within(requirement.AssetId);
+        var owners = assets.TagOwners(requirement.AssetId, requirement.CollectionAssetId);
         var tags = await SourceReads.ByAssetAsync(owners, equipmentCatalog.GetTagsAsync, ct);
         if (tags.Count > 0 && tags.Values.All(group => group.Error is not null))
         {
@@ -227,20 +253,21 @@ public sealed partial class BindingManagement(
         return choices.Take(50).ToArray();
     }
 
-    public async Task<BindingImportPreview> PreviewPointAsync(Guid id, PointBindingInput input, CancellationToken ct)
+    public async Task<BindingImportPreview> PreviewPointAsync(Guid id, PointBindingInput input, CancellationToken ct, Guid? draftId = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var requirements = await BuildRequirementsAsync(screen, assets, ct);
+        var scope = await ScopeAsync(screen, draftId, ct);
+        var requirements = await BuildRequirementsAsync(scope, assets, ct);
         var requirement = RequirePoint(requirements, input.ReferenceKey);
-        if (input.BindingRevision != ImportRevision(screen, requirements) || input.ExpectedTagId != requirement.CurrentTagId)
+        if (input.BindingRevision != ImportRevision(scope, requirements) || input.ExpectedTagId != requirement.CurrentTagId)
             throw EarlyWarningException.Conflict("The screen or point binding changed. Refresh the point list.");
         if (input.TagId <= 0)
             throw EarlyWarningException.Invalid("Select an Equipment tag.");
         if (input.TagId == requirement.CurrentTagId)
-            return new(id, screen.Screen.ActiveVersion, template.Revision, null, null, []);
+            return new(id, screen.Screen.ActiveVersion, scope.View.Revision, null, null, []);
 
-        return await StageChangesAsync(screen, assets, [new(0, requirement, $"id:{input.TagId}")], ct);
+        return await StageChangesAsync(scope, assets, requirements, [new(0, requirement, $"id:{input.TagId}")], ct);
     }
 
     private static ImportRequirement RequirePoint(IEnumerable<ImportRequirement> rows, string referenceKey) =>
@@ -249,71 +276,52 @@ public sealed partial class BindingManagement(
 
     /// <summary>
     /// Builds the deduplicated parameter requirement list from the packed
-    /// template and the published scene bindings (the draft is used while the
-    /// screen has no active version yet, so a site can import during setup).
+    /// template and the selected draft or published binding scope.
     /// Cards sharing one Equipment parameter instance merge into one row.
     /// </summary>
     private async Task<IReadOnlyList<ImportRequirement>> BuildRequirementsAsync(
-        ScreenDetail screen, AssetCatalog assets, CancellationToken ct)
+        BindingScope scope, AssetCatalog assets, CancellationToken ct)
     {
-        var bindings = screen.Screen.ActiveVersion is not null
-            ? (await screens.RequirePublishedAsync(screen.Screen, null, ct)).Bindings
-            : screen.Draft.Bindings;
-        var scenes = bindings.Scenes
-            .Where(scene => scene.ParameterTemplateId is > 0 && assets.Contains(scene.AssetId))
-            .ToArray();
-        var resolved = await SourceReads.ByParameterTemplateAsync(scenes, template, equipmentBindings, ct);
-
+        var points = await ScenePointResolver.ResolveAsync(scope.View, scope.Bindings, assets, equipmentBindings, ct);
         var requirements = new Dictionary<(int AssetId, int TemplateId, int TemplateItemId), ImportRequirement>();
         var unavailable = new List<ImportRequirement>();
-        foreach (var cards in template.Cards.GroupBy(card => card.Source))
+        foreach (var point in points)
         {
-            var source = cards.Key;
-            var scene = scenes.FirstOrDefault(item => item.SceneKey == source.SceneKey);
-            var sections = SortSections(cards.Select(card => card.Region));
-            var group = scene is null ? null : resolved[(scene.AssetId, scene.ParameterTemplateId!.Value)];
-            var asset = group?.Items.FirstOrDefault(item => item.AssetNodeId == scene!.AssetId);
-            if (scene is null || asset is null || asset.Error is not null)
+            var source = point.Source;
+            var binding = point.Binding;
+            var parameter = point.Parameter;
+            var sections = SortSections(point.Sections);
+            var section = PrimarySection(sections);
+            var instance = point.Instance;
+            var position = instance is null ? template.Types?.Positions.FirstOrDefault(p => p.SceneKey == source.SceneKey) : null;
+            var caption = instance is not null ? $"{instance.SceneKey} · {instance.DisplayName}"
+                : position is not null ? $"{SceneInstance.FormatNumber(position.Number)} · {source.SceneKey}" : source.SceneKey;
+            var denied = point.Status == CockpitQueries.StatusUnauthorized;
+            if (denied || binding?.ParameterTemplateId is not int templateId || parameter is not { TemplateItemId: > 0 })
             {
-                unavailable.Add(new("", [source.SceneKey], scene?.AssetId ?? 0,
-                    scene is null ? null : assets.GetPath(scene.AssetId), scene?.ParameterTemplateId ?? 0,
-                    "", 0, source.ParameterKey, source.ParameterKey, null,
-                    scene is null ? CockpitQueries.StatusSceneUnbound
-                        : asset?.Error == CockpitQueries.StatusUnauthorized || group?.Error == "access_denied"
-                            ? CockpitQueries.StatusUnauthorized : CockpitQueries.StatusUnavailable, null, null,
-                    Section: PrimarySection(sections), UsedSections: sections));
+                unavailable.Add(new("", [source.SceneKey], denied ? 0 : binding?.AssetId ?? 0,
+                    !denied && binding is not null ? assets.GetPath(binding.AssetId) : null, denied ? 0 : binding?.ParameterTemplateId ?? 0,
+                    "", 0, source.ParameterKey, denied ? source.ParameterKey : point.Label, point.ExpectedUnit, point.Status, null, null,
+                    Section: section, UsedSections: sections, SceneLabel: caption));
                 continue;
             }
-            var parameter = asset.Parameters.FirstOrDefault(item => item.Key == source.ParameterKey);
-            if (parameter is null || parameter.TemplateItemId == 0)
-            {
-                unavailable.Add(new("", [source.SceneKey], scene.AssetId, assets.GetPath(scene.AssetId),
-                    scene.ParameterTemplateId!.Value, asset.TemplateName ?? "", 0, source.ParameterKey,
-                    parameter?.NameZh ?? parameter?.NameEn ?? source.ParameterKey, parameter?.EngineeringUnit,
-                    CockpitQueries.StatusParameterMissing, null, null, Section: PrimarySection(sections), UsedSections: sections));
-                continue;
-            }
-            var key = (scene.AssetId, scene.ParameterTemplateId!.Value, parameter.TemplateItemId);
+            var key = (binding.AssetId, templateId, parameter.TemplateItemId);
             if (requirements.TryGetValue(key, out var existing))
             {
-                var mergedSections = SortSections(existing.UsedSections!.Concat(sections));
+                var merged = SortSections(existing.UsedSections!.Concat(sections));
                 requirements[key] = existing with
                 {
                     SceneKeys = existing.SceneKeys.Append(source.SceneKey).Distinct(StringComparer.Ordinal).ToArray(),
-                    Section = PrimarySection(mergedSections),
-                    UsedSections = mergedSections,
+                    SceneLabel = $"{existing.SceneLabel}, {caption}",
+                    Section = PrimarySection(merged), UsedSections = merged
                 };
                 continue;
             }
-            var disallowed = IsUnauthorized(parameter, assets, scene.AssetId);
-            requirements[key] = new(
-                disallowed ? "" : $"a{scene.AssetId}-t{scene.ParameterTemplateId.Value}-p{parameter.TemplateItemId}",
-                [source.SceneKey], scene.AssetId, assets.GetPath(scene.AssetId),
-                scene.ParameterTemplateId.Value, asset.TemplateName ?? "", parameter.TemplateItemId, source.ParameterKey,
-                parameter.NameZh ?? parameter.NameEn ?? parameter.Key, parameter.EngineeringUnit,
-                disallowed ? CockpitQueries.StatusUnauthorized : parameter.Status,
-                disallowed ? null : parameter.TagId, disallowed ? null : parameter.TagName,
-                asset.BindingId, asset.BindingUpdatedAt, PrimarySection(sections), sections);
+            requirements[key] = new($"a{binding.AssetId}-t{templateId}-p{parameter.TemplateItemId}",
+                [source.SceneKey], binding.AssetId, assets.GetPath(binding.AssetId), templateId,
+                point.Asset!.TemplateName ?? "", parameter.TemplateItemId, source.ParameterKey,
+                point.Label, point.Unit, point.Status, parameter.TagId, parameter.TagName, point.Asset.BindingId,
+                point.Asset.BindingUpdatedAt, section, sections, caption, instance?.CollectionAssetId, parameter.SourceRevision);
         }
         return [.. requirements.Values, .. unavailable];
     }
@@ -326,27 +334,29 @@ public sealed partial class BindingManagement(
         sections.Contains("unit-parameters") ? "unit-parameters" : sections[0];
 
     /// <summary>Parses an uploaded workbook against the current requirement range and stages an Equipment batch when every row resolves.</summary>
-    public async Task<BindingImportPreview> PreviewImportAsync(Guid id, Stream file, CancellationToken ct)
+    public async Task<BindingImportPreview> PreviewImportAsync(Guid id, Stream file, CancellationToken ct, Guid? draftId = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var requirements = await BuildRequirementsAsync(screen, assets, ct);
-        var (parsedChanges, parseIssues) = workbook.Parse(file, screen, template, ImportRevision(screen, requirements), requirements);
+        var scope = await ScopeAsync(screen, draftId, ct);
+        var requirements = await BuildRequirementsAsync(scope, assets, ct);
+        var (parsedChanges, parseIssues) = workbook.Parse(file, screen, scope.View, ImportRevision(scope, requirements), requirements);
         if (parseIssues.Count > 0)
-            return new(screen.Screen.Id, screen.Screen.ActiveVersion, template.Revision, null, null, parseIssues);
+            return new(screen.Screen.Id, screen.Screen.ActiveVersion, scope.View.Revision, null, null, parseIssues);
         if (parsedChanges.Count == 0)
             // Blank Tag cells keep the current state; nothing to stage.
-            return new(screen.Screen.Id, screen.Screen.ActiveVersion, template.Revision, null, null, []);
+            return new(screen.Screen.Id, screen.Screen.ActiveVersion, scope.View.Revision, null, null, []);
 
-        return await StageChangesAsync(screen, assets, parsedChanges, ct);
+        return await StageChangesAsync(scope, assets, requirements, parsedChanges, ct);
     }
 
-    private async Task<BindingImportPreview> StageChangesAsync(ScreenDetail screen, AssetCatalog assets,
-        IReadOnlyList<WorkbookChange> changes, CancellationToken ct)
+    private async Task<BindingImportPreview> StageChangesAsync(BindingScope scope, AssetCatalog assets,
+        IReadOnlyList<ImportRequirement> requirements, IReadOnlyList<WorkbookChange> changes, CancellationToken ct)
     {
+        var screen = scope.Detail;
         var issueRows = new List<BindingImportRow>();
         var targetAssets = changes.SelectMany(change => OpcPointRules.ExplicitTagId().IsMatch(change.TagInput)
-            ? assets.Within(change.Requirement.AssetId) : new[] { change.Requirement.AssetId });
+            ? assets.TagOwners(change.Requirement.AssetId, change.Requirement.CollectionAssetId) : new[] { change.Requirement.AssetId });
         var tagsByAsset = await SourceReads.ByAssetAsync(targetAssets, equipmentCatalog.GetTagsAsync, ct);
         var requested = new List<(WorkbookChange Change, int TargetTagId)>(changes.Count);
         foreach (var change in changes)
@@ -357,8 +367,15 @@ public sealed partial class BindingManagement(
             else if (tagId != change.Requirement.CurrentTagId)
                 requested.Add((change, tagId!.Value));
         }
+        if (scope.Bindings.Plan is not null)
+        {
+            var proposed = requested.ToDictionary(e => e.Change.Requirement.ReferenceKey, e => (int?)e.TargetTagId);
+            var duplicates = DuplicateMeasurements(requirements, proposed);
+            foreach (var entry in requested.Where(e => duplicates.Contains(e.Change.Requirement.ReferenceKey)))
+                issueRows.Add(entry.Change.IssueRow("duplicate_equipment_measurement"));
+        }
         if (issueRows.Count > 0 || requested.Count == 0)
-            return new(screen.Screen.Id, screen.Screen.ActiveVersion, template.Revision, null, null, issueRows);
+            return new(screen.Screen.Id, screen.Screen.ActiveVersion, scope.View.Revision, null, null, issueRows);
 
         var templateIds = requested.Select(entry => entry.Change.Requirement.TemplateId).Distinct().ToArray();
         var rows = requested.Select(entry =>
@@ -367,11 +384,11 @@ public sealed partial class BindingManagement(
             return new EquipmentBatchRowRequest(requirement.AssetId, requirement.TemplateItemId, entry.TargetTagId,
                 requirement.TemplateId, new(requirement.CurrentTagId, requirement.BindingId, requirement.BindingUpdatedAt));
         }).ToArray();
-        var sourceContext = SourceContext(screen);
+        var sourceContext = scope.Context;
         await RequireCurrentSourceContextAsync(screen.Screen.Id, sourceContext, ct);
         var staged = await equipmentBindings.PreviewBatchAsync(new(templateIds.Length == 1 ? templateIds[0] : null,
             sourceContext, null, rows), ct);
-        return MapPreview(screen, requested, staged);
+        return MapPreview(scope, requested, staged);
     }
 
     public async Task<BindingImportReceipt> ApplyImportAsync(Guid id, Guid batchId, CancellationToken ct)
@@ -382,10 +399,12 @@ public sealed partial class BindingManagement(
             return MapReceipt(batch);
         // The workbook was generated for a specific screen version; a scene or
         // template change since the preview invalidates the staged ids.
-        if (batch.SourceContext != SourceContext(screen))
-            throw EarlyWarningException.Conflict("The screen configuration changed since the preview. Re-export the workbook and preview again.");
-        var requirements = await BuildRequirementsAsync(screen, await screens.GetAssetCatalogAsync(screen.Screen, ct), ct);
+        var scope = await BatchScopeAsync(screen, batch.SourceContext, ct);
+        var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
+        var requirements = await BuildRequirementsAsync(scope, assets, ct);
         RequireRowsInScreen(batch, requirements);
+        if (scope.Bindings.Plan is not null)
+            await RequireValidTargetsAsync(assets, batch, requirements, ct);
         await RequireCurrentSourceContextAsync(id, batch.SourceContext, ct);
         var applied = await equipmentBindings.ApplyBatchAsync(batchId, ct);
         return MapReceipt(applied);
@@ -401,9 +420,10 @@ public sealed partial class BindingManagement(
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var batch = await RequireScreenBatchAsync(screen, batchId, ct);
-        var requirements = await BuildRequirementsAsync(screen, await screens.GetAssetCatalogAsync(screen.Screen, ct), ct);
+        var scope = await ScopeAsync(screen, null, ct);
+        var requirements = await BuildRequirementsAsync(scope, await screens.GetAssetCatalogAsync(screen.Screen, ct), ct);
         RequireRowsInScreen(batch, requirements);
-        var sourceContext = SourceContext(screen);
+        var sourceContext = scope.Context;
         await RequireCurrentSourceContextAsync(id, sourceContext, ct);
         var restored = await equipmentBindings.RestoreBatchPreviewAsync(batchId, sourceContext, ct);
         var byKey = requirements.Where(requirement => requirement.TemplateItemId > 0)
@@ -419,11 +439,9 @@ public sealed partial class BindingManagement(
         }).ToArray();
         var issueRows = restored.Issues.Select(issue => new BindingImportRow(0, "", "", "", "", issue.Code, "", null,
             "rejected", null, null, null, null, issue.Code)).ToArray();
-        return new(screen.Screen.Id, screen.Screen.ActiveVersion, template.Revision,
+        return new(screen.Screen.Id, screen.Screen.ActiveVersion, scope.View.Revision,
             restored.BatchId, restored.ExpiresAt, [.. rows, .. issueRows]);
     }
-
-    // ---- existing-binding migration checklist (read-only; FR-017) ----
 
     // ---- existing-binding migration checklist (read-only; FR-017) ----
 
@@ -510,7 +528,7 @@ public sealed partial class BindingManagement(
             // Explicit ids may point at child assets inside the cockpit scope.
             if (!int.TryParse(explicitRef.Groups[1].Value, out var parsed) || parsed <= 0)
                 return (null, "invalid_tag_reference");
-            tag = assets.Within(requirement.AssetId)
+            tag = assets.TagOwners(requirement.AssetId, requirement.CollectionAssetId)
                 .SelectMany(assetId => tagsByAsset[assetId].Items.Where(candidate => candidate.AssetId == assetId))
                 .FirstOrDefault(candidate => candidate.Id == parsed);
             if (tag is null)
@@ -533,9 +551,10 @@ public sealed partial class BindingManagement(
         return (tag.Id, tag.Id == requirement.CurrentTagId ? null : OpcPointRules.CheckCompatible(tag, requirement.Unit));
     }
 
-    private BindingImportPreview MapPreview(ScreenDetail screen,
+    private static BindingImportPreview MapPreview(BindingScope scope,
         IReadOnlyList<(WorkbookChange Change, int TargetTagId)> requested, EquipmentBatchPreview staged)
     {
+        var screen = scope.Detail;
         var outcome = staged.Rows.ToDictionary(row => (row.AssetNodeId, row.TemplateItemId));
         var rows = requested.Select(entry =>
         {
@@ -552,7 +571,7 @@ public sealed partial class BindingManagement(
         }).ToArray();
         var batchIssues = staged.Issues.Select(issue => new BindingImportRow(0, "", "", "", "", issue.Code, "", null,
             "rejected", null, null, null, null, issue.Code)).ToArray();
-        return new(screen.Screen.Id, screen.Screen.ActiveVersion, template.Revision,
+        return new(screen.Screen.Id, screen.Screen.ActiveVersion, scope.View.Revision,
             staged.BatchId, staged.ExpiresAt, [.. rows, .. batchIssues]);
     }
 
@@ -561,28 +580,22 @@ public sealed partial class BindingManagement(
         [.. batch.Rows.Select(row => new BindingImportRow(0, "", "", "", "", row.ParameterKey, "", null,
             batch.Status, row.OldTagId, row.OldTagName, row.NewTagId, row.NewTagName, row.IssueCode))]);
 
-    private string SourceContext(ScreenDetail screen) =>
-        $"early-warning:screen={screen.Screen.Id:N};version={screen.Screen.ActiveVersion ?? 0};template={template.Revision};draft={PendingDraftId(screen):N}";
-
     private async Task RequireCurrentSourceContextAsync(Guid screenId, string? expectedContext, CancellationToken ct)
     {
         var current = await screens.RequireAsync(screenId, edit: true, ct);
-        if (SourceContext(current) != expectedContext)
-            throw EarlyWarningException.Conflict("The screen configuration changed. Re-export the workbook and preview again.");
+        await BatchScopeAsync(current, expectedContext, ct);
     }
 
-    private static Guid? PendingDraftId(ScreenDetail screen) => screen.Screen.ActiveVersion is null ? screen.Draft.DraftId : null;
-
-    private string ImportRevision(ScreenDetail screen, IReadOnlyList<ImportRequirement> requirements) =>
+    private static string ImportRevision(BindingScope scope, IReadOnlyList<ImportRequirement> requirements) =>
         CockpitQueries.ComputeHash([
-            $"{screen.Screen.Id:N}:{screen.Screen.ActiveVersion}:{PendingDraftId(screen):N}:{template.Revision}",
+            scope.Context,
             .. requirements.OrderBy(row => row.ReferenceKey, StringComparer.Ordinal)
                 .ThenBy(row => row.SceneKeys[0], StringComparer.Ordinal)
                 .ThenBy(row => row.ParameterKey, StringComparer.Ordinal)
                 .Select(row => JsonSerializer.Serialize(new
                 {
                     row.ReferenceKey, row.SceneKeys, row.AssetId, row.TemplateId, row.TemplateItemId, row.ParameterKey,
-                    row.Status, row.Unit, row.CurrentTagId, row.CurrentTagName, row.BindingId, BindingVersion = row.BindingUpdatedAt?.Ticks
+                    row.Status, row.Unit, row.CurrentTagId, row.CurrentTagName, row.BindingId, row.SourceRevision, row.CollectionAssetId, BindingVersion = row.BindingUpdatedAt?.Ticks
                 })),
         ]);
 
@@ -597,50 +610,7 @@ public sealed partial class BindingManagement(
     internal static bool BelongsToScreen(string? sourceContext, Guid screenId) =>
         sourceContext?.StartsWith($"early-warning:screen={screenId:N};", StringComparison.Ordinal) == true;
 
-    private async Task ValidateAsync(ScreenDetail screen, Guid expectedDraftId, ScreenBindings bindings, bool requireScene, CancellationToken ct)
-    {
-        EnsureDraft(screen.Draft, expectedDraftId);
-        var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var issues = await validator.ValidateAsync(bindings, assets, requireScene, ct);
-        if (issues.Count == 0 && requireScene)
-            issues = await ValidateParameterTemplatesAsync(bindings.Scenes, assets, ct);
-        if (issues.Count > 0)
-            throw new EarlyWarningException("invalid_bindings", 422, "One or more data bindings are invalid.", issues);
-    }
 
-    private async Task<IReadOnlyList<BindingIssue>> ValidateParameterTemplatesAsync(
-        IReadOnlyList<SceneBinding> scenes, AssetCatalog assets, CancellationToken ct)
-    {
-        var templates = (await equipmentCatalog.GetParameterTemplatesAsync(ct))
-            .Where(item => item.IsEnabled).ToDictionary(item => item.Id);
-        var issues = new List<BindingIssue>();
-        foreach (var scene in scenes)
-        {
-            if (!templates.TryGetValue(scene.ParameterTemplateId!.Value, out var parameterTemplate))
-                issues.Add(new("Scenes", scene.SceneKey, "template_unavailable"));
-            else if (!IsApplicable(parameterTemplate, assets.GetAssetType(scene.AssetId)))
-                issues.Add(new("Scenes", scene.SceneKey, "template_asset_type_mismatch"));
-        }
-        if (issues.Count > 0)
-            return issues;
-
-        var pointScenes = scenes.Where(scene => template.ParameterKeysForScene(scene.SceneKey).Count > 0).ToArray();
-        var resolved = await SourceReads.ByParameterTemplateAsync(pointScenes, template, equipmentBindings, ct);
-        foreach (var scene in pointScenes)
-        {
-            var group = resolved[(scene.AssetId, scene.ParameterTemplateId!.Value)];
-            var asset = group.Items.FirstOrDefault(item => item.AssetNodeId == scene.AssetId);
-            if (asset is null || asset.Error is not null)
-                issues.Add(new("Scenes", scene.SceneKey, group.Error ?? asset?.Error ?? "template_unavailable"));
-            else
-            {
-                var keys = template.ParameterKeysForScene(scene.SceneKey);
-                if (!asset.Parameters.Any(item => item.TemplateItemId > 0 && keys.Contains(item.Key)))
-                    issues.Add(new("Scenes", scene.SceneKey, "template_parameters_missing"));
-            }
-        }
-        return issues;
-    }
 }
 
 public sealed record MigrationRow(int Version, string ParameterKey, string SceneKey, int AssetId,
@@ -656,6 +626,13 @@ public static partial class OpcPointRules
         "Short", "UShort", "Int", "UInt", "Long", "ULong", "Float", "Double", "Decimal"
     };
 
+    public static bool IsNumeric(string type) => NumericTypes.Contains(type);
+
+    public const string SubscriptionRequired = "subscription_required";
+
+    public static bool SupportsLiveUpdates(string? mode) =>
+        mode is "Subscription" or "SubscriptionAndPolling" or "Computed";
+
     public static bool CanRead(EquipmentTag tag) =>
         tag.IsActive &&
         (string.Equals(tag.AccessMode, "Read", StringComparison.OrdinalIgnoreCase) ||
@@ -668,6 +645,8 @@ public static partial class OpcPointRules
     {
         if (!CanRead(tag))
             return "tag_not_readable";
+        if (!SupportsLiveUpdates(tag.CollectionMode))
+            return SubscriptionRequired;
         if (!NumericTypes.Contains(tag.DataType))
             return "data_type_mismatch";
         if (!string.Equals(tag.EngineeringUnits?.Trim(), expectedUnit?.Trim(), StringComparison.OrdinalIgnoreCase))

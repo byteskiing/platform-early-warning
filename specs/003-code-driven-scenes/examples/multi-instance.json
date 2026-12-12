@@ -1,0 +1,197 @@
+{
+  "description": "规格 003 的合成验收样例，仅含煤制烯烃炉温纵向试点。所有 ID、值和位置均为示例，禁止作为现场导入数据。",
+  "manifest": {
+    "schemaVersion": 2,
+    "templateKey": "coal-to-olefins",
+    "name": "煤制烯烃工艺预警",
+    "sceneTypes": {
+      "factory": {
+        "kind": "factory",
+        "name": "全厂",
+        "parentTypes": []
+      },
+      "gasification-plant": {
+        "kind": "plant",
+        "name": "气化装置",
+        "parentTypes": [
+          "factory"
+        ],
+        "modelKey": "gasification-plant",
+        "placement": {
+          "mode": "repeat"
+        }
+      },
+      "gasification-unit": {
+        "kind": "unit",
+        "name": "气化单元",
+        "parentTypes": [
+          "gasification-plant"
+        ],
+        "placement": {
+          "mode": "repeat"
+        }
+      },
+      "gasifier": {
+        "kind": "equipment",
+        "name": "气化炉",
+        "parentTypes": [
+          "gasification-unit"
+        ],
+        "modelKey": "gasifier-vessel",
+        "placement": {
+          "mode": "repeat"
+        },
+        "points": {
+          "GASIFIER_TEMP": {
+            "name": "气化炉温度",
+            "dataType": "Double",
+            "unit": "°C",
+            "required": true,
+            "uses": [
+              {"cardId":"unit-gasifier-temperature","purpose":"value"},
+              {"cardId":"gasifier-temperature-value","purpose":"value"},
+              {"cardId":"gasifier-temperature-trend","purpose":"history"}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "screen": {
+    "screenId": "3f773e4c-42df-44d7-a6df-000000000100",
+    "name": "东厂工艺预警",
+    "rootAssetId": 9000,
+    "templateKey": "coal-to-olefins",
+    "activeVersion": null
+  },
+  "draft": {
+    "draftId": "3f773e4c-42df-44d7-a6df-000000000101",
+    "templateKey": "coal-to-olefins",
+    "templateRevision": "43577f1a6bf14e3a27f8e0961232edab73c2969292a1c1bcf8f36cc41b445b97",
+    "plan": [
+      {
+        "parentAssetId": 9000,
+        "sceneTypeKey": "gasification-plant",
+        "expectedAssetIds": [
+          9100,
+          9200
+        ]
+      },
+      {
+        "parentAssetId": 9100,
+        "sceneTypeKey": "gasification-unit",
+        "expectedAssetIds": [
+          9110,
+          9120
+        ]
+      },
+      {
+        "parentAssetId": 9110,
+        "sceneTypeKey": "gasifier",
+        "expectedAssetIds": [
+          9111,
+          9112
+        ]
+      },
+      {
+        "parentAssetId": 9120,
+        "sceneTypeKey": "gasifier",
+        "expectedAssetIds": [
+          9121,
+          9122
+        ]
+      },
+      {
+        "parentAssetId": 9200,
+        "sceneTypeKey": "gasification-unit",
+        "expectedAssetIds": [
+          9210,
+          9220
+        ]
+      },
+      {
+        "parentAssetId": 9210,
+        "sceneTypeKey": "gasifier",
+        "expectedAssetIds": [
+          9211,
+          9212
+        ]
+      },
+      {
+        "parentAssetId": 9220,
+        "sceneTypeKey": "gasifier",
+        "expectedAssetIds": [
+          9221,
+          9222
+        ]
+      }
+    ],
+    "instances": [
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000001","parentInstanceId":null,"sceneTypeKey":"factory","assetId":9000,"sortOrder":1,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000002","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000001","sceneTypeKey":"gasification-plant","assetId":9100,"sortOrder":1,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000003","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000002","sceneTypeKey":"gasification-unit","assetId":9110,"sortOrder":1,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000004","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000003","sceneTypeKey":"gasifier","assetId":9111,"sortOrder":1,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000005","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000003","sceneTypeKey":"gasifier","assetId":9112,"sortOrder":2,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000006","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000002","sceneTypeKey":"gasification-unit","assetId":9120,"sortOrder":2,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000007","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000006","sceneTypeKey":"gasifier","assetId":9121,"sortOrder":1,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000008","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000006","sceneTypeKey":"gasifier","assetId":9122,"sortOrder":2,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000009","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000001","sceneTypeKey":"gasification-plant","assetId":9200,"sortOrder":2,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000010","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000009","sceneTypeKey":"gasification-unit","assetId":9210,"sortOrder":1,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000011","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000010","sceneTypeKey":"gasifier","assetId":9211,"sortOrder":1,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000012","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000010","sceneTypeKey":"gasifier","assetId":9212,"sortOrder":2,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000013","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000009","sceneTypeKey":"gasification-unit","assetId":9220,"sortOrder":2,"inService":true},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000014","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000013","sceneTypeKey":"gasifier","assetId":9221,"sortOrder":1,"inService":true,"parameterTemplateId":60},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000015","parentInstanceId":"3f773e4c-42df-44d7-a6df-000000000013","sceneTypeKey":"gasifier","assetId":9222,"sortOrder":2,"inService":true,"parameterTemplateId":60}
+    ]
+  },
+  "equipmentFixture": {
+    "assets": [
+      {"assetId":9000,"parentAssetId":null,"code":"EAST","name":"东厂"},
+      {"assetId":9100,"parentAssetId":9000,"code":"PLANT-1","name":"一套气化装置"},
+      {"assetId":9110,"parentAssetId":9100,"code":"UNIT-1","name":"一单元"},
+      {"assetId":9111,"parentAssetId":9110,"code":"F-01","name":"1 号气化炉"},
+      {"assetId":9112,"parentAssetId":9110,"code":"F-02","name":"2 号气化炉"},
+      {"assetId":9120,"parentAssetId":9100,"code":"UNIT-2","name":"二单元"},
+      {"assetId":9121,"parentAssetId":9120,"code":"F-01","name":"1 号气化炉"},
+      {"assetId":9122,"parentAssetId":9120,"code":"F-02","name":"2 号气化炉"},
+      {"assetId":9200,"parentAssetId":9000,"code":"PLANT-2","name":"二套气化装置"},
+      {"assetId":9210,"parentAssetId":9200,"code":"UNIT-1","name":"一单元"},
+      {"assetId":9211,"parentAssetId":9210,"code":"F-01","name":"1 号气化炉"},
+      {"assetId":9212,"parentAssetId":9210,"code":"F-02","name":"2 号气化炉"},
+      {"assetId":9220,"parentAssetId":9200,"code":"UNIT-2","name":"二单元"},
+      {"assetId":9221,"parentAssetId":9220,"code":"F-01","name":"1 号气化炉"},
+      {"assetId":9222,"parentAssetId":9220,"code":"F-02","name":"2 号气化炉"}
+    ],
+    "parameterTemplates": [
+      {
+        "parameterTemplateId": 60,
+        "name": "气化炉运行参数",
+        "items": [
+          {"parameterTemplateItemId":601,"key":"GASIFIER_TEMP","name":"气化炉温度","expectedDataType":"Double","engineeringUnit":"°C"}
+        ]
+      }
+    ],
+    "bindings": [
+      {"assetId":9111,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7001,"tagAssetId":9111,"tagName":"SIM_TEMP","effectiveServerId":801,"testValue":1301},
+      {"assetId":9112,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7002,"tagAssetId":9112,"tagName":"SIM_TEMP","effectiveServerId":801,"testValue":1302},
+      {"assetId":9121,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7003,"tagAssetId":9121,"tagName":"SIM_TEMP","effectiveServerId":801,"testValue":1303},
+      {"assetId":9122,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7004,"tagAssetId":9122,"tagName":"SIM_TEMP","effectiveServerId":801,"testValue":1304},
+      {"assetId":9211,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7005,"tagAssetId":9211,"tagName":"SIM_TEMP","effectiveServerId":802,"testValue":1305},
+      {"assetId":9212,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7006,"tagAssetId":9212,"tagName":"SIM_TEMP","effectiveServerId":802,"testValue":1306},
+      {"assetId":9221,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7007,"tagAssetId":9221,"tagName":"SIM_TEMP","effectiveServerId":802,"testValue":1307},
+      {"assetId":9222,"parameterTemplateId":60,"parameterTemplateItemId":601,"tagId":7008,"tagAssetId":9222,"tagName":"SIM_TEMP","effectiveServerId":802,"testValue":1308}
+    ]
+  },
+  "expected": {
+    "instances": 15,
+    "gasifiers": 8,
+    "consumerReferences": 24,
+    "logicalPoints": 8,
+    "editableRows": 8,
+    "selection": [
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000004","assetId":9111,"tagId":7001,"testValue":1301},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000011","assetId":9211,"tagId":7005,"testValue":1305},
+      {"sceneInstanceId":"3f773e4c-42df-44d7-a6df-000000000015","assetId":9222,"tagId":7008,"testValue":1308}
+    ]
+  }
+}

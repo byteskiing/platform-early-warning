@@ -3,6 +3,21 @@ import type { GasificationUnitId } from '@/contracts/scene-controller.contract';
 import { EQUIPMENT_PRESENTATION } from './points';
 import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
 
+/** Preserve the business instance on the wire. Only the fixed model consumes presentation keys. */
+export function projectModelWarnings(
+  warnings: WarningEventDto[],
+  models: Readonly<Record<string, string>> | undefined,
+  names: Readonly<Record<string, string>> | undefined,
+): WarningEventDto[] {
+  if (!models) return warnings;
+  const modelByScene = new Map(Object.entries(models).map(([model, scene]) => [scene, model]));
+  return warnings.map((warning) => {
+    const scene = warning.equipCode;
+    if (!scene) return warning;
+    return { ...warning, unitName: names?.[scene] ?? scene, equipCode: modelByScene.get(scene) ?? scene };
+  });
+}
+
 function unitOf(warning: WarningEventDto): GasificationUnitId | undefined {
   const scene = warning.equipCode;
   if (!scene) return undefined;

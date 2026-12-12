@@ -41,6 +41,8 @@ export interface ScreenRuntimeState {
   activeVersion?: number;
   templateRevision: string;
   bindingRevision?: string;
+  modelScenes?: Readonly<Record<string, string>>;
+  sceneNames?: Readonly<Record<string, string>>;
   cards: RuntimeCardView[];
   points: RuntimePointView[];
   issues: SourceIssueView[];
@@ -100,9 +102,11 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   viewMode: '3d',
   selectedEquipCode: null,
 
-  setFocusLevel: (focusLevel) => set({ focusLevel }),
+  setFocusLevel: (focusLevel) => set((state) => state.focusLevel === focusLevel
+    ? state : { focusLevel, selectedEquipCode: null }),
 
-  setSelectedUnit: (selectedUnit) => set({ selectedUnit }),
+  setSelectedUnit: (selectedUnit) => set((state) => state.selectedUnit === selectedUnit
+    ? state : { selectedUnit, selectedEquipCode: null }),
 
   setViewMode: (viewMode) => set({ viewMode }),
 
@@ -173,7 +177,13 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       }
       const keep = (tags: Record<number, CachedTag>, ids: Set<number>) =>
         Object.fromEntries(Object.entries(tags).filter(([id]) => ids.has(Number(id))));
-      return { runtimeConfig: runtime, pointIndex, tagsById: keep(state.tagsById, keepReal), mockTagsById: keep(state.mockTagsById, keepMock) };
+      const selected = state.selectedEquipCode;
+      const keepSelection = selected && runtime && runtime.screenId === state.runtimeConfig?.screenId &&
+        runtime.modelScenes?.[selected] === state.runtimeConfig.modelScenes?.[selected];
+      return {
+        runtimeConfig: runtime, pointIndex, selectedEquipCode: keepSelection ? selected : null,
+        tagsById: keep(state.tagsById, keepReal), mockTagsById: keep(state.mockTagsById, keepMock),
+      };
     }),
 
   upsertScreen: (screen) =>

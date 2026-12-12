@@ -1,0 +1,43 @@
+{
+  "screenId": "018a566b-413c-446f-b6cc-ec7433cff1e2",
+  "templateKey": "coal-to-olefins",
+  "collectionAsset": { "id": 285, "code": "0802-GASIFICATION" },
+  "instances": [
+    { "anchorKey": "factory", "displayName": "全厂" },
+    { "anchorKey": "gasification-plant", "parent": "factory", "displayName": "0802 气化装置", "assetCode": "0802-GASIFICATION" },
+    { "anchorKey": "coal-grinding-unit", "parent": "gasification-plant", "displayName": "磨煤单元" },
+    { "anchorKey": "slurry-preparation-unit", "parent": "gasification-plant", "displayName": "制浆单元" },
+    { "anchorKey": "gasification-unit", "parent": "gasification-plant", "displayName": "气化单元" },
+    { "anchorKey": "flash-unit", "parent": "gasification-plant", "displayName": "闪蒸单元" },
+    { "anchorKey": "grey-water-unit", "parent": "gasification-plant", "displayName": "灰水单元" },
+    { "anchorKey": "shift-unit", "parent": "gasification-plant", "displayName": "变换单元" },
+    { "anchorKey": "gasifier", "parent": "gasification-unit", "displayName": "水煤浆气化炉 R1201", "assetCode": "GASIFIER-01", "existingAssetId": 286 },
+    { "anchorKey": "syngas-scrubber", "parent": "gasification-unit", "displayName": "合成气洗涤塔 T1301", "assetCode": "EW0802-T1301" },
+    { "anchorKey": "venturi-scrubber", "parent": "gasification-unit", "displayName": "五级文丘里洗涤器 X1301", "assetCode": "EW0802-X1301" },
+    { "anchorKey": "lock-hopper-a", "parent": "gasification-unit", "displayName": "A 列锁斗 V1207A", "assetCode": "EW0802-V1207A" },
+    { "anchorKey": "lock-hopper-b", "parent": "gasification-unit", "displayName": "B 列锁斗 V1207B", "assetCode": "EW0802-V1207B" },
+    { "anchorKey": "oxygen-buffer-tank", "parent": "gasification-unit", "displayName": "氧气缓冲罐 V1210", "assetCode": "EW0802-V1210" },
+    { "anchorKey": "slurry-tank", "parent": "slurry-preparation-unit", "displayName": "煤浆搅拌储槽 V-01", "assetCode": "EW0802-V-01" },
+    { "anchorKey": "mill", "parent": "coal-grinding-unit", "displayName": "湿式棒磨机 M-01", "assetCode": "EW0802-M-01" },
+    { "anchorKey": "high-pressure-flash-tank", "parent": "flash-unit", "displayName": "高压闪蒸罐 V1303", "assetCode": "EW0802-V1303" },
+    { "anchorKey": "low-pressure-flash-tank", "parent": "flash-unit", "displayName": "低压闪蒸罐 V1305", "assetCode": "EW0802-V1305" },
+    { "anchorKey": "clarifier", "parent": "grey-water-unit", "displayName": "灰水澄清浓缩槽 V1403", "assetCode": "EW0802-V1403" },
+    { "anchorKey": "deaeration-buffer-tank", "parent": "grey-water-unit", "displayName": "灰水除氧缓冲槽 V1309", "assetCode": "EW0802-V1309" },
+    { "anchorKey": "shift-reactor", "parent": "shift-unit", "displayName": "耐硫变换炉 R-02", "assetCode": "EW0802-R-02" },
+    { "anchorKey": "second-shift-reactor", "parent": "shift-unit", "displayName": "二级变换炉 R-03", "assetCode": "EW0802-R-03" }
+  ],
+  "measurements": [
+    { "anchorKey": "gasifier", "parameterKey": "GASIFIER_TEMP", "tagId": 728, "tagName": "TT701103_AI1", "address": "TT701103/AI1/PV.CV", "unit": "°C", "serverId": 5 },
+    { "anchorKey": "gasifier", "parameterKey": "OXYGEN_COAL_RATIO", "tagId": 876, "tagName": "OX_COAL_R1", "address": "OX_COAL/R1.CV", "unit": "Nm³/m³", "serverId": 5 },
+    { "anchorKey": "syngas-scrubber", "parameterKey": "SYNGAS_OUTPUT", "tagId": 614, "tagName": "FT701115_AI1", "address": "FT701115/AI1/PV.CV", "unit": "Nm³/h", "serverId": 5 }
+  ],
+  "demonstrationOnly": [
+    "OXYGEN_COAL_RATIO_FORECAST", "CARBON_CONVERSION", "SLURRY_CONC", "VENTURI_DP",
+    "FLASH_HP_PRESSURE", "CLARIFIER_TURBIDITY", "SHIFT_BED_TEMP", "MILL_LOAD_CURRENT",
+    "FACTORY_TOTAL_LOAD", "FACTORY_HEALTH_INDEX"
+  ],
+  "pending": [
+    "PLANT_TOTAL_LOAD", "PLANT_HEALTH_INDEX", "UNIT_COAL_HEALTH_INDEX", "UNIT_SLURRY_HEALTH_INDEX",
+    "UNIT_GAS_HEALTH_INDEX", "UNIT_FLASH_HEALTH_INDEX", "UNIT_WATER_HEALTH_INDEX", "UNIT_SHIFT_HEALTH_INDEX"
+  ]
+}

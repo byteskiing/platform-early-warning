@@ -31,75 +31,35 @@ flowchart LR
     R -->|"按 Tag ID 查历史"| G
 ```
 
-`3e2f660` 已有运行配置、Excel 预览和实时订阅。现有工作簿从 `CoalToOlefinsTemplate.Points` 枚举点位，实际 Tag ID 保存在 Early Warning 的生效版本中。实施后，工作簿由实际画面声明生成，Tag 绑定由 Equipment 写入。Gateway 的采集配置和 SignalR 接口可以原样复用。 [现有工作簿](../backend/EarlyWarning.Infrastructure/Import/BindingWorkbook.cs) · [参数目录实体](../../equipment/backend/Equipment.Domain/Entities/ParameterCatalog.cs) · [OPC Hub](../../core/Platform.OPC/OPC.Gateway/Hubs/OpcHub.cs)
+工作簿由画面声明及所选版本的场景生成。[EW 工作簿](../backend/EarlyWarning.Infrastructure/Import/BindingWorkbook.cs)只表达需求和选择，真实 Tag 绑定由 [Equipment 参数目录](../../equipment/backend/Equipment.Domain/Entities/ParameterCatalog.cs)持有。OPC 网关按 Tag 采集，实时订阅使用 [OPC Hub](../../core/Platform.OPC/OPC.Gateway/Hubs/OpcHub.cs)。
 
 ## 2. 前端开发如何声明参数
 
 在 Early Warning 仓库的 `templates/coal-to-olefins.json` 维护画面模板，由 EarlyWarning.Api 随构建打包。模板记录卡片的 ID、区域、显示类型和参数引用。React 组件维护画面布局，卡片通过运行清单取得声明的参数。现场前端从 `runtime-config` 获取模板和解析结果，因此导表和显示使用同一服务版本的定义。Mock Server 读取同一模板生成演示运行配置。
 
-气化炉温度原来在 `LeftOperationsPanel` 用模拟 Tag `1002` 读值。改造时把原来的温度行提取为通用组件，把引用写进模板。下面的仪表和趋势有不同的卡片 ID，共用同一个参数。 [原温度行](../frontend/src/screens/coal-to-olefins/components/LeftOperationsPanel.tsx)
+[模板示例](../specs/001-unified-opc-parameter-bindings/contracts/bindings.md)中的 `scenes` 列出有参数消费的语义类型。以炉温为例，`gasifier-temperature`、`gasifier-temperature-trend` 和 `plant-gasifier-temperature` 三个使用位置都引用 `gasifier / GASIFIER_TEMP`，对同一台炉共享一项绑定。
 
-```json
-{
-  "schemaVersion": 1,
-  "templateKey": "coal-to-olefins",
-  "scenes": [
-    { "sceneKey": "R1201" }
-  ],
-  "cards": [
-    {
-      "id": "gasifier-temperature",
-      "region": "unit-parameters",
-      "kind": "number",
-      "fractionDigits": 0,
-      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
-    },
-    {
-      "id": "gasifier-temperature-trend",
-      "region": "equipment-details",
-      "kind": "trend",
-      "source": { "sceneKey": "R1201", "parameterKey": "GASIFIER_TEMP" }
-    }
-  ]
-}
-```
+开发者和自动化工程师先对齐业务键、含义、值类型和单位。开发者在模板中声明使用位置，并在对应组件中实现显示或趋势操作。[共享读取层](../frontend/src/screens/coal-to-olefins/components/runtimeReadings.ts)按卡片 ID 取运行时的场景和参数键，再关联实际点位。验收时应逐处操作验证，单独增加模板记录无法保证界面已经接入。
 
-数值区按区域渲染。`UnitParameterRow` 通过共享读取层用 `source` 找到运行点位，再按 `tagId` 订阅本地缓存中的对应值。行标题和工程单位来自 Equipment，精度和显示方式来自画面模板。各仪表共用页面级 OPC 订阅。
-
-```tsx
-{runtime.cards
-  .filter(card => card.region === 'unit-parameters')
-  .map(card => <UnitParameterRow key={card.id} card={card} />)}
-```
-
-新增一个已有类型的指标卡时，开发人员添加一条模板记录，填写 `sceneKey` 和 Equipment 参数项的 `Key`。源码中的模板和 Equipment 参数目录各维护自己的内容，新增业务参数时先在 Equipment 定义键、名称、单位和类型。同一画面的定制部件也从模板获取其输入引用。模板装载时校验卡片 ID 唯一、场景存在、区域和显示类型受支持，并生成 `templateRevision`。联调时校验所需参数都在目标参数模板中。
+[类型目录](../templates/coal-to-olefins.scenes.json)维护层级和参数，[位置表](../templates/coal-to-olefins.positions.json)维护显示位置。多实例后台按 `sceneKey = S0019` 这样的屏内短号展开，实际草稿、质检和发布操作见[规格 003](../specs/003-code-driven-scenes/quickstart.md)。
 
 ## 3. 三层映射和建站
 
 | 映射 | 示例 | 维护时机 |
 | --- | --- | --- |
-| 卡片 → 场景及参数键 | 炉温卡 → `R1201 / GASIFIER_TEMP` | 开发人员随画面模板发布 |
-| 场景 → Equipment 资产及参数模板 | `R1201` → 一厂气化炉资产、气化炉参数模板 | 驾驶舱建站或实际设备范围调整时配置一次 |
+| 卡片 → 场景及参数键 | 炉温卡 → `gasifier / GASIFIER_TEMP` | 开发人员随画面模板发布 |
+| 场景 → Equipment 资产及参数模板 | `S0019` → 一厂气化炉资产、气化炉参数模板 | 驾驶舱建站或实际设备范围调整时配置一次 |
 | 资产、参数模板、参数键 → 实际 Tag | 一厂气化炉的 `GASIFIER_TEMP` → `FurnaceTemp_PV` | 现场导入或在 Equipment 维护 |
 
 场景映射扩展现有 `SceneBinding`，为用到 OPC 参数的场景保存 `AssetId` 和 `ParameterTemplateId`。场景资产须处于驾驶舱根资产范围。Equipment 的参数键只在同一模板内唯一，运行时由场景提供模板 ID，再按键找到 `ParameterTemplateItem.Id`。现场 ID 从部署环境选择，画面模板可以在不同站点复用。参数键按稳定接口维护，显示名称可编辑，改变参数含义时新增键并随画面一起切换。 [场景绑定](../backend/EarlyWarning.Domain/ScreenBindings.cs) · [参数目录 DTO](../../equipment/backend/Equipment.Application/DTOs/ParameterCatalogDtos.cs)
 
 画面查点使用 `(sceneKey, parameterKey)`，Equipment 写入使用 `(AssetNodeId, ParameterTemplateId, ParameterTemplateItemId)`。当两个画面位置指向同一 Equipment 参数实例时，它们共享一次绑点。同名参数用于另一台资产时形成独立绑定。
 
-首期从原有模拟点表中迁出已经定义的现场参数需求。以下是默认的场景归属，现场资产可在建站时另行选择。 [原演示点位定义](../frontend/src/screens/coal-to-olefins/points.ts)
-
-| 画面场景 | 参数键 |
-| --- | --- |
-| `factory` | `FACTORY_TOTAL_LOAD`、`FACTORY_HEALTH_INDEX` |
-| `R1201` | `OXYGEN_COAL_RATIO`、`GASIFIER_TEMP`、`GASIFIER_PRESSURE`、`QUENCH_LEVEL`、`BURNER_COOLING_FLOW`、`CARBON_CONVERSION` |
-| `T1301` | `SYNGAS_OUTPUT`、`SCRUBBER_LEVEL` |
-| `V-01`、`X1301` | `SLURRY_CONC`、`VENTURI_DP`，分别归属对应场景 |
-| `V1303`、`V1403` | `FLASH_HP_PRESSURE`、`CLARIFIER_TURBIDITY`，分别归属对应场景 |
-| `R-02`、`M-01` | `SHIFT_BED_TEMP`、`MILL_LOAD_CURRENT`，分别归属对应场景 |
-
-装置负荷、装置健康指数、单元健康指数和设备检修状态在旧界面中有演示内容。需接入时，先明确各自资产及真实数据源，再为该指标定义参数。现场画面对缺少有效来源的项目显示对应状态。曲线使用 OPC 历史采样，显示限值和仪表刻度由画面设置管理，隐患状态由 Float Assistant 提供。
+当前[煤制烯烃模板](../templates/coal-to-olefins.json)包含全厂、装置、单元及设备的 16 个有参数的类型、26 处引用和 21 个不同的场景参数组合。具体归属、演示点和待核实来源见[参数清点](../specs/003-code-driven-scenes/coal-to-olefins.md#参数清点)。场景只声明消费需求，实际使用的 Tag、历史和来源需要逐项核验。
 
 ## 4. 现场导表和应用
+
+按[通用建站流程](../specs/003-code-driven-scenes/quickstart.md)先规划实例树和独立设备清单。平台样板见 [0802 手册](../resource/0802-demo/README.md)。下述按固定位置逐个选择的方式适用于尚无实例树的屏。
 
 从驾驶舱目录选择「新建驾驶舱」，输入名称并选择根资产。到「点位配置 → 场景配置」为要接入的场景选择实际资产和参数模板，再点击「保存并发布」。可先接入气化炉等一个场景，其余场景随后补齐。已配置场景中的未绑点会出现在点位清单，目录缺项也会显示。
 
@@ -113,7 +73,7 @@ flowchart LR
 
 | 场景 | 实际资产 | 参数键 | 指标 | 单位 | 目标 Tag |
 | --- | --- | --- | --- | --- | --- |
-| `R1201` | 一厂/气化/R1201 | `GASIFIER_TEMP` | 气化炉温度 | `°C` | `FurnaceTemp_PV` |
+| `S0019` | 一厂/气化/R1201 | `GASIFIER_TEMP` | 气化炉温度 | `°C` | `FurnaceTemp_PV` |
 
 填写所选资产下的唯一 Tag 名。设备下级资产的 Tag 可填显式引用 `id:4312`，服务端核对归属和权限。空白保留当前绑定，填相同 Tag 跳过。解除绑定使用 Equipment 的显式操作。上传预览按「工作表＋行号」定位问题。旧版本工作簿须重新下载。
 
@@ -157,7 +117,7 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 ```json
 {
-  "sceneKey": "R1201",
+  "sceneKey": "S0019",
   "parameterKey": "GASIFIER_TEMP",
   "label": "气化炉温度",
   "unit": "°C",
@@ -212,7 +172,7 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 | --- | --- | --- |
 | 1 | Early Warning | 统一完整版画面入口和逻辑参数读取，先保持现有演示可用。用同一张炉温卡验收模拟数据与真实配置的视图契约。 |
 | 2 | Equipment | 在现有参数目录内添加批量解析、预览应用和批次记录。确保单资产编辑与批量应用共享版本检查。用两个资产验证其中一行失败时整批无写入。 |
-| 3 | Early Warning | 打包 `coal-to-olefins` 模板，扩展场景参数模板引用，从同一个模板生成运行清单和 Excel。用 `R1201 / GASIFIER_TEMP` 跑通导出、换绑、同一张卡切真实值及历史，再逐批接入其余参数。场景、隐患和显示设置继续由原有画面草稿管理。 |
+| 3 | Early Warning | 打包 `coal-to-olefins` 模板，扩展场景参数模板引用，从同一个模板生成运行清单和 Excel。用 `S0019 / GASIFIER_TEMP` 跑通导出、换绑、同一张卡切真实值及历史，再逐批接入其余参数。场景、隐患和显示设置继续由原有画面草稿管理。 |
 | 4 | Early Warning | 将模拟逻辑集中在 `mock-server/`，接入逐点联调与一键离线启动。通过服务接口验证坏点、断线和历史。 |
 | 5 | 部署与数据 | 看齐各环境的资产、参数模板和采集点，处理已有驾驶舱绑定，部署受影响服务并验收。生产变更使用所属模块自己的迁移和部署流程。 |
 
@@ -222,7 +182,7 @@ Equipment 的现有写入接口整组保存一个资产的参数项。批量应�
 
 ## 9. 验收与验证
 
-**最小验收场景。** 气化炉温度数字卡、设备详情和趋势引用 `R1201 / GASIFIER_TEMP`，Excel 只出现一行。绑定非演示 Tag A 并应用，数字和趋势都读取 A。将表中的 `Tag` 改为同一设备的 B，再预览及应用。确认两次应用之间无须改前端，运行配置切换到 B，画面不再消费 A 的旧帧与旧曲线。
+**最小验收场景。** 气化炉温度数字卡、设备详情和趋势引用 `S0019 / GASIFIER_TEMP`，Excel 只出现一行。绑定非演示 Tag A 并应用，数字和趋势都读取 A。将表中的 `Tag` 改为同一设备的 B，再预览及应用。确认两次应用之间无须改前端，运行配置切换到 B，画面不再消费 A 的旧帧与旧曲线。
 
 | 验收项 | 预期结果 |
 | --- | --- |

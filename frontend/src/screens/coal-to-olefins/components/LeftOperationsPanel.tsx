@@ -11,12 +11,26 @@ const hazardStates: Record<WarningEventDto['status'], string> = {
   active: '处理中', acknowledged: '已确认', recovered: '已恢复', inactive: '未触发', disabled: '停用',
 };
 
+const unitMeasurements = {
+  coal: ['mill-load-current', '磨机电流'],
+  slurry: ['slurry-concentration', '煤浆浓度'],
+  gas: ['gasifier-oxygen-coal-ratio', '氧煤比'],
+  flash: ['flash-hp-pressure', '高压闪蒸压力'],
+  water: ['clarifier-turbidity', '澄清槽浊度'],
+  shift: ['shift-bed-temperature', '变换炉床层温度'],
+} as const satisfies Record<GasificationUnitId, readonly [string, string]>;
+
+type UnitRow = {
+  cardId: string; title: string;
+  band?: string; bandLeft?: string; bandWidth?: string; dotLeft?: string;
+};
+
 /** Band rows of the gasification unit overview; band text mirrors the mapped workbook limits. */
-const unitBandRows = [
+const unitBandRows: readonly UnitRow[] = [
   { cardId: 'gasifier-temperature', title: '气化炉温度', band: '正常 ·1,300-1,380', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
   { cardId: 'slurry-concentration', title: '煤浆浓度', band: '目标 60.0%', bandLeft: '38%', bandWidth: '26%', dotLeft: '40%' },
-  { cardId: 'r1201-carbon-conversion', title: '碳转化率', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
-  { cardId: 't1301-syngas-output', title: '有效气产量', band: '参考 155,000-165,000', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
+  { cardId: 'gasifier-carbon-conversion', title: '碳转化率', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
+  { cardId: 'scrubber-syngas-output', title: '有效气产量', band: '参考 155,000-165,000', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
 ] as const;
 
 export function LeftOperationsPanel({
@@ -38,10 +52,14 @@ export function LeftOperationsPanel({
   const history = usePointHistory(level === 'factory' ? pointForCard('factory-total-load-trend') : undefined, '24h');
   const hazards = warnings.slice(0, 5);
   // Unit-level hooks stay unconditional: early returns below must not change hook counts.
-  const ratio = read(pointForCard('r1201-oxygen-coal-ratio'));
-  const forecast = read(pointForCard('r1201-oxygen-coal-ratio-forecast'));
-  const ratioHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio'), '2h');
-  const forecastHistory = usePointHistory(pointForCard('r1201-oxygen-coal-ratio-forecast'), '2h');
+  const gasification = selectedUnit === 'gas';
+  const [primaryCard, primaryLabel] = unitMeasurements[selectedUnit];
+  const primaryPoint = level === 'unit' ? pointForCard(primaryCard) : undefined;
+  const forecastPoint = level === 'unit' && gasification ? pointForCard('gasifier-oxygen-coal-ratio-forecast') : undefined;
+  const primary = read(primaryPoint);
+  const forecast = read(forecastPoint);
+  const primaryHistory = usePointHistory(primaryPoint, '2h');
+  const forecastHistory = usePointHistory(forecastPoint, '2h');
 
   if (level === 'factory') {
     return (
@@ -101,13 +119,15 @@ export function LeftOperationsPanel({
     return <PlantOperationsPanel selectedUnit={selectedUnit} onSelectUnit={onSelectUnit} activeByUnit={activeByUnit} points={points} />;
   }
 
-  const isOxyHigh = (demoWarning && activeByUnit.has('gas')) || (ratio.value !== null && ratio.value > 412);
-  const deviation = ratio.value !== null && forecast.value !== null
-    ? `${forecast.value >= ratio.value ? '↗' : '↘'}${Math.abs(forecast.value - ratio.value).toFixed(1)}`
+  const rows: readonly UnitRow[] = gasification ? unitBandRows
+    : [{ cardId: `plant-${selectedUnit}-health-index`, title: '单元健康指数' }];
+  const isOxyHigh = gasification && ((demoWarning && activeByUnit.has('gas')) || (primary.value !== null && primary.value > 412));
+  const deviation = primary.value !== null && forecast.value !== null
+    ? `${forecast.value >= primary.value ? '↗' : '↘'}${Math.abs(forecast.value - primary.value).toFixed(1)}`
     : '—';
-  const liveTrend = ratioHistory.values.length > 1;
+  const liveTrend = primaryHistory.values.length > 1;
   const forecastTrend = forecastHistory.values.length > 1;
-  const trendStatus = liveTrend ? ratioHistory.status : forecastHistory.status;
+  const trendStatus = primaryPoint || !forecastPoint ? primaryHistory.status : forecastHistory.status;
   return (
     <section className="ew-shell process-dashboard unit-process-dashboard">
       <div className="ew-shell-header">
@@ -119,14 +139,14 @@ export function LeftOperationsPanel({
         <div className="process-primary-head">
           <div>
             <div className="ew-icon-tile" data-tone={isOxyHigh ? 'amber' : undefined}><Scale size={15} /></div>
-            <b>氧煤比 {ratio.mock && '· 演示'}</b>
+            <b>{primaryLabel} {primary.mock && '· 演示'}</b>
           </div>
-          <StatusPill tone={ratio.value === null ? 'negative' : isOxyHigh ? 'warning' : 'positive'}>
-            {ratio.value === null ? ratio.status : isOxyHigh ? '偏高' : '正常'}
+          <StatusPill tone={primary.value === null ? 'negative' : isOxyHigh ? 'warning' : 'positive'}>
+            {primary.value === null ? primary.status : !gasification ? '实时' : isOxyHigh ? '偏高' : '正常'}
           </StatusPill>
         </div>
         <div className="process-primary-value">
-          <strong><RollingNumber value={ratio.display} /><small>{ratio.unit}</small></strong>
+          <strong><RollingNumber value={primary.display} /><small>{primary.unit}</small></strong>
         </div>
         <div className="process-primary-foot">
           <span>预测 <b>{forecast.value !== null ? forecast.display : '—'}{forecast.unit ?? ''}</b></span>
@@ -145,7 +165,7 @@ export function LeftOperationsPanel({
             <div className="process-primary-chart">
               {liveTrend
                 ? <TrendChart
-                    data={ratioHistory.values}
+                    data={primaryHistory.values}
                     compare={forecastTrend ? forecastHistory.values : undefined}
                     grid
                     className="text-brand"
@@ -159,16 +179,15 @@ export function LeftOperationsPanel({
       <div className="ew-panel process-section unit-parameter-section">
         <div className="process-section-title"><span>关键运行参数</span><small>实时值 / 参考值</small></div>
         <div className="unit-parameter-list">
-          {unitBandRows.map(({ cardId, title, band, bandLeft, bandWidth, dotLeft }) => {
+          {rows.map(({ cardId, title, band, bandLeft, bandWidth, dotLeft }) => {
             const card = cards?.find((item) => item.id === cardId);
-            if (!card) return null;
-            const reading = read(pointForCard(card.id), card.fractionDigits ?? undefined);
+            const reading = read(pointForCard(cardId), card?.fractionDigits ?? undefined);
             return (
-              <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={card.id} data-testid={card.id}>
+              <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={cardId} data-testid={cardId}>
                 <span>{title}{reading.mock && ' · 演示'}</span>
                 <strong>{reading.display}<small>{reading.unit}</small></strong>
-                <em>{reading.value === null ? reading.status : band}</em>
-                {reading.value !== null && (
+                <em>{reading.value === null ? reading.status : band ?? reading.status}</em>
+                {band && reading.value !== null && (
                   <div className="unit-parameter-bar">
                     <i style={{ left: bandLeft, width: bandWidth }} />
                     <b style={{ left: dotLeft }} />

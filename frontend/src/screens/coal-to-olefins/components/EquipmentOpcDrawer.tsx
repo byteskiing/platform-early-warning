@@ -1,9 +1,8 @@
 import { TrendingUp, X } from 'lucide-react';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
 import { EQUIPMENT_PRESENTATION } from '../points';
+import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 import { useRuntimeReadings } from './runtimeReadings';
-
-const SHARED_SCENES: Record<string, string> = { V1207A: 'R1201', V1207B: 'R1201', V1210: 'R1201', V1305: 'V1303', V1309: 'V1403', 'R-03': 'R-02' };
 
 interface EquipmentOpcDrawerProps {
   equipCode: string | null;
@@ -18,7 +17,9 @@ export function EquipmentOpcDrawer({
 }: EquipmentOpcDrawerProps) {
   const { read } = useRuntimeReadings(points);
   const equipMeta = equipCode ? EQUIPMENT_PRESENTATION[equipCode] : undefined;
-  const sceneKey = equipCode ? SHARED_SCENES[equipCode] ?? equipCode : null;
+  const runtime = useEarlyWarningStore((state) => state.runtimeConfig);
+  const sceneKey = equipCode && runtime?.modelScenes ? runtime.modelScenes[equipCode] : equipCode;
+  const instanceName = sceneKey && runtime?.sceneNames?.[sceneKey];
   const equipPoints = points.filter((point) => point.equipCode === sceneKey);
 
   if (!equipCode) return null;
@@ -28,7 +29,7 @@ export function EquipmentOpcDrawer({
       <div className="equip-drawer-head">
         <div>
           <h4>
-            {equipCode} · {equipMeta?.name || '工艺设备'}
+            {sceneKey || equipCode} · {instanceName || equipMeta?.name || '工艺设备'}
           </h4>
         </div>
         <button type="button" className="qa-close-btn" aria-label="关闭设备抽屉" onClick={onClose}>

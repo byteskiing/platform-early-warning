@@ -65,8 +65,9 @@ EarlyWarning.Api 将驾驶舱的逻辑场景和指标绑定到 Equipment，并�
 ```powershell
 dotnet build backend/EarlyWarning.slnx --configuration Debug
 dotnet test backend/EarlyWarning.Tests/EarlyWarning.Tests.csproj --configuration Debug
-dotnet run --project backend/EarlyWarning.Api --configuration Debug --no-build --no-launch-profile -- --export-openapi openapi.json https://localhost:8202 --environment Development
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet run --project backend/EarlyWarning.Api --configuration Debug --no-build --no-launch-profile -- --export-openapi openapi.json
 nswag run nswag.json
 ```
 
-导出文件位于 `backend/EarlyWarning.Api/openapi.json`。生成的前端客户端使用平台会话发送请求。
+导出文件位于 `backend/EarlyWarning.Api/openapi.json`。生成的前端客户端使用平台会话发送请求。导出时省略固定主机地址，以保留客户端的相对路径。

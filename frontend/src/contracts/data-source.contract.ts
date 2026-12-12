@@ -93,6 +93,7 @@ export type RuntimePointStatus =
   | 'tag_missing'
   | 'unauthorized'
   | 'tag_inactive'
+  | 'subscription_required'
   | 'unavailable';
 
 /** Mirrors EarlyWarning.Application.RuntimeCard. */

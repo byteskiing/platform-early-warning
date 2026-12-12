@@ -77,7 +77,7 @@ export function PointBindingDialog({ screenId, request, point, bindingRevision, 
           >
             <Box>
               <Typography variant="caption" color="text.secondary" display="block">场景 / 资产</Typography>
-              <Typography variant="body2">{point.sceneKeys?.map(sceneDisplayName).join('、') || '—'}</Typography>
+              <Typography variant="body2">{point.sceneLabel || point.sceneKeys?.map(sceneDisplayName).join('、') || '—'}</Typography>
               <Typography variant="body2" sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem' }}>
                 {point.assetPath || '—'}
               </Typography>

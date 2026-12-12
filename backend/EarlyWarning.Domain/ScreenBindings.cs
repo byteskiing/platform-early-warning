@@ -20,7 +20,22 @@ public sealed record ScreenBindings(
     IReadOnlyList<SceneBinding> Scenes,
     IReadOnlyList<HazardBinding> Hazards)
 {
+    // The server owns the sequence and the tree, including when restoring a previous draft.
+    public int LastSceneNumber { get; init; }
+    public ScenePlan? Plan { get; init; }
     public static ScreenBindings Empty { get; } = new([], []);
+}
+
+/// <summary>Versioned hierarchy. Only assigned business assets get a SceneBinding.</summary>
+public sealed record ScenePlan(string TemplateKey, string TemplateRevision, IReadOnlyList<SceneInstance> Instances,
+    IReadOnlyList<int>? PlannedEquipmentAssetIds = null);
+
+public sealed record SceneInstance(Guid SceneInstanceId, int SceneNumber, string SceneTypeKey,
+    Guid? ParentInstanceId, string DisplayName, int SortOrder, bool InService,
+    IReadOnlyList<string> OptionalParameters, int? CollectionAssetId, bool DisplaySource, string? AnchorKey = null)
+{
+    public string SceneKey => FormatNumber(SceneNumber);
+    public static string FormatNumber(int number) => FormattableString.Invariant($"S{number:D4}");
 }
 
 public sealed record ScreenSummary(

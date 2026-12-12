@@ -178,7 +178,7 @@ export function RollingNumber({
   const chars = Array.from(text);
 
   return (
-    <span dir="ltr" className={`ew-rolling ${className}`.trim()}>
+    <span dir="ltr" role="img" aria-label={text} className={`ew-rolling ${className}`.trim()}>
       <span aria-hidden="true" className="ew-rolling-track">
         {chars.map((char, i) => {
           const fromRight = chars.length - 1 - i;

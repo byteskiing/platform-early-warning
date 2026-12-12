@@ -33,6 +33,11 @@ public sealed class ScreensController(ScreenService screens, CockpitQueries quer
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
     public Task<RuntimeConfiguration> Runtime(Guid id, CancellationToken ct) => queries.RuntimeAsync(id, ct);
 
+    [HttpGet("{id:guid}/runtime-config/instances/{sceneKey}")]
+    [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
+    public Task<RuntimeConfiguration> InstanceRuntime(Guid id, string sceneKey, CancellationToken ct) =>
+        queries.RuntimeAsync(id, ct, sceneKey);
+
     [HttpGet("{id:guid}/hazards")]
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
     public Task<HazardStatusResult> Hazards(Guid id, [FromQuery] int? version, [FromQuery] string? sceneKey, CancellationToken ct) =>

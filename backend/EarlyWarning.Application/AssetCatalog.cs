@@ -22,6 +22,20 @@ public sealed class AssetCatalog
 
     public bool Contains(int assetId) => IsWithin(assetId, rootAssetId);
 
+    public int RootAssetId => rootAssetId;
+
+    public string? GetName(int id) => assets.TryGetValue(id, out var asset)
+        ? asset.NameZh ?? asset.NameEn ?? asset.Code : null;
+
+    public bool AllowsTagOwner(int assetId, int tagOwnerId, int? collectionAssetId = null) =>
+        Contains(assetId) && Contains(tagOwnerId) &&
+        (IsWithin(tagOwnerId, assetId) ||
+         (tagOwnerId == collectionAssetId && IsWithin(assetId, tagOwnerId)));
+
+    public IEnumerable<int> TagOwners(int assetId, int? collectionAssetId = null) =>
+        collectionAssetId is int collector && AllowsTagOwner(assetId, collector, collector)
+            ? Within(assetId).Append(collector).Distinct() : Within(assetId);
+
     public string? GetAssetType(int assetId) => assets.GetValueOrDefault(assetId)?.AssetNodeTypeCode;
 
     public IEnumerable<int> Within(int assetId) => assets.Keys.Where(id => IsWithin(id, assetId));

@@ -53,7 +53,9 @@ public sealed record RuntimeCard(string Id, string Region, string Kind, int? Fra
 public sealed record RuntimeConfiguration(
     ScreenSummary Screen, string TemplateRevision, string? BindingRevision,
     IReadOnlyList<RuntimeCard> Cards, IReadOnlyList<SceneBinding> Scenes,
-    IReadOnlyList<RuntimePoint> Points, IReadOnlyList<SourceIssue> Issues);
+    IReadOnlyList<RuntimePoint> Points, IReadOnlyList<SourceIssue> Issues,
+    IReadOnlyList<SceneInstance>? Instances = null,
+    IReadOnlyDictionary<string, string>? ModelScenes = null);
 
 public sealed record HistoryQuery(int Version, string SceneKey, string ParameterKey, string ReferenceRevision,
     DateTimeOffset From, DateTimeOffset To, string SourcePreference = TelemetrySourcePreferences.LivePreferred);
@@ -78,7 +80,7 @@ public sealed class EarlyWarningException(string code, int statusCode, string me
 public sealed record EquipmentResolvedParameter(int TemplateItemId, string Key, string? NameZh, string? NameEn,
     string? EngineeringUnit, bool IsRequired, string Status,
     int? TagId, string? TagName, int? TagServerId, string? TagDataType, string? TagEngineeringUnits, bool? TagIsActive,
-    int? TagAssetNodeId, string? TagAddress);
+    int? TagAssetNodeId, string? TagAddress, string? SourceRevision = null, string? TagCollectionMode = null);
 
 public sealed record EquipmentBatchAsset(int AssetNodeId, string? AssetCode, string? Error,
     IReadOnlyList<EquipmentResolvedParameter> Parameters, int? BindingId = null, DateTime? BindingUpdatedAt = null,

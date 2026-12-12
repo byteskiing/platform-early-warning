@@ -114,6 +114,9 @@ function normalizeRuntime(
     activeVersion: config.screen?.activeVersion ?? undefined,
     templateRevision: config.templateRevision ?? '',
     bindingRevision: config.bindingRevision ?? undefined,
+    modelScenes: config.modelScenes ?? (config.instances != null ? {} : undefined),
+    sceneNames: Object.fromEntries((config.instances ?? []).flatMap((scene) =>
+      scene.sceneKey && scene.displayName ? [[scene.sceneKey, scene.displayName]] : [])),
     cards: (config.cards ?? []).filter((card): card is RuntimeCardView => Boolean(
       card.id && card.region && card.kind && card.sceneKey && card.parameterKey,
     )),

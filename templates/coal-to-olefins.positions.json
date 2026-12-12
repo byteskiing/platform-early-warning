@@ -1,0 +1,30 @@
+{
+  "templateKey": "coal-to-olefins",
+  "positions": [
+    { "number": 1, "sceneKey": "factory", "sceneTypeKey": "factory" },
+    { "number": 2, "sceneKey": "gasification", "sceneTypeKey": "gasification-plant",
+      "overviewTypes": ["coal-grinding-unit", "slurry-preparation-unit", "gasification-unit", "flash-unit", "grey-water-unit", "shift-unit"] },
+    { "number": 3, "sceneKey": "R1201", "sceneTypeKey": "gasifier" },
+    { "number": 4, "sceneKey": "T1301", "sceneTypeKey": "syngas-scrubber" },
+    { "number": 5, "sceneKey": "V-01", "sceneTypeKey": "slurry-tank" },
+    { "number": 6, "sceneKey": "M-01", "sceneTypeKey": "mill" },
+    { "number": 7, "sceneKey": "X1301", "sceneTypeKey": "venturi-scrubber" },
+    { "number": 8, "sceneKey": "V1303", "sceneTypeKey": "high-pressure-flash-tank" },
+    { "number": 9, "sceneKey": "V1403", "sceneTypeKey": "clarifier" },
+    { "number": 10, "sceneKey": "R-02", "sceneTypeKey": "shift-reactor" }
+  ],
+  "anchors": [
+    { "anchorKey": "coal-grinding-unit", "sceneTypeKey": "coal-grinding-unit", "modelKey": "coal" },
+    { "anchorKey": "slurry-preparation-unit", "sceneTypeKey": "slurry-preparation-unit", "modelKey": "slurry" },
+    { "anchorKey": "gasification-unit", "sceneTypeKey": "gasification-unit", "modelKey": "gas" },
+    { "anchorKey": "flash-unit", "sceneTypeKey": "flash-unit", "modelKey": "flash" },
+    { "anchorKey": "grey-water-unit", "sceneTypeKey": "grey-water-unit", "modelKey": "water" },
+    { "anchorKey": "shift-unit", "sceneTypeKey": "shift-unit", "modelKey": "shift" },
+    { "anchorKey": "lock-hopper-a", "sceneTypeKey": "lock-hopper", "modelKey": "V1207A" },
+    { "anchorKey": "lock-hopper-b", "sceneTypeKey": "lock-hopper", "modelKey": "V1207B" },
+    { "anchorKey": "oxygen-buffer-tank", "sceneTypeKey": "oxygen-buffer-tank", "modelKey": "V1210" },
+    { "anchorKey": "low-pressure-flash-tank", "sceneTypeKey": "low-pressure-flash-tank", "modelKey": "V1305" },
+    { "anchorKey": "deaeration-buffer-tank", "sceneTypeKey": "deaeration-buffer-tank", "modelKey": "V1309" },
+    { "anchorKey": "second-shift-reactor", "sceneTypeKey": "shift-reactor", "modelKey": "R-03" }
+  ]
+}

@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EarlyWarning.Infrastructure.Persistence;
 
-public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock) : IScreenStore
+public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock, ScreenTemplateCatalog template) : IScreenStore
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<ScreenSummary>> ListAsync(CancellationToken ct) =>
         await db.Screens.AsNoTracking().OrderBy(row => row.Name)
-            .Select(row => new ScreenSummary(row.Id, CoalToOlefinsTemplate.Key, row.Name, row.Description,
+            .Select(row => new ScreenSummary(row.Id, template.TemplateKey, row.Name, row.Description,
                 row.RootAssetId, row.ActiveVersion, row.UpdatedAt))
             .ToListAsync(ct);
 
@@ -129,7 +129,7 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock) : 
     private static BindingVersion MapVersion(BindingRevisionRow row) => new(row.Version, row.AppliedBy, row.AppliedAt);
     private static ScreenBindings ReadBindings(string json) =>
         JsonSerializer.Deserialize<ScreenBindings>(json, Json) ?? throw new InvalidOperationException("Stored screen bindings are missing.");
-    private static ScreenDetail Map(ScreenRow row) => new(
-        new(row.Id, CoalToOlefinsTemplate.Key, row.Name, row.Description, row.RootAssetId, row.ActiveVersion, row.UpdatedAt),
+    private ScreenDetail Map(ScreenRow row) => new(
+        new(row.Id, template.TemplateKey, row.Name, row.Description, row.RootAssetId, row.ActiveVersion, row.UpdatedAt),
         new(row.DraftId, ReadBindings(row.DraftJson)));
 }

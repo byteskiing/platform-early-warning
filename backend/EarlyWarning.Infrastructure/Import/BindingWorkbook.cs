@@ -58,7 +58,7 @@ public sealed class BindingWorkbook : IBindingWorkbook
             var location = FillLocation(item, section);
             var current = item.CurrentTagName ?? (item.CurrentTagId is { } id ? $"id:{id}" : "");
             Write(sheet, row, [
-                item.ReferenceKey, string.Join(",", item.SceneKeys), item.AssetPath ?? "",
+                item.ReferenceKey, item.SceneLabel ?? string.Join(",", item.SceneKeys), item.AssetPath ?? "",
                 item.TemplateName, item.ParameterKey, item.Label, item.Unit ?? "", StatusLabel(item.Status), current, "", location,
             ]);
             if (editable)
@@ -71,7 +71,8 @@ public sealed class BindingWorkbook : IBindingWorkbook
             row++;
         }
 
-        var widths = new[] { 12, 18, 40, 23, 26, 24, 10, 21, 30, 30, 32 };
+        // Leave room for the short number, localized device name and plant designation together.
+        var widths = new[] { 12, 36, 40, 38, 32, 24, 10, 21, 30, 30, 40 };
         for (var i = 0; i < widths.Length; i++)
             sheet.Column(i + 1).Width = widths[i];
         sheet.Column(1).Hide();
@@ -101,8 +102,12 @@ public sealed class BindingWorkbook : IBindingWorkbook
         CockpitQueries.StatusParameterMissing => "模板缺少参数",
         CockpitQueries.StatusTagMissing => "点位已失效",
         CockpitQueries.StatusTagInactive => "点位已停用",
+        OpcPointRules.SubscriptionRequired => "点位需支持订阅",
         CockpitQueries.StatusUnavailable => "暂不可用",
         CockpitQueries.StatusUnauthorized => "无权限",
+        "tag_not_readable" => "点位不可读",
+        "engineering_unit_mismatch" => "工程单位不符",
+        "data_type_mismatch" => "数据类型不符",
         _ => status,
     };
 
@@ -138,7 +143,7 @@ public sealed class BindingWorkbook : IBindingWorkbook
                     continue;
                 var reference = cells[0];
                 if (!byReference.TryGetValue(reference, out var requirement) ||
-                    cells[1] != string.Join(",", requirement.SceneKeys) || cells[4] != requirement.ParameterKey ||
+                    cells[1] != (requirement.SceneLabel ?? string.Join(",", requirement.SceneKeys)) || cells[4] != requirement.ParameterKey ||
                     cells[2] != (requirement.AssetPath ?? ""))
                 {
                     issues.Add(new(row, reference, cells[1], cells[2], cells[3], cells[4], cells[5],

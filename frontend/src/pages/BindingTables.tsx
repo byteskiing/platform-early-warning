@@ -7,6 +7,7 @@ import { sceneDisplayName } from '../screens/coal-to-olefins/points';
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 const STATUS: Record<string, string> = {
+  subscription_required: '点位需支持订阅',
   bound: '已绑定', unbound: '待绑 Tag', scene_unbound: '场景未映射', parameter_missing: '模板缺参数',
   tag_missing: '点位已删除', tag_inactive: '点位已停用', unavailable: '上游不可用', unauthorized: '无权限',
   previewed: '待应用', applied: '已应用', conflict: '版本冲突', expired: '已过期', restore_preview: '回退预览', rejected: '未通过',
@@ -30,6 +31,7 @@ export function bindingStatusColor(code: string | undefined | null): string {
       return 'warning.main';
     case 'tag_missing':
     case 'tag_inactive':
+    case 'subscription_required':
     case 'unavailable':
     case 'unauthorized':
     case 'rejected':
@@ -40,6 +42,7 @@ export function bindingStatusColor(code: string | undefined | null): string {
 }
 
 const ISSUES: Record<string, string> = {
+  subscription_required: '请选择支持订阅的点位',
   unknown_or_stale_reference: '行引用已过期，请重新导出点位表', duplicate_reference: '重复行', wrong_section: '请在指定的主工作表填写 Tag',
   tag_not_found_or_ambiguous: 'Tag 名称不存在或不唯一', tag_out_of_scope: 'Tag 超出资产范围',
   tag_not_readable: '点位不可读', data_type_mismatch: '数据类型不兼容', engineering_unit_mismatch: '工程单位不匹配',
@@ -176,7 +179,7 @@ export function BindingRequirementsTable({
                 </TableCell>
                 <TableCell sx={{ py: 1 }}>
                   <Typography variant="body2" sx={{ fontFamily: MONO_FONT, overflowWrap: 'anywhere' }}>
-                    {row.sceneKeys?.map(sceneDisplayName).join('、') || '—'}
+                    {row.sceneLabel || row.sceneKeys?.map(sceneDisplayName).join('、') || '—'}
                   </Typography>
                   {row.assetPath && (
                     <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>

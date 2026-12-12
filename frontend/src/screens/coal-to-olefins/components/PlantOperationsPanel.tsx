@@ -6,6 +6,14 @@ import { RollingNumber } from './CockpitCharts';
 import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
 import { useRuntimeReadings } from './runtimeReadings';
 
+// Preserve all four positions while some devices are still awaiting commissioning.
+const operationRows = [
+  ['mill-load-current', '磨机电流'],
+  ['plant-gasifier-temperature', '气化炉温度'],
+  ['plant-syngas-output', '有效气产量'],
+  ['plant-carbon-conversion', '碳转化率'],
+] as const;
+
 export function PlantOperationsPanel({
   selectedUnit, onSelectUnit, activeByUnit, points,
 }: {
@@ -55,11 +63,12 @@ export function PlantOperationsPanel({
         </div>
       </div>
       <div className="ew-panel plant-operation-list">
-        {cards?.filter((card) => card.region === 'plant-operations' && card.kind === 'number').map((card) => {
-          const reading = read(pointForCard(card.id), card.fractionDigits ?? undefined);
+        {operationRows.map(([id, label]) => {
+          const card = cards?.find((item) => item.id === id);
+          const reading = read(pointForCard(id), card?.fractionDigits ?? undefined);
           return (
-            <div className={`plant-operation-row ${reading.value === null ? 'is-fault' : ''}`} key={card.id} data-testid={card.id} title={reading.status}>
-              <span>{reading.label ?? card.parameterKey}{reading.mock && ' · 演示'}</span>
+            <div className={`plant-operation-row ${reading.value === null ? 'is-fault' : ''}`} key={id} data-testid={id} title={reading.status}>
+              <span>{reading.label ?? label}{reading.mock && ' · 演示'}</span>
               <strong>{reading.display}<small>{reading.unit}</small></strong>
             </div>
           );

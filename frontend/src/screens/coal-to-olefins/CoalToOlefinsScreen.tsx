@@ -15,7 +15,7 @@ import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
 import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { activeHazardsByUnit, unitHazard } from './hazardSelection';
+import { activeHazardsByUnit, projectModelWarnings, unitHazard } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
@@ -63,7 +63,10 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   const keyPoints = useMemo(() => runtimePointRows(runtime?.runtime ?? null), [runtime?.runtime]);
   const version = runtime?.runtime?.activeVersion;
-  const { warnings, issue: warningIssue } = useScreenWarnings(screenId, version);
+  const { warnings: sourceWarnings, issue: warningIssue } = useScreenWarnings(screenId, version);
+  const models = runtime?.runtime?.modelScenes;
+  const names = runtime?.runtime?.sceneNames;
+  const warnings = useMemo(() => projectModelWarnings(sourceWarnings, models, names), [sourceWarnings, models, names]);
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
   const activeByUnit = useMemo(() => activeHazardsByUnit(warnings), [warnings]);
   const visibleWarnings = isMockMode || focusLevel === 'factory'

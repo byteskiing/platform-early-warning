@@ -29,6 +29,32 @@ describe('publishPlatformScreen', () => {
     }));
   });
 
+  it('checks the typed draft and publishes the exact approved binding revision', async () => {
+    const bindings = { plan: { instances: [{ sceneKey: 'S0019' }] }, scenes: [{ sceneKey: 'S0019', assetId: 286 }] };
+    fetchMock.mockResolvedValueOnce(Response.json({ draftId, bindings }))
+      .mockResolvedValueOnce(Response.json({ draftId, canPublish: true, bindingRevision: 'reviewed' }))
+      .mockResolvedValueOnce(Response.json({ version: 4 }));
+    await expect(publishPlatformScreen(screenId)).resolves.toBe(4);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `${bindingsPath}/check`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ draftId }),
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(3, `${bindingsPath}/apply`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ draftId, bindingRevision: 'reviewed' }),
+    }));
+  });
+
+  it.each([
+    { draftId, canPublish: false, issues: [{ key: 'S0019/GASIFIER_TEMP', code: 'unbound' }] },
+    { draftId: 'stale', canPublish: true, bindingRevision: 'another draft' },
+    { draftId, canPublish: true },
+  ])('does not publish an unconfirmed or obsolete plan', async (check) => {
+    fetchMock.mockResolvedValueOnce(Response.json({
+      draftId, bindings: { plan: {}, scenes: [{ sceneKey: 'S0019', assetId: 286 }] },
+    })).mockResolvedValueOnce(Response.json(check));
+    await expect(publishPlatformScreen(screenId)).rejects.toThrow(check.canPublish ? '请重新核对' : 'S0019/GASIFIER_TEMP');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not submit a draft with no configured scenes', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ draftId, bindings: { scenes: [] } }));
 

@@ -124,13 +124,15 @@ export function ScreenBindings({ screenId, request, screenName, cockpitHref, onB
   }
 
   const sceneKeys = useMemo(() => [...new Set(allRows.flatMap((row) => row.sceneKeys ?? []))].sort(), [allRows]);
+  const sceneLabels = useMemo(() => new Map(allRows.flatMap((row) =>
+    row.sceneKeys?.length === 1 && row.sceneLabel ? [[row.sceneKeys[0], row.sceneLabel] as const] : [])), [allRows]);
   const unmappedRows = allRows.filter((row) => row.status === 'scene_unbound');
   const unmappedScenes = new Set(unmappedRows.flatMap((row) => row.sceneKeys ?? []));
   const needle = search.trim().toLowerCase();
   const scopedRows = useMemo(() => allRows.filter((row) => (
     (!focusScene || row.sceneKeys?.includes(focusScene)) &&
     (!section || row.section === section || row.usedSections?.includes(section)) &&
-    (!needle || [row.label, row.parameterKey, row.assetPath, row.currentTagName,
+    (!needle || [row.label, row.sceneLabel, row.parameterKey, row.assetPath, row.currentTagName,
       ...(row.sceneKeys ?? []).flatMap((key) => [key, sceneDisplayName(key)])]
       .some((value) => value?.toLowerCase().includes(needle)))
   )), [allRows, focusScene, section, needle]);
@@ -488,7 +490,7 @@ export function ScreenBindings({ screenId, request, screenName, cockpitHref, onB
                     >
                       <MenuItem value="">全部场景</MenuItem>
                       {focusScene && !sceneKeys.includes(focusScene) && <MenuItem value={focusScene}>{focusScene}</MenuItem>}
-                      {sceneKeys.map((key) => <MenuItem key={key} value={key}>{sceneDisplayName(key)}</MenuItem>)}
+                      {sceneKeys.map((key) => <MenuItem key={key} value={key}>{sceneLabels.get(key) ?? sceneDisplayName(key)}</MenuItem>)}
                     </TextField>
                     <TextField
                       size="small"

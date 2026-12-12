@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Autocomplete, Box, Button, MenuItem, Stack, TableCell, TableRow, TextField, Typography } from '@mui/material';
 import type {
-  AssetChoice, EquipmentParameterTemplate, ImportRequirement, SceneBinding,
+  AssetChoice, EquipmentParameterTemplate, ImportRequirement, SceneBinding, SceneDirectoryEntry,
 } from '../providers/generated/early-warning-api-client';
 import { platformBindings, screenRequestError } from '../providers/platformScreens';
 import { equipmentParameterTemplateUrl } from '../providers/runtimeConfig';
@@ -14,6 +14,7 @@ interface Props {
   request?: typeof fetch;
   sceneKey: string;
   binding?: SceneBinding;
+  instance?: SceneDirectoryEntry;
   assets: AssetChoice[];
   templates: EquipmentParameterTemplate[];
   requirements: ImportRequirement[];
@@ -28,9 +29,11 @@ interface Props {
 }
 
 export function SceneMappingRow({
-  screenId, request, sceneKey, binding, assets, templates, requirements, editing, highlighted, publishing, dirty,
+  screenId, request, sceneKey, binding, instance, assets, templates, requirements, editing: requested, highlighted, publishing, dirty,
   onUpdate, onEdit, onViewPoints, onOpenCatalog,
 }: Props) {
+  const editable = !instance || Boolean(binding?.assetId && binding.parameterTemplateId);
+  const editing = requested && editable;
   const asset = assets.find((option) => option.id === binding?.assetId);
   const selected = templates.find((option) => option.id === binding?.parameterTemplateId);
   const compatible = templates.filter((item) => !item.targetAssetNodeTypeCode ||
@@ -66,17 +69,17 @@ export function SceneMappingRow({
   const accessDenied = ['access_denied', 'unauthorized'].includes(match?.error ?? '') ||
     (!editing && requirements.some((row) => row.status === 'unauthorized'));
   const total = required?.length ?? (requirements.length || undefined);
-  const name = sceneDisplayName(sceneKey);
+  const name = instance?.displayName ?? sceneDisplayName(sceneKey);
   const displayAsset = (item: AssetChoice) => [item.name, item.path !== item.name && item.path].filter(Boolean).join(' · ');
 
   return (
     <TableRow ref={rowRef} selected={highlighted}>
       <TableCell component="th" scope="row" sx={{ position: 'sticky', insetInlineStart: 0, zIndex: 1, bgcolor: 'background.paper' }}>
         <Typography variant="body2" fontWeight={500}>{name}</Typography>
-        {!name.includes(sceneKey) && <Typography variant="caption" color="text.secondary">{sceneKey}</Typography>}
+        {!name.includes(sceneKey) && <Typography variant="caption" color="text.secondary">{sceneKey}{instance?.inService === false && ' · 未投用'}</Typography>}
       </TableCell>
       <TableCell>
-        {editing ? (
+        {editing && !instance ? (
           <Autocomplete
             size="small" options={assets} value={asset ?? null} disabled={publishing}
             getOptionLabel={displayAsset} getOptionKey={(item) => item.id!}
@@ -102,7 +105,7 @@ export function SceneMappingRow({
               </MenuItem>;
             })}
           </TextField>
-        ) : selected?.name ?? (asset ? '待选模板' : '—')}
+        ) : selected?.name ?? (asset && !instance ? '待选模板' : '—')}
         {editing && asset && !compatible.length && (
           <Button component="a" size="small" target="_blank" rel="noopener noreferrer"
             href={equipmentParameterTemplateUrl()} onClick={onOpenCatalog}>
@@ -111,7 +114,7 @@ export function SceneMappingRow({
         )}
       </TableCell>
       <TableCell>
-        {stats ? (
+        {instance && (!instance.inService || !binding?.parameterTemplateId) && !editing ? '—' : stats ? (
           <>
             <Typography variant="body2">{stats.covered} / {stats.total}</Typography>
             {stats.missing.length > 0 && (
@@ -142,10 +145,10 @@ export function SceneMappingRow({
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{stats?.bound != null ? stats.bound + ' / ' + stats.covered : '—'}</TableCell>
       <TableCell align="right">
         <Stack alignItems="flex-end">
-          {!editing && <Button size="small" disabled={publishing} onClick={onEdit}>
+          {!editing && editable && <Button size="small" disabled={publishing} onClick={onEdit}>
             {stats?.missing.length ? '更换模板' : binding ? '编辑映射' : '配置场景'}
           </Button>}
-          {onViewPoints && binding?.assetId && binding.parameterTemplateId && (
+          {onViewPoints && instance?.inService !== false && binding?.assetId && binding.parameterTemplateId && (
             <Button size="small" disabled={publishing || dirty} onClick={onViewPoints}>查看点位</Button>
           )}
         </Stack>

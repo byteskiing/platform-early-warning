@@ -30,6 +30,6 @@
   <ItemGroup>
     <!-- The screen template ships with the API; runtime projection and workbook
          export read the same packaged declaration. -->
-    <Content Include="../../templates/coal-to-olefins.json" CopyToOutputDirectory="PreserveNewest" Link="templates/coal-to-olefins.json" />
+    <Content Include="../../templates/*.json" CopyToOutputDirectory="PreserveNewest" Link="templates/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,422 @@
+using System.Text.Json;
+using ClosedXML.Excel;
+using EarlyWarning.Application;
+using EarlyWarning.Domain;
+using Xunit;
+
+namespace EarlyWarning.Tests;
+
+public sealed partial class CockpitDataTests
+{
+    private static ScreenTemplateCatalog Installed() => ScreenTemplateCatalog.LoadDefault(AppContext.BaseDirectory);
+
+    // Load the same request an engineer uses in the quickstart. Only the two server-issued tokens change.
+    private static async Task<ScenePlanInput> SiteAsync(TestCockpit setup, CancellationToken ct)
+    {
+        var types = await setup.Manager.SceneTypesAsync(setup.Id, ct);
+        var json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "scene-plan.json"), ct);
+        var input = JsonSerializer.Deserialize<ScenePlanInput>(json, JsonSerializerOptions.Web)!;
+        var ids = input.Instances.ToDictionary(n => n.Reference, n => n.AssetId!.Value);
+        foreach (var scene in input.Instances.Where(n => n.ParentReference is not null))
+        {
+            var asset = scene.AssetId!.Value;
+            var isFurnace = scene.SceneTypeKey == "gasifier";
+            var name = isFurnace ? $"{asset % 10} 号气化炉" : scene.Reference;
+            setup.Sources.Assets.Add(new(asset, ids[scene.ParentReference!], isFurnace ? $"F-0{asset % 10}" : scene.Reference,
+                name, null, true, null, "site", isFurnace ? "equipment" : "unit"));
+            if (!isFurnace) continue;
+            setup.Sources.Tags.Add(new(1000 + asset, asset, 7, "TT", $"ns=2;s=TT.{asset}", "Double", "Read", "°C", true, "Subscription"));
+            var hazard = new SourceHazard(Guid.NewGuid(), asset, "炉温偏高", null, null, true, true, null, null, null);
+            setup.Sources.HazardDetails.Add(hazard.Id, hazard);
+        }
+        return input with { DraftId = setup.Screen.Draft.DraftId, TemplateRevision = types.Revision };
+    }
+
+    private static ScenePlanInput Edit(ScenePlanInput input, BindingDraft draft) => input with
+    {
+        DraftId = draft.DraftId,
+        Instances = input.Instances.Zip(draft.Bindings.Plan!.Instances,
+            (row, node) => row with { SceneInstanceId = node.SceneInstanceId }).ToArray()
+    };
+
+    private static void BindAll(TestCockpit setup, ScenePlanInput input)
+    {
+        foreach (var row in input.Instances.Where(i => i.SceneTypeKey == "gasifier"))
+            setup.Bindings.Set(row.AssetId!.Value, "GASIFIER_TEMP", 1000 + row.AssetId.Value);
+    }
+
+    private static async Task<BindingVersion> PublishAsync(TestCockpit setup, BindingDraft draft, CancellationToken ct)
+    {
+        var check = await setup.Manager.CheckAsync(setup.Id, draft.DraftId, ct);
+        Assert.Empty(check.Issues);
+        return await setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, check.BindingRevision);
+    }
+
+    [Fact]
+    public async Task Eight_furnaces_use_one_template_and_one_workbook_with_independent_runtime_trend_and_hazards()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var plan = await SiteAsync(setup, ct);
+        var draft = await setup.Manager.SaveScenePlanAsync(setup.Id, plan, ct);
+        var nodes = draft.Bindings.Plan!.Instances;
+        Assert.Equal(15, nodes.Count);
+        Assert.Equal(15, nodes.DistinctBy(n => n.SceneInstanceId).Count());
+        Assert.All(nodes, n => Assert.True(n.InService));
+        Assert.Equal("S0001", nodes[0].SceneKey);
+        var directory = (await setup.Manager.SceneOptionsAsync(setup.Id, ct)).Directory!;
+        var indexed = directory.Single(s => s.NumberLabel == "S0004");
+        Assert.Equal((101, "gasifier", "S0003"), (indexed.TypeNumber, indexed.SceneTypeKey, indexed.ParentSceneKey));
+        var check = await setup.Manager.CheckAsync(setup.Id, draft.DraftId, ct);
+        Assert.False(check.CanPublish);
+        Assert.Equal((15, 8, 0), (check.InServiceCount, check.RequiredPoints, check.BoundPoints));
+        Assert.Equal(8, check.Issues.Count);
+        await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, check.BindingRevision));
+
+        var specs = await setup.Manager.PointRequirementsAsync(setup.Id, ct, draft.DraftId);
+        Assert.Equal(8, specs.Rows.Count);
+        Assert.All(specs.Rows, row =>
+        {
+            Assert.Equal("GASIFIER_TEMP", row.ParameterKey);
+            Assert.Equal("气化炉温度", row.Label);
+            Assert.Equal("°C", row.Unit);
+            Assert.Contains(Assert.Single(row.SceneKeys), row.SceneLabel!);
+        });
+        var bytes = await setup.Manager.ExportImportAsync(setup.Id, ct, draftId: draft.DraftId);
+        using var book = new XLWorkbook(new MemoryStream(bytes));
+        var rows = book.Worksheet("单元参数").RowsUsed().Skip(1).ToArray();
+        Assert.Equal(8, rows.Length);
+        Assert.Equal(8, rows.Select(r => r.Cell(2).GetString()).Distinct().Count());
+        foreach (var row in rows) row.Cell(10).Value = "TT";
+        using var filled = new MemoryStream();
+        book.SaveAs(filled);
+        filled.Position = 0;
+        var preview = await setup.Manager.PreviewImportAsync(setup.Id, filled, ct, draft.DraftId);
+        Assert.All(preview.Rows, row => Assert.Null(row.IssueCode));
+        Assert.Equal(8, preview.Rows.Select(r => r.TargetTagId).Distinct().Count());
+        Assert.Empty((await setup.Queries.RuntimeAsync(setup.Id, ct)).Points);
+        await setup.Manager.ApplyImportAsync(setup.Id, Assert.IsType<Guid>(preview.BatchId), ct);
+        var ready = await setup.Manager.CheckAsync(setup.Id, draft.DraftId, ct);
+        Assert.True(ready.CanPublish);
+        Assert.Equal(8, ready.BoundPoints);
+        Assert.Empty((await setup.Queries.RuntimeAsync(setup.Id, ct)).Points);
+        var stale = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, check.BindingRevision));
+        Assert.Equal(409, stale.StatusCode);
+        var version = await setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, ready.BindingRevision);
+        Assert.Equal(version, await setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, ready.BindingRevision));
+
+        setup.Bindings.ResolvedAssets.Clear();
+        var runtime = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(8, Assert.Single(setup.Bindings.ResolvedAssets).Length);
+        Assert.Empty(runtime.Issues);
+        Assert.Equal(15, runtime.Instances!.Count);
+        Assert.Equal(8, runtime.Points.Count);
+        Assert.Equal(24, runtime.Cards.DistinctBy(c => c.Id).Count());
+        Assert.Equal("S0004", runtime.Cards.Single(c => c.Id == "gasifier-temperature").SceneKey);
+        foreach (var point in runtime.Points)
+            Assert.Equal(1000 + runtime.Scenes.Single(n => n.SceneKey == point.SceneKey).AssetId, point.TagId);
+        var key = runtime.Scenes.Single(s => s.AssetId == 221).SceneKey;
+        var focused = await setup.Queries.RuntimeAsync(setup.Id, ct, key);
+        var current = Assert.Single(focused.Points);
+        Assert.Equal(key, focused.ModelScenes!["R1201"]);
+        Assert.Equal(1221, current.TagId);
+        Assert.Equal(key, focused.Cards.Single(c => c.Id == "gasifier-temperature").SceneKey);
+        Assert.Equal(3, focused.Cards.Count);
+        var to = DateTimeOffset.UtcNow;
+        var query = new HistoryQuery(version.Version, key, "GASIFIER_TEMP", current.ReferenceRevision, to.AddMinutes(-5), to);
+        await setup.Queries.HistoryAsync(setup.Id, query, ct);
+        Assert.Equal(1221, Assert.Single(setup.Sources.LastHistory!.TagIds));
+        var wrong = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Queries.HistoryAsync(setup.Id, query with { SceneKey = "S0004" }, ct));
+        Assert.Equal(409, wrong.StatusCode);
+
+        var unit = runtime.Scenes.Single(s => s.AssetId == 22).SceneKey;
+        var onUnit = await setup.Queries.RuntimeAsync(setup.Id, ct, unit);
+        Assert.Equal(2, onUnit.Points.Count);
+        Assert.DoesNotContain(onUnit.Cards, card => card.Id == "gasifier-temperature");
+        var alarms = await setup.Queries.HazardsAsync(setup.Id, version.Version, unit, ct);
+        Assert.Equal(2, alarms.Items.Count);
+        Assert.Equal([22, 221, 222], setup.Sources.ListedAssets.ToArray().Order());
+        var moved = setup.Sources.Assets.Single(a => a.Id == 221);
+        setup.Sources.Assets.Remove(moved);
+        setup.Sources.Assets.Add(moved with { ParentId = 11 });
+        Assert.Single((await setup.Queries.RuntimeAsync(setup.Id, ct, unit)).Points);
+        Assert.Single((await setup.Queries.HazardsAsync(setup.Id, version.Version, unit, ct)).Items);
+        await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Queries.HistoryAsync(setup.Id, query, ct));
+    }
+
+    [Fact]
+    public async Task Number_stays_with_identity_across_rename_sort_removal_and_revision_restore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(setup, ct);
+        BindAll(setup, input);
+        var first = await setup.Manager.SaveScenePlanAsync(setup.Id, input, ct);
+        var firstVersion = await PublishAsync(setup, first, ct);
+        var edit = Edit(input, first);
+        var rows = edit.Instances.Reverse().Select(n => n.AssetId == 111
+            ? n with { DisplayName = "备用炉", SortOrder = 999 } : n).ToArray();
+        var renamed = await setup.Manager.SaveScenePlanAsync(setup.Id, edit with { Instances = rows }, ct);
+        var original = first.Bindings.Plan!.Instances.Single(n => n.SceneKey == "S0004");
+        var current = renamed.Bindings.Plan!.Instances.Single(n => n.SceneInstanceId == original.SceneInstanceId);
+        Assert.Equal(("S0004", "备用炉", 999), (current.SceneKey, current.DisplayName, current.SortOrder));
+        Assert.Equal("1 号气化炉", (await setup.Queries.RuntimeAsync(setup.Id, ct)).Instances!.Single(n => n.SceneKey == "S0004").DisplayName);
+        Assert.Equal(409, (await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.SaveScenePlanAsync(setup.Id, edit, ct))).StatusCode);
+        var without = rows.Where(n => n.AssetId != 111).ToArray();
+        var removed = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            edit with { DraftId = renamed.DraftId, Instances = without }, ct);
+        var replaced = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            edit with { DraftId = removed.DraftId, Instances = [.. without, input.Instances.Single(n => n.AssetId == 111)] }, ct);
+        Assert.Equal("S0016", replaced.Bindings.Scenes.Single(s => s.AssetId == 111).SceneKey);
+        await PublishAsync(setup, replaced, ct);
+        var restored = await setup.Manager.RestoreAsync(setup.Id, firstVersion.Version, replaced.DraftId, ct);
+        Assert.Equal(16, restored.Bindings.LastSceneNumber);
+        Assert.Equal("S0004", restored.Bindings.Scenes.Single(s => s.AssetId == 111).SceneKey);
+        var repeated = await setup.Manager.SaveScenePlanAsync(setup.Id, input with { DraftId = restored.DraftId }, ct);
+        Assert.Equal(16, repeated.Bindings.LastSceneNumber);
+        var form = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var row = form.Instances.Single(n => n.AssetId == 111);
+        Assert.Equal(("S0004", "S0003", original.SceneInstanceId), (row.Reference, row.ParentReference, row.SceneInstanceId));
+        var dropped = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            form with { Instances = form.Instances.Where(n => n != row).ToArray() }, ct);
+        var again = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            input with { DraftId = dropped.DraftId }, ct);
+        Assert.Equal("S0017", again.Bindings.Scenes.Single(s => s.AssetId == 111).SceneKey);
+        Assert.Equal("S0016", (await setup.Queries.RuntimeAsync(setup.Id, ct)).Scenes.Single(s => s.AssetId == 111).SceneKey);
+    }
+
+    [Fact]
+    public async Task Invalid_trees_draft_overposting_and_implicit_retargeting_cannot_change_an_assignment()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(setup, ct);
+        async Task Invalid(string code, IReadOnlyList<SceneInput> nodes)
+        {
+            var error = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+                setup.Manager.SaveScenePlanAsync(setup.Id, input with { Instances = nodes }, ct));
+            Assert.Contains(error.Issues!, problem => problem.Code == code);
+        }
+        var furnace = input.Instances.Single(n => n.AssetId == 111);
+        var other = input.Instances.Where(n => n != furnace).ToArray();
+        await Invalid("single_factory_required", [.. input.Instances, new("extra", null, "factory")]);
+        await Invalid("invalid_parent", [.. other, furnace with { ParentReference = "plant-1" }]);
+        await Invalid("outside_parent_asset", [.. other, furnace with { ParentReference = "unit-2-1" }]);
+        await Invalid("duplicate_scene_asset", [.. other, furnace with { AssetId = 112 }]);
+        await Invalid("invalid_collection_asset", [.. other, furnace with { CollectionAssetId = 21 }]);
+        await Invalid("duplicate_display_source", input.Instances.Select(n =>
+            n.AssetId == 112 ? n with { DisplaySource = true } : n).ToArray());
+        await Invalid("parent_not_in_service", input.Instances.Select(n =>
+            n.AssetId == 11 ? n with { InService = false } : n).ToArray());
+        await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.SaveScenePlanAsync(
+            setup.Id, input with { Instances = [.. other, furnace with { OptionalParameters = ["TT701103_AI1"] }] }, ct));
+        await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Manager.SaveScenePlanAsync(
+            setup.Id, input with { TemplateRevision = "unknown" }, ct));
+        var saved = await setup.Manager.SaveScenePlanAsync(setup.Id, input, ct);
+        var edit = Edit(input, saved);
+        var swapped = edit.Instances.Select(n => n.AssetId is 111 or 112
+            ? n with { AssetId = n.AssetId == 111 ? 112 : 111 } : n).ToArray();
+        await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.SaveScenePlanAsync(setup.Id, edit with { Instances = swapped }, ct));
+        var kept = await setup.Manager.SaveAsync(setup.Id, saved.DraftId,
+            saved.Bindings with { Plan = null, LastSceneNumber = 0 }, ct);
+        Assert.Equal(15, kept.Bindings.LastSceneNumber);
+        Assert.Equal(15, kept.Bindings.Plan!.Instances.Count);
+    }
+
+    [Fact]
+    public async Task Common_collection_asset_requires_explicit_selection_and_prevents_shared_furnace_measurements()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var site = await SiteAsync(setup, ct);
+        BindAll(setup, site);
+        setup.Sources.Tags.Add(new(728, 11, 5, "TT701103_AI1", "ua-unit", "Double", "Read", "°C", true, "Subscription"));
+        setup.Bindings.Set(111, "GASIFIER_TEMP", 728);
+        var initial = await setup.Manager.SaveScenePlanAsync(setup.Id, site, ct);
+        var blocked = await setup.Manager.CheckAsync(setup.Id, initial.DraftId, ct);
+        Assert.Contains(blocked.Issues, i => i.Code == "unauthorized" && i.Key == "S0004/GASIFIER_TEMP");
+        var edit = Edit(site, initial);
+        var allowed = edit with { Instances = edit.Instances.Select(n => n.AssetId is 111 or 112
+            ? n with { CollectionAssetId = 11 } : n).ToArray() };
+        var saved = await setup.Manager.SaveScenePlanAsync(setup.Id, allowed, ct);
+        var points = await setup.Manager.PointRequirementsAsync(setup.Id, ct, saved.DraftId);
+        var one = points.Rows.Single(r => r.AssetId == 111);
+        var two = points.Rows.Single(r => r.AssetId == 112);
+        Assert.Equal(728, one.CurrentTagId);
+        var rejected = await setup.Manager.PreviewPointAsync(setup.Id,
+            new(two.ReferenceKey, 728, two.CurrentTagId, points.BindingRevision), ct, saved.DraftId);
+        Assert.Null(rejected.BatchId);
+        Assert.Equal("duplicate_equipment_measurement", Assert.Single(rejected.Rows).IssueCode);
+        var foreign = await setup.Manager.PreviewPointAsync(setup.Id,
+            new(two.ReferenceKey, 1221, two.CurrentTagId, points.BindingRevision), ct, saved.DraftId);
+        Assert.Equal("tag_out_of_scope", Assert.Single(foreign.Rows).IssueCode);
+        Assert.Empty(setup.Bindings.Previews);
+
+        var ready = await setup.Manager.CheckAsync(setup.Id, saved.DraftId, ct);
+        Assert.True(ready.CanPublish);
+        setup.Bindings.SourceRevisions[111] = "server-reconfigured";
+        Assert.Equal(409, (await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.ApplyAsync(setup.Id, saved.DraftId, ct, ready.BindingRevision))).StatusCode);
+        var version = await PublishAsync(setup, saved, ct);
+        var runtime = await setup.Queries.RuntimeAsync(setup.Id, ct, "S0004");
+        Assert.Equal(728, Assert.Single(runtime.Points).TagId);
+        Assert.Null(Assert.Single(runtime.Instances!).CollectionAssetId);
+        await setup.Queries.HazardsAsync(setup.Id, version.Version, "S0004", ct);
+        Assert.Equal([111], setup.Sources.ListedAssets.ToArray());
+        setup.Bindings.Set(112, "GASIFIER_TEMP", 728);
+        var duplicate = await setup.Manager.CheckAsync(setup.Id, saved.DraftId, ct);
+        Assert.Equal(2, duplicate.Issues.Count(i => i.Code == "duplicate_equipment_measurement"));
+        var partial = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(6, partial.Points.Count);
+        Assert.Empty((await setup.Queries.RuntimeAsync(setup.Id, ct, "S0004")).Points);
+        var to = DateTimeOffset.UtcNow;
+        var query = new HistoryQuery(version.Version, "S0004", "GASIFIER_TEMP",
+            runtime.Points.Single().ReferenceRevision, to.AddMinutes(-5), to);
+        await Assert.ThrowsAsync<EarlyWarningException>(() => setup.Queries.HistoryAsync(setup.Id, query, ct));
+        Assert.Null(setup.Sources.LastHistory);
+    }
+
+    [Fact]
+    public async Task Original_demo_positions_stay_intact_and_an_unpublished_plan_cannot_take_over_the_screen()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var catalog = Installed();
+        Assert.Equal(10, catalog.Scenes.Count);
+        Assert.Equal(26, catalog.Cards.Count);
+        Assert.Equal(21, catalog.DistinctSources().Count);
+        Assert.Equal(20, catalog.RequireTypes().Types.Count);
+        var typeJson = JsonSerializer.Serialize(catalog.RequireTypes(), JsonSerializerOptions.Web);
+        Assert.DoesNotContain("modelKey", typeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(catalog.RequireTypes().Anchors, a => a.SceneTypeKey == "gasifier" && a.ModelKey == "R1201");
+        Assert.DoesNotContain("R1201", typeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TT701103_AI1", typeJson);
+        await using var setup = await TestCockpit.CreateAsync(catalog: catalog);
+        var site = await SiteAsync(setup, ct);
+        const int shared = 285;
+        setup.Sources.Assets.Add(new(shared, 1, "COLLECTOR", "气化单元采集", null, true, null, "site"));
+        var known = new Dictionary<string, (int Id, string Tag)>
+        {
+            ["GASIFIER_TEMP"] = (728, "TT701103_AI1"),
+            ["OXYGEN_COAL_RATIO"] = (876, "OX_COAL_R1"),
+            ["SYNGAS_OUTPUT"] = (614, "FT701115_AI1")
+        };
+        var i = 0;
+        foreach (var parameter in catalog.RequireTypes().Types.SelectMany(t => t.Parameters))
+        {
+            var key = parameter.ParameterKey;
+            var source = known.GetValueOrDefault(key, (5000 + i, $"TEST_{i}"));
+            setup.Bindings.Parameters[key] = (100 + i++, parameter.Unit);
+            setup.Sources.Tags.Add(new(source.Item1, shared, 5, source.Item2, $"ua-{source.Item1}", "Double", "Read",
+                parameter.Unit, true, "Subscription"));
+            setup.Bindings.Set(shared, key, source.Item1);
+        }
+        var positions = (await setup.Manager.SceneOptionsAsync(setup.Id, ct)).Directory!;
+        Assert.Equal(10, positions.Select(p => p.NumberLabel).Distinct().Count());
+        Assert.Equal("S0003", positions.Single(p => p.SceneKey == "R1201").NumberLabel);
+        var demo = await setup.Manager.SaveAsync(setup.Id, site.DraftId,
+            new(catalog.Scenes.Select(k => new SceneBinding(k, shared, 1)).ToArray(), []), ct);
+        await setup.ApplyAsync(demo.DraftId);
+        var runtime = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Empty(runtime.Issues);
+        Assert.Equal(21, runtime.Points.Count);
+        Assert.Equal(26, runtime.Cards.Count);
+        foreach (var (key, source) in known)
+            Assert.Equal(source.Id, runtime.Points.Single(p => p.ParameterKey == key).TagId);
+        Assert.Equal("R1201", runtime.Cards.Single(c => c.Id == "gasifier-temperature").SceneKey);
+        var requirements = await setup.Manager.PointRequirementsAsync(setup.Id, ct);
+        Assert.Equal("S0003 · R1201", requirements.Rows.Single(r => r.ParameterKey == "GASIFIER_TEMP").SceneLabel);
+        var draft = await setup.Manager.SaveScenePlanAsync(setup.Id, site with { DraftId = demo.DraftId }, ct);
+        Assert.Equal("S0011", draft.Bindings.Plan!.Instances[0].SceneKey);
+        Assert.Equal(21, (await setup.Manager.PointRequirementsAsync(setup.Id, ct)).Rows.Count);
+        Assert.Equal(8, (await setup.Manager.PointRequirementsAsync(setup.Id, ct, draft.DraftId)).Rows.Count);
+        var unchanged = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(runtime.BindingRevision, unchanged.BindingRevision);
+        Assert.Equal(runtime.Points, unchanged.Points);
+    }
+
+    [Fact]
+    public async Task Planned_inventory_detects_accidental_omissions_and_allows_four_of_eight_to_enter_service()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(setup, ct);
+        var rows = input.Instances.Select(n => n.SceneTypeKey switch
+        {
+            // The site has no matching Equipment node for these display groups.
+            "gasification-plant" or "gasification-unit" => n with { AssetId = null },
+            "gasifier" when n.AssetId > 200 => n with { InService = false, ParameterTemplateId = null },
+            _ => n
+        }).ToArray();
+        BindAll(setup, input with { Instances = rows.Where(n => n.InService).ToArray() });
+        var partial = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            input with { Instances = rows.Where(n => n.AssetId != 222).ToArray() }, ct);
+        var missing = await setup.Manager.CheckAsync(setup.Id, partial.DraftId, ct);
+        Assert.False(missing.CanPublish);
+        Assert.Equal("planned_equipment_missing", Assert.Single(missing.Issues).Code);
+        Assert.Equal([222], missing.EquipmentCoverage!.MissingAssetIds);
+        var edit = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var pending = rows.Single(n => n.AssetId == 222) with { ParentReference = edit.Instances[^1].ParentReference };
+        var draft = await setup.Manager.SaveScenePlanAsync(setup.Id,
+            edit with { Instances = [.. edit.Instances, pending], PlannedEquipmentAssetIds = null }, ct);
+        var ready = await setup.Manager.CheckAsync(setup.Id, draft.DraftId, ct);
+        Assert.True(ready.CanPublish);
+        Assert.Equal(4, ready.RequiredPoints);
+        var coverage = ready.EquipmentCoverage!;
+        Assert.Equal((8, 8, 4), (coverage.PlannedCount, coverage.AssignedCount, coverage.InServiceCount));
+        Assert.Equal([211, 212, 221, 222], coverage.NotInServiceAssetIds);
+        await setup.Manager.ApplyAsync(setup.Id, draft.DraftId, ct, ready.BindingRevision);
+        var active = await setup.Queries.RuntimeAsync(setup.Id, ct);
+        Assert.Equal(4, active.Points.Count);
+        Assert.DoesNotContain(active.Scenes, s => s.AssetId > 200);
+
+        var staged = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var next = await setup.Manager.SaveScenePlanAsync(setup.Id, staged with
+        {
+            Instances = staged.Instances.Select(n => n.AssetId == 211
+                ? n with { InService = true, ParameterTemplateId = 1 } : n).ToArray()
+        }, ct);
+        var points = await setup.Manager.PointRequirementsAsync(setup.Id, ct, next.DraftId);
+        Assert.Equal(5, points.Rows.Count);
+        Assert.Equal(4, (await setup.Manager.PointRequirementsAsync(setup.Id, ct)).Rows.Count);
+        var choice = points.Rows.Single(r => r.AssetId == 211);
+        var preview = await setup.Manager.PreviewPointAsync(setup.Id,
+            new(choice.ReferenceKey, 1211, null, points.BindingRevision), ct, next.DraftId);
+        var reloaded = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        await setup.Manager.SaveScenePlanAsync(setup.Id, reloaded, ct);
+        var stale = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.ApplyImportAsync(setup.Id, preview.BatchId!.Value, ct));
+        Assert.Equal(409, stale.StatusCode);
+        Assert.Equal(0, setup.Bindings.ApplyCalls);
+        Assert.Equal(4, (await setup.Queries.RuntimeAsync(setup.Id, ct)).Points.Count);
+    }
+
+    [Fact]
+    public async Task Fixed_positions_allow_a_partial_template_but_in_service_instances_require_every_selected_key()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var json = TemplateJson.Replace("\"sceneKey\": \"T1301\"", "\"sceneKey\": \"R1201\"", StringComparison.Ordinal);
+        await using var demo = await TestCockpit.CreateAsync(json);
+        var draft = await demo.Manager.SaveAsync(demo.Id, demo.Screen.Draft.DraftId, new([new("R1201", 2, 2)], []), ct);
+        await demo.ApplyAsync(draft.DraftId);
+        var partial = await demo.Queries.RuntimeAsync(demo.Id, ct);
+        Assert.Contains(partial.Issues, issue => issue.Code == "parameter_missing");
+
+        await using var site = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(site, ct);
+        BindAll(site, input);
+        site.Bindings.Parameters["CARBON_CONVERSION"] = (13, "%");
+        var selected = await site.Manager.SaveScenePlanAsync(site.Id, input with
+        {
+            Instances = input.Instances.Select(n => n.AssetId == 111
+                ? n with { OptionalParameters = ["CARBON_CONVERSION"] } : n).ToArray()
+        }, ct);
+        var check = await site.Manager.CheckAsync(site.Id, selected.DraftId, ct);
+        Assert.Equal((9, 8), (check.RequiredPoints, check.BoundPoints));
+        Assert.Equal("S0004/CARBON_CONVERSION", Assert.Single(check.Issues).Key);
+        Assert.False(check.CanPublish);
+    }
+}

@@ -4,6 +4,7 @@ import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { pointIdentity, useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
 const bindingLabels: Record<string, string> = {
+  subscription_required: '点位需支持订阅',
   unbound: '待绑定', scene_unbound: '场景待配置', parameter_missing: '参数缺失',
   tag_missing: '点位缺失', tag_inactive: '点位停用', unauthorized: '点位不可用',
   unavailable: '暂不可用',

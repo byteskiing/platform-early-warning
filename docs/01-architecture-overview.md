@@ -122,7 +122,7 @@ Platform.Modules/early-warning/
 2. **补齐交互能力**：
    - **三维视图**　全厂、装置、单元默认显示三维场景。`StageConsoleOverlay` 仅展示层级控制。内部支持 `Process2DMap` 与暂停渲染。
    - **诊断原因**：当前诊断与归档分析记录均只展示 `causes` 的首条原因，演示默认原因也仅为一条；风险、后果和行动建议不截断。
-   - **设备参数卡片 (`EquipmentOpcDrawer`)**：点击 3D 设备（如 `R1201`、`T1301`、`X1301`），在场景右侧展示参数名、实时值、单位和预留趋势图标；不展示资产/介质、剖视控制、质量状态、OPC 点名或历史趋势，卡片不发起历史查询。缺失或不健康的数据展示 `--`。
+   - **设备参数卡片 (`EquipmentOpcDrawer`)**：点击 3D 设备（如 `R1201`、`T1301`、`X1301`），先按运行配置 `modelScenes` 确认投用实例，设备之间不共享详情点。右侧展示实例短号、名称、参数名、实时值、单位和预留趋势图标；不展示资产/介质、剖视控制、质量状态、OPC 点名或历史趋势，卡片不发起历史查询。缺失或不健康的数据展示 `--`。
    - **冗余资产清理**：移除原型中未使用的 `factory-overview.webp` 与 `process-units.png`（约 2.6MB）。
 3. **样式零泄漏约束 (`cockpit.css`)**：
    - 将原 `index.css` 中所有大屏规则重构并严格限定在 `.ew-cockpit-root` 选择器前缀下。
@@ -147,7 +147,8 @@ Platform.Modules/early-warning/
 
 ## 6. 扩展新驾驶舱大屏指南（Vibe Coding）
 
-新增一套厂区大屏无需修改平台框架或构建配置，仅需 3 步：
-1. 在 `frontend/src/screens/<new-screen-id>/` 下创建大屏入口组件（实现 `RegisteredScreenProps`）、`points.ts` 与专属组件/场景目录。
-2. 在 [registry.ts](../frontend/src/screens/registry.ts) 的 `SCREEN_TEMPLATES` 注册表中增加一条 `React.lazy` 映射记录。
-3. 通过 `ScreenListPage`「新建驾驶舱」或后端列表数据关联该 `templateKey`，即可通过 `/early-warning/screens/:screenId` 独立打开。
+驾驶舱入口组件在 `frontend/src/screens/<templateKey>/` 中实现 `RegisteredScreenProps`，并在 [registry.ts](../frontend/src/screens/registry.ts) 懒加载注册。现场详情路由为 `/early-warning/screens/:screenId`。
+
+当前 API 从[模板目录](../backend/EarlyWarning.Application/ScreenTemplateCatalog.cs)加载煤制烯烃。 [画面存储](../backend/EarlyWarning.Infrastructure/Persistence/ScreenStore.cs)使用注入的目录键。[详情入口](../frontend/src/pages/ScreenViewerPage.tsx)仍加载煤制烯烃大屏。仅注册前端组件不足以在现场创建另一种模板的驾驶舱。
+
+[规格 003](../specs/003-code-driven-scenes/spec.md) 将工艺类型与实例分开。类型号、名称、业务参数和父级约束由开发者维护。实例树、设备清单和投用状态由自动化工程师通过[后台流程](../specs/003-code-driven-scenes/quickstart.md)维护。[0802 样板](../resource/0802-demo/README.md)通过模型位置关联已投用实例。单元主值与历史使用对应业务卡片。任意多套装置的交互式选择和多模板选择待实施。

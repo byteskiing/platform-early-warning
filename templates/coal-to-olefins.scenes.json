@@ -1,0 +1,110 @@
+{
+  "templateKey": "coal-to-olefins",
+  "types": [
+    {
+      "typeNumber": 1, "sceneTypeKey": "factory", "name": "全厂", "kind": "factory", "parentTypes": [],
+      "parameters": [
+        { "parameterKey": "FACTORY_TOTAL_LOAD", "name": "全厂综合负荷", "unit": "%", "required": false },
+        { "parameterKey": "FACTORY_HEALTH_INDEX", "name": "全厂健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 10, "sceneTypeKey": "gasification-plant", "name": "气化装置", "kind": "plant", "parentTypes": ["factory"],
+      "parameters": [
+        { "parameterKey": "PLANT_TOTAL_LOAD", "name": "装置负荷", "unit": "%", "required": false },
+        { "parameterKey": "PLANT_HEALTH_INDEX", "name": "装置健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 20, "sceneTypeKey": "coal-grinding-unit", "name": "磨煤单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_COAL_HEALTH_INDEX", "name": "磨煤单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 21, "sceneTypeKey": "slurry-preparation-unit", "name": "制浆单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_SLURRY_HEALTH_INDEX", "name": "制浆单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 22, "sceneTypeKey": "gasification-unit", "name": "气化单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_GAS_HEALTH_INDEX", "name": "气化单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 23, "sceneTypeKey": "flash-unit", "name": "闪蒸单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_FLASH_HEALTH_INDEX", "name": "闪蒸单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 24, "sceneTypeKey": "grey-water-unit", "name": "灰水单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_WATER_HEALTH_INDEX", "name": "灰水单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 25, "sceneTypeKey": "shift-unit", "name": "变换单元", "kind": "unit", "parentTypes": ["gasification-plant"],
+      "parameters": [
+        { "parameterKey": "UNIT_SHIFT_HEALTH_INDEX", "name": "变换单元健康指数", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 101, "sceneTypeKey": "gasifier", "name": "气化炉", "kind": "equipment", "parentTypes": ["gasification-unit"],
+      "parameters": [
+        { "parameterKey": "GASIFIER_TEMP", "name": "气化炉温度", "unit": "°C", "required": true },
+        { "parameterKey": "OXYGEN_COAL_RATIO", "name": "氧煤比", "unit": "Nm³/m³", "required": false },
+        { "parameterKey": "OXYGEN_COAL_RATIO_FORECAST", "name": "氧煤比预测", "unit": "Nm³/m³", "required": false },
+        { "parameterKey": "CARBON_CONVERSION", "name": "碳转化率", "unit": "%", "required": false }
+      ]
+    },
+    {
+      "typeNumber": 102, "sceneTypeKey": "syngas-scrubber", "name": "合成气洗涤塔", "kind": "equipment", "parentTypes": ["gasification-unit"],
+      "parameters": [
+        { "parameterKey": "SYNGAS_OUTPUT", "name": "有效气产量", "unit": "Nm³/h", "required": true }
+      ]
+    },
+    {
+      "typeNumber": 103, "sceneTypeKey": "venturi-scrubber", "name": "文丘里洗涤器", "kind": "equipment", "parentTypes": ["gasification-unit"],
+      "parameters": [
+        { "parameterKey": "VENTURI_DP", "name": "文丘里压差", "unit": "kPa", "required": true }
+      ]
+    },
+    { "typeNumber": 104, "sceneTypeKey": "lock-hopper", "name": "锁斗", "kind": "equipment", "parentTypes": ["gasification-unit"], "parameters": [] },
+    { "typeNumber": 105, "sceneTypeKey": "oxygen-buffer-tank", "name": "氧气缓冲罐", "kind": "equipment", "parentTypes": ["gasification-unit"], "parameters": [] },
+    {
+      "typeNumber": 106, "sceneTypeKey": "slurry-tank", "name": "煤浆搅拌储槽", "kind": "equipment", "parentTypes": ["slurry-preparation-unit"],
+      "parameters": [
+        { "parameterKey": "SLURRY_CONC", "name": "煤浆浓度", "unit": "%", "required": true }
+      ]
+    },
+    {
+      "typeNumber": 107, "sceneTypeKey": "high-pressure-flash-tank", "name": "高压闪蒸罐", "kind": "equipment", "parentTypes": ["flash-unit"],
+      "parameters": [
+        { "parameterKey": "FLASH_HP_PRESSURE", "name": "高压闪蒸压力", "unit": "MPa", "required": true }
+      ]
+    },
+    { "typeNumber": 108, "sceneTypeKey": "low-pressure-flash-tank", "name": "低压闪蒸罐", "kind": "equipment", "parentTypes": ["flash-unit"], "parameters": [] },
+    {
+      "typeNumber": 109, "sceneTypeKey": "clarifier", "name": "灰水澄清浓缩槽", "kind": "equipment", "parentTypes": ["grey-water-unit"],
+      "parameters": [
+        { "parameterKey": "CLARIFIER_TURBIDITY", "name": "澄清槽浊度", "unit": "mg/L", "required": true }
+      ]
+    },
+    { "typeNumber": 110, "sceneTypeKey": "deaeration-buffer-tank", "name": "灰水除氧缓冲槽", "kind": "equipment", "parentTypes": ["grey-water-unit"], "parameters": [] },
+    {
+      "typeNumber": 111, "sceneTypeKey": "mill", "name": "磨机", "kind": "equipment", "parentTypes": ["coal-grinding-unit"],
+      "parameters": [
+        { "parameterKey": "MILL_LOAD_CURRENT", "name": "球磨机电流", "unit": "A", "required": true }
+      ]
+    },
+    {
+      "typeNumber": 112, "sceneTypeKey": "shift-reactor", "name": "变换炉", "kind": "equipment", "parentTypes": ["shift-unit"],
+      "parameters": [
+        { "parameterKey": "SHIFT_BED_TEMP", "name": "变换炉床层温度", "unit": "°C", "required": true }
+      ]
+    }
+  ]
+}

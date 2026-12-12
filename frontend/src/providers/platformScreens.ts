@@ -2,6 +2,7 @@ import {
   BindingsClient,
   ScreensClient,
   SwaggerException,
+  type BindingDraft,
   type BindingImportPreview,
   type BindingImportReceipt,
 } from './generated/early-warning-api-client';
@@ -18,15 +19,48 @@ export function platformBindings(request: typeof fetch = platformFetch) {
   return new BindingsClient(getGatewayUrl(), { fetch: request });
 }
 
-export async function publishPlatformScreen(screenId: string, request?: typeof fetch): Promise<number> {
-  const client = platformBindings(request);
-  const draft = await client.draftGET(screenId);
+export const SCENE_ISSUES: Record<string, string> = {
+  subscription_required: '请在设备管理中启用点位订阅，或更换点位',
+  parameter_missing: '模板缺少本次投用参数',
+  unbound: '尚未绑定点位',
+  duplicate_equipment_measurement: '多个设备使用同一测量点',
+  engineering_unit_mismatch: '工程单位不一致',
+  data_type_mismatch: '点位数据类型不匹配',
+  planned_equipment_missing: '计划中的设备尚未配置',
+  equipment_outside_plan: '设备未纳入计划',
+  template_unavailable: '参数模板不存在或已停用',
+  template_asset_type_mismatch: '参数模板与设备类型不匹配',
+  template_parameters_missing: '参数模板缺少此场景使用的参数',
+  invalid_or_duplicate_scene: '请选择有效的场景资产和参数模板',
+  invalid_or_duplicate_hazard: '已有隐患引用，请保留对应的场景资产',
+  scene_required: '至少配置一个场景',
+  hazard_unavailable: '已关联的隐患不可用',
+  not_found: '参数模板不可用',
+  access_denied: '无权读取参数模板或关联对象',
+  upstream_unavailable: '暂时无法读取上游配置',
+};
+
+export async function publishCheckedDraft(client: BindingsClient, screenId: string, draft: BindingDraft): Promise<number> {
   if (!draft?.draftId) throw new Error('未找到驾驶舱场景草稿');
   if (!draft.bindings?.scenes?.length) throw new Error('请先配置至少一个场景再发布');
-
-  const published = await client.apply(screenId, { draftId: draft.draftId });
+  const reference = { draftId: draft.draftId };
+  let revision: string | undefined;
+  if (draft.bindings.plan) {
+    const check = await client.check(screenId, reference);
+    if (!check?.canPublish || !check.bindingRevision || check.draftId !== draft.draftId) {
+      throw new Error(check?.issues?.map(({ key, code }) => [key, SCENE_ISSUES[code ?? ''] ?? code].filter(Boolean).join(' · '))
+        .join('，') || '请重新核对场景与点位');
+    }
+    revision = check.bindingRevision;
+  }
+  const published = await client.apply(screenId, { ...reference, bindingRevision: revision });
   if (published?.version == null) throw new Error('未收到发布版本，请重试');
   return published.version;
+}
+
+export async function publishPlatformScreen(screenId: string, request?: typeof fetch): Promise<number> {
+  const client = platformBindings(request);
+  return publishCheckedDraft(client, screenId, await client.draftGET(screenId));
 }
 
 /** Raw binary download of the OPC import workbook (the typed client returns text). */

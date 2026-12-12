@@ -14,6 +14,14 @@ public static class HazardProjection
     public static IReadOnlyDictionary<int, string> SceneAssets(
         ScreenTemplateCatalog template, PublishedBindings published, AssetCatalog assets, string? selectedSceneKey)
     {
+        if (published.Bindings.Plan is { } plan)
+        {
+            var keys = SceneTree.Select(plan, selectedSceneKey).Select(n => n.SceneKey).ToHashSet(StringComparer.Ordinal);
+            keys.ExceptWith(SceneTree.Unavailable(published.Bindings, assets));
+            return published.Bindings.Scenes
+                .Where(s => keys.Contains(s.SceneKey))
+                .ToDictionary(s => s.AssetId, s => s.SceneKey);
+        }
         var selected = selectedSceneKey is null ? null
             : published.Bindings.Scenes.FirstOrDefault(scene => scene.SceneKey == selectedSceneKey)
               ?? throw EarlyWarningException.Missing("The selected scene is not bound.");

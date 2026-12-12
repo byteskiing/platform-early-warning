@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using EarlyWarning.Application;
 using EarlyWarning.Domain;
 using EarlyWarning.Infrastructure.Import;
@@ -32,7 +34,56 @@ public sealed class BindingsController(
 
     [HttpPost("apply")]
     public Task<BindingVersion> Apply(Guid id, DraftReference draft, CancellationToken ct) =>
-        bindings.ApplyAsync(id, draft.DraftId, ct);
+        bindings.ApplyAsync(id, draft.DraftId, ct, draft.BindingRevision);
+
+    [HttpGet("scene-types")]
+    public Task<SceneTypeCatalog> SceneTypes(Guid id, CancellationToken ct) =>
+        bindings.SceneTypesAsync(id, ct);
+
+    [HttpGet("scene-plan", Name = nameof(EditScenePlan))]
+    public Task<ScenePlanInput> EditScenePlan(Guid id, CancellationToken ct) =>
+        bindings.GetScenePlanAsync(id, ct);
+
+    /// <summary>Replaces the draft hierarchy and assignments. Omitted rows are removed from this draft.</summary>
+    [HttpPut("scene-plan")]
+    public Task<BindingDraft> SaveScenePlan(Guid id,
+        [FromBody, Required] ScenePlanInput input, CancellationToken ct) =>
+        bindings.SaveScenePlanAsync(id, input, ct);
+
+    [HttpPost("check")]
+    public Task<SceneCheck> Check(Guid id,
+        [FromBody, Required] DraftReference draft, CancellationToken ct) =>
+        bindings.CheckAsync(id, draft.DraftId, ct);
+
+    [HttpGet("draft/{draftId:guid}/opc-bindings/requirements", Name = nameof(DraftRequirements))]
+    public Task<PointRequirements> DraftRequirements(Guid id, Guid draftId, CancellationToken ct) =>
+        bindings.PointRequirementsAsync(id, ct, draftId);
+
+    [HttpGet("draft/{draftId:guid}/opc-bindings/options/{referenceKey}/tags", Name = nameof(DraftPointTags))]
+    public Task<IReadOnlyList<PointTagChoice>> DraftPointTags(Guid id, Guid draftId, string referenceKey,
+        [FromQuery, Description("Filter authorized candidate tags by name.")] string? query, CancellationToken ct) =>
+        bindings.PointTagsAsync(id, referenceKey, query, ct, draftId);
+
+    [HttpPost("draft/{draftId:guid}/opc-bindings/preview-point", Name = nameof(PreviewDraftPoint))]
+    public Task<BindingImportPreview> PreviewDraftPoint(Guid id, Guid draftId,
+        [FromBody, Required] PointBindingInput input, CancellationToken ct) =>
+        bindings.PreviewPointAsync(id, input, ct, draftId);
+
+    [HttpGet("draft/{draftId:guid}/opc-bindings/template", Name = nameof(DraftTemplate))]
+    [Produces(Xlsx)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<FileContentResult> DraftTemplate(Guid id, Guid draftId,
+        [FromQuery(Name = "referenceKey"), Description("Selected draft references. Omit to export all points.")]
+        string[]? referenceKeys, CancellationToken ct) =>
+        File(await bindings.ExportImportAsync(id, ct, referenceKeys, draftId), Xlsx, $"draft-{draftId:N}.xlsx");
+
+    [HttpPost("draft/{draftId:guid}/opc-bindings/preview", Name = nameof(PreviewDraft))]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(BindingWorkbook.MaximumUploadBytes + 16384)]
+    [RequestFormLimits(MultipartBodyLengthLimit = BindingWorkbook.MaximumUploadBytes + 16384)]
+    public Task<BindingImportPreview> PreviewDraft(Guid id, Guid draftId,
+        [Description("Completed draft parameter workbook.")] IFormFile file, CancellationToken ct) =>
+        PreviewWorkbookAsync(id, file, draftId, ct);
 
     [HttpGet("versions")]
     public Task<IReadOnlyList<BindingVersion>> Versions(Guid id, CancellationToken ct) =>
@@ -93,12 +144,15 @@ public sealed class BindingsController(
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(BindingWorkbook.MaximumUploadBytes + 16384)]
     [RequestFormLimits(MultipartBodyLengthLimit = BindingWorkbook.MaximumUploadBytes + 16384)]
-    public async Task<BindingImportPreview> Preview(Guid id, IFormFile file, CancellationToken ct)
+    public Task<BindingImportPreview> Preview(Guid id, IFormFile file, CancellationToken ct) =>
+        PreviewWorkbookAsync(id, file, null, ct);
+
+    private async Task<BindingImportPreview> PreviewWorkbookAsync(Guid id, IFormFile file, Guid? draftId, CancellationToken ct)
     {
         if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
             throw EarlyWarningException.Invalid("Only .xlsx binding workbooks are accepted.");
         await using var stream = file.OpenReadStream();
-        return await bindings.PreviewImportAsync(id, stream, ct);
+        return await bindings.PreviewImportAsync(id, stream, ct, draftId);
     }
 
     /// <summary>Applies a staged batch: re-checks the screen version, then Equipment commits all rows atomically.</summary>
@@ -129,6 +183,6 @@ public sealed class BindingsController(
     }
 }
 
-public sealed record DraftReference(Guid DraftId);
+public sealed record DraftReference(Guid DraftId, string? BindingRevision = null);
 public sealed record BatchReference(Guid BatchId);
 public sealed record HazardChoice(Guid HazardId, string Name, string? Code, bool IsEnabled);

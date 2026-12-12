@@ -1,0 +1,22 @@
+{
+  "draftId": "00000000-0000-0000-0000-000000000000",
+  "templateRevision": "<scene-types.revision>",
+  "plannedEquipmentAssetIds": [111, 112, 121, 122, 211, 212, 221, 222],
+  "instances": [
+    { "reference": "factory", "parentReference": null, "sceneTypeKey": "factory", "assetId": 1 },
+    { "reference": "plant-1", "parentReference": "factory", "sceneTypeKey": "gasification-plant", "assetId": 10 },
+    { "reference": "unit-1-1", "parentReference": "plant-1", "sceneTypeKey": "gasification-unit", "assetId": 11 },
+    { "reference": "furnace-1-1-1", "parentReference": "unit-1-1", "sceneTypeKey": "gasifier", "assetId": 111, "parameterTemplateId": 1, "displaySource": true },
+    { "reference": "furnace-1-1-2", "parentReference": "unit-1-1", "sceneTypeKey": "gasifier", "assetId": 112, "parameterTemplateId": 1 },
+    { "reference": "unit-1-2", "parentReference": "plant-1", "sceneTypeKey": "gasification-unit", "assetId": 12 },
+    { "reference": "furnace-1-2-1", "parentReference": "unit-1-2", "sceneTypeKey": "gasifier", "assetId": 121, "parameterTemplateId": 1 },
+    { "reference": "furnace-1-2-2", "parentReference": "unit-1-2", "sceneTypeKey": "gasifier", "assetId": 122, "parameterTemplateId": 1 },
+    { "reference": "plant-2", "parentReference": "factory", "sceneTypeKey": "gasification-plant", "assetId": 20 },
+    { "reference": "unit-2-1", "parentReference": "plant-2", "sceneTypeKey": "gasification-unit", "assetId": 21 },
+    { "reference": "furnace-2-1-1", "parentReference": "unit-2-1", "sceneTypeKey": "gasifier", "assetId": 211, "parameterTemplateId": 1 },
+    { "reference": "furnace-2-1-2", "parentReference": "unit-2-1", "sceneTypeKey": "gasifier", "assetId": 212, "parameterTemplateId": 1 },
+    { "reference": "unit-2-2", "parentReference": "plant-2", "sceneTypeKey": "gasification-unit", "assetId": 22 },
+    { "reference": "furnace-2-2-1", "parentReference": "unit-2-2", "sceneTypeKey": "gasifier", "assetId": 221, "parameterTemplateId": 1 },
+    { "reference": "furnace-2-2-2", "parentReference": "unit-2-2", "sceneTypeKey": "gasifier", "assetId": 222, "parameterTemplateId": 1 }
+  ]
+}

@@ -39,13 +39,18 @@
 
 ## 设计文档索引
 
+新驾驶舱和多套同型装置见 [003 代码驱动的驾驶舱与多实例场景](specs/003-code-driven-scenes/spec.md)。开发者维护类型、业务参数和画面代码，自动化工程师按[多设备建站流程](specs/003-code-driven-scenes/quickstart.md)建立资产、模板、实例、点位和投用清单。
+
+[0802 Demo 操作手册](resource/0802-demo/README.md)记录本机样板的准备、检查、发布和回退。原大屏布局与模型沿用。22 个实例覆盖 14 台设备，首批投用气化炉和洗涤塔。平台配置启用 3 个有采集依据的点，独立 Mock 展示 21 项。[核验记录](specs/003-code-driven-scenes/validation/0802.md)区分了绑定通过和现场实测。
+
 | 文档 | 内容摘要 |
 | --- | --- |
 | [01-architecture-overview.md](docs/01-architecture-overview.md) | 模块总体架构、目录结构、Figma 拆解组件化、CSS 作用域收敛、静态不变量与新大屏注册规范 |
-| [02-data-contracts-and-opc-integration.md](docs/02-data-contracts-and-opc-integration.md) | 数据源契约（对齐 `OPC.Shared/TagValue.cs`）、逐点来源、`points.ts` 原生绑定、500ms 双缓冲与故障隔离 |
+| [02-data-contracts-and-opc-integration.md](docs/02-data-contracts-and-opc-integration.md) | 数据源契约（对齐 `OPC.Shared/TagValue.cs`）、逐点来源、模型位置与实例选择、500ms 双缓冲与故障隔离 |
 | [03-mock-server-and-local-dev.md](docs/03-mock-server-and-local-dev.md) | Node ESM `mock-server` 架构、HTTP 与 SignalR WebSocket 接口表、Rsbuild 代理及故障注入测试指南 |
 | [04-3d-engine-and-performance.md](docs/04-3d-engine-and-performance.md) | 原生 Three.js 场景拆解地图、`ITwinSceneController` 双向联动、P0 性能优化策略与显存生命周期管理 |
 | [05-platform-infra-and-module-integration.md](docs/05-platform-infra-and-module-integration.md) | Shell 入口、IIS 部署、静默会话与数据源切换 |
 | [06-data-source-inventory-and-platform-api-extension.md](docs/06-data-source-inventory-and-platform-api-extension.md) | 当前数据源清单、未接入的平台数据，以及接入平台 API 的契约扩展预案（待落地） |
 | [07-unified-opc-parameter-bindings.md](docs/07-unified-opc-parameter-bindings.md) | 统一 OPC 参数绑定方案，涵盖前端声明、自动导表、Equipment 绑定和验收 |
+| [08-scene-asset-binding-current-state.md](docs/08-scene-asset-binding-current-state.md) | 场景、业务资产、采集归属和设备投用状态 |
 | [SDD 规格目录](specs/README.md) | 按功能记录需求、实施计划、契约、任务和验收 |

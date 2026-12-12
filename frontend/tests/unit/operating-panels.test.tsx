@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { TagValueDto, WarningEventDto } from '@/contracts/data-source.contract';
 import { runtimePointRows } from '@/providers/screenRuntime';
-import { activeHazardsByUnit } from '@/screens/coal-to-olefins/hazardSelection';
+import { activeHazardsByUnit, projectModelWarnings } from '@/screens/coal-to-olefins/hazardSelection';
+import { EquipmentOpcDrawer } from '@/screens/coal-to-olefins/components/EquipmentOpcDrawer';
 import { LeftOperationsPanel } from '@/screens/coal-to-olefins/components/LeftOperationsPanel';
 import { useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
 
@@ -16,13 +17,118 @@ vi.mock('@/stores/earlyWarningStore', async (importOriginal) => {
   ) };
 });
 
+describe('Instance-scoped equipment display', () => {
+  const view: ScreenRuntimeState = {
+    screenId: 'site', name: '0802', activeVersion: 2, templateRevision: 'demo',
+    modelScenes: { R1201: 'S0019', V1303: 'S0027' },
+    sceneNames: { S0019: '一号气化炉', S0027: '高压闪蒸罐' },
+    cards: [
+      { id: 'gasifier-temperature', sceneKey: 'S0019', parameterKey: 'GASIFIER_TEMP', kind: 'number', region: 'unit-parameters' },
+      { id: 'flash-pressure', sceneKey: 'S0027', parameterKey: 'FLASH_HP_PRESSURE', kind: 'number', region: 'equipment-details' },
+    ],
+    points: [
+      { sceneKey: 'S0019', parameterKey: 'GASIFIER_TEMP', tagId: 728, label: '真实炉温', bindingStatus: 'bound', referenceRevision: 'a' },
+      { sceneKey: 'S0027', parameterKey: 'FLASH_HP_PRESSURE', tagId: 555, label: '高压罐压力', bindingStatus: 'bound', referenceRevision: 'b' },
+    ],
+    issues: [],
+  };
+
+  it('keeps the original model pick while using the correct instance for the drawer and hazard', () => {
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(view);
+    try {
+      const drawer = (model: string) => renderToStaticMarkup(
+        <EquipmentOpcDrawer equipCode={model} points={runtimePointRows(view)} onClose={() => undefined} />,
+      );
+      expect(drawer('R1201')).toContain('真实炉温');
+      expect(drawer('R1201')).toContain('S0019 · 一号气化炉');
+      expect(drawer('V1303')).toContain('高压罐压力');
+      for (const model of ['V1207A', 'V1207B', 'V1210', 'V1305', 'V1309', 'R-03']) {
+        expect(drawer(model)).toContain('暂无已声明点位');
+      }
+      const warning: WarningEventDto = {
+        id: 'a', code: 'h', title: '温度高', status: 'active', unitId: '', unitName: '', equipCode: 'S0019',
+        time: '', durationSec: 0, summary: '', riskStatement: '', causes: [], consequences: [], actions: [],
+      };
+      const projected = projectModelWarnings([warning], view.modelScenes, view.sceneNames);
+      expect(activeHazardsByUnit(projected).get('gas')?.[0]).toMatchObject({ equipCode: 'R1201', unitName: '一号气化炉' });
+      expect(warning.equipCode).toBe('S0019');
+      expect(runtimePointRows(view)[0].equipCode).toBe('S0019');
+    } finally {
+      store.setRuntimeConfig(null);
+    }
+  });
+
+  it('clears an open device when its unit, screen or model assignment changes', () => {
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(view);
+    try {
+      store.setSelectedUnit('gas');
+      store.setSelectedEquipCode('R1201');
+      store.setRuntimeConfig({ ...view });
+      expect(useEarlyWarningStore.getState().selectedEquipCode).toBe('R1201');
+      store.setSelectedUnit('flash');
+      expect(useEarlyWarningStore.getState().selectedEquipCode).toBeNull();
+      store.setSelectedEquipCode('V1303');
+      store.setRuntimeConfig({ ...view, modelScenes: { V1303: 'S0044' } });
+      expect(useEarlyWarningStore.getState().selectedEquipCode).toBeNull();
+      store.setSelectedEquipCode('V1303');
+      store.setRuntimeConfig({ ...view, screenId: 'other' });
+      expect(useEarlyWarningStore.getState().selectedEquipCode).toBeNull();
+    } finally {
+      store.setRuntimeConfig(null);
+      store.setSelectedUnit('gas');
+    }
+  });
+
+  it('never shows gasifier readings on the flash page and keeps uncommissioned plant rows', () => {
+    const client = new QueryClient();
+    const store = useEarlyWarningStore.getState();
+    const screen: ScreenRuntimeState = {
+      ...view,
+      cards: view.cards.map((card) => card.id === 'flash-pressure' ? { ...card, id: 'flash-hp-pressure' } : card),
+      points: view.points.map((point) => ({ ...point, serverId: 11, source: 'real' })),
+    };
+    const timestamp = new Date().toISOString();
+    store.setRuntimeConfig(screen);
+    store.applyOpcBatch({
+      tags: screen.points.map(({ tagId }) => ({
+        tagId: tagId!, address: 'tag', value: tagId === 728 ? 1337 : 3.5, quality: 'Good', statusCode: 0,
+        telemetrySequence: 1, sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 20,
+      })),
+      connectionStates: [{ serverId: 11, serverName: 'unit test', isConnected: true, timestamp }], receivedAt: Date.now(),
+    });
+    try {
+      const render = (level: 'unit' | 'plant') => renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LeftOperationsPanel level={level} unitTitle="闪蒸单元总览" selectedUnit="flash" onSelectUnit={() => undefined}
+            activeByUnit={new Map()} warnings={[]} demoWarning={false} points={runtimePointRows(screen)} />
+        </QueryClientProvider>,
+      );
+      const unit = render('unit');
+      expect(unit).toContain('高压闪蒸压力');
+      expect(unit).toContain('aria-label="3.5"');
+      expect(unit).not.toContain('氧煤比');
+      expect(unit).not.toContain('1,337');
+      expect(unit).not.toContain('偏高');
+      const plant = render('plant');
+      expect(plant).toContain('data-testid="mill-load-current"');
+      expect(plant).toContain('data-testid="plant-carbon-conversion"');
+      expect(plant).not.toContain('1,337');
+    } finally {
+      store.setRuntimeConfig(null);
+      client.clear();
+    }
+  });
+});
+
 describe('Original gasifier temperature panel', () => {
   const client = new QueryClient();
   function render(tagId: number, value: number, quality: TagValueDto['quality'] = 'Good', connected = true, warning?: WarningEventDto): string {
     const runtime: ScreenRuntimeState = {
       screenId: 'site-screen', name: '气化装置', activeVersion: 1, templateRevision: 'template',
       cards: [{
-        id: warning ? 'r1201-oxygen-coal-ratio' : 'gasifier-temperature', region: 'unit-parameters', kind: 'number', fractionDigits: 0,
+        id: warning ? 'gasifier-oxygen-coal-ratio' : 'gasifier-temperature', region: 'unit-parameters', kind: 'number', fractionDigits: 0,
         sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP',
       }],
       points: [{
@@ -68,6 +174,9 @@ describe('Original gasifier temperature panel', () => {
     const after = render(8802, 1375);
     expect(after).toContain('data-testid="gasifier-temperature"');
     expect(after).toContain('1,375');
+    expect(after).toContain('煤浆浓度');
+    expect(after).toContain('data-testid="scrubber-syngas-output"');
+    expect(after).toContain('暂不可用');
     expect(after).not.toContain('1,337');
   });
   it('shows source quality and connection faults instead of a cached temperature', () => {
