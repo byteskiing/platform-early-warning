@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { platformFetch } from '@/providers/platformSession';
-import { platformBindings, publishPlatformScreen } from '@/providers/platformScreens';
+import { platformBindings, publishPlatformScreen, saveSceneCommission } from '@/providers/platformScreens';
 
 vi.mock('@/providers/platformSession', () => ({ platformFetch: vi.fn() }));
 
@@ -83,5 +83,59 @@ describe('publishPlatformScreen', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(injected).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('saveSceneCommission', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
+
+  const plan = {
+    draftId,
+    templateRevision: 'rev-1',
+    plannedEquipmentAssetIds: [286],
+    instances: [
+      { reference: 'S0019', parentReference: 'S0015', sceneTypeKey: 'gasifier', assetId: 286, parameterTemplateId: 2, sceneInstanceId: 'id-19', sortOrder: 8, inService: true, optionalParameters: [] },
+      { reference: 'S0021', parentReference: 'S0015', sceneTypeKey: 'venturi-scrubber', assetId: 303, parameterTemplateId: 4, sceneInstanceId: 'id-21', sortOrder: 10, inService: false, optionalParameters: [] },
+    ],
+  };
+
+  it('round-trips the plan flipping only the target instance inService/optionalParameters', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(plan))
+      .mockResolvedValueOnce(Response.json({ draftId: 'fresh-draft', bindings: { scenes: [] } }));
+
+    await saveSceneCommission(screenId, 'S0021', { inService: true, optionalParameters: ['VENTURI_DP'] });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, `${bindingsPath}/scene-plan`, expect.objectContaining({ method: 'GET' }));
+    const put = fetchMock.mock.calls[1];
+    expect(put[0]).toBe(`${bindingsPath}/scene-plan`);
+    expect((put[1] as RequestInit).method).toBe('PUT');
+    const body = JSON.parse((put[1] as RequestInit).body as string);
+    expect(body.draftId).toBe(draftId);
+    expect(body.templateRevision).toBe('rev-1');
+    expect(body.plannedEquipmentAssetIds).toEqual([286]);
+    const untouched = body.instances.find((item: { reference: string }) => item.reference === 'S0019');
+    const changed = body.instances.find((item: { reference: string }) => item.reference === 'S0021');
+    expect(untouched.inService).toBe(true);
+    expect(untouched.sceneInstanceId).toBe('id-19');
+    expect(changed.inService).toBe(true);
+    expect(changed.optionalParameters).toEqual(['VENTURI_DP']);
+    expect(changed.sceneInstanceId).toBe('id-21');
+    expect(changed.assetId).toBe(303);
+  });
+
+  it('refuses to write when the scene is not in the current plan', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({
+      draftId, templateRevision: 'rev-1', instances: [plan.instances[0]],
+    }));
+    await expect(saveSceneCommission(screenId, 'S0099', { inService: true })).rejects.toThrow('S0099');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to write when no scene plan exists yet', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ draftId, templateRevision: 'rev-1', instances: [] }));
+    await expect(saveSceneCommission(screenId, 'S0019', { inService: true })).rejects.toThrow('尚未建立场景计划');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

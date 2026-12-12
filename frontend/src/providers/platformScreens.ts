@@ -63,6 +63,36 @@ export async function publishPlatformScreen(screenId: string, request?: typeof f
   return publishCheckedDraft(client, screenId, await client.draftGET(screenId));
 }
 
+/**
+ * Commission one scene instance: round-trip the whole scene plan and flip only its
+ * inService / optionalParameters. The PUT body is strict (unknown members rejected),
+ * so every other SceneInput field is carried over verbatim from GET scene-plan and
+ * retained instances keep their sceneInstanceId / scene number. Returns the fresh
+ * draft — the draftId rotates on every plan write. Publishing stays a separate step.
+ */
+export async function saveSceneCommission(
+  screenId: string,
+  sceneKey: string,
+  changes: { inService?: boolean; optionalParameters?: string[] },
+  request?: typeof fetch,
+): Promise<BindingDraft> {
+  const client = platformBindings(request);
+  const plan = await client.editScenePlan(screenId);
+  const current = plan?.instances;
+  if (!current?.length) throw new Error('尚未建立场景计划，无法投用实例');
+  if (!current.some((instance) => instance.reference === sceneKey)) {
+    throw new Error(`场景 ${sceneKey} 不在当前计划中，请刷新后重试`);
+  }
+  const instances = current.map((instance) => {
+    if (instance.reference !== sceneKey) return instance;
+    const next = { ...instance };
+    if (changes.inService !== undefined) next.inService = changes.inService;
+    if (changes.optionalParameters !== undefined) next.optionalParameters = changes.optionalParameters;
+    return next;
+  });
+  return client.scenePlan(screenId, { ...plan, instances });
+}
+
 /** Raw binary download of the OPC import workbook (the typed client returns text). */
 export function downloadBindingTemplate(
   screenId: string,

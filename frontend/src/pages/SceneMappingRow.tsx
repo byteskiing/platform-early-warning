@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Autocomplete, Box, Button, MenuItem, Stack, TableCell, TableRow, TextField, Typography } from '@mui/material';
+import { Autocomplete, Box, Button, MenuItem, Stack, TableCell, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import type {
   AssetChoice, EquipmentParameterTemplate, ImportRequirement, SceneBinding, SceneDirectoryEntry,
 } from '../providers/generated/early-warning-api-client';
@@ -26,11 +26,13 @@ interface Props {
   onEdit: () => void;
   onViewPoints?: () => void;
   onOpenCatalog: () => void;
+  onCommission?: () => void;
+  commissionDisabled?: boolean;
 }
 
 export function SceneMappingRow({
   screenId, request, sceneKey, binding, instance, assets, templates, requirements, editing: requested, highlighted, publishing, dirty,
-  onUpdate, onEdit, onViewPoints, onOpenCatalog,
+  onUpdate, onEdit, onViewPoints, onOpenCatalog, onCommission, commissionDisabled,
 }: Props) {
   const editable = !instance || Boolean(binding?.assetId && binding.parameterTemplateId);
   const editing = requested && editable;
@@ -145,6 +147,13 @@ export function SceneMappingRow({
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{stats?.bound != null ? stats.bound + ' / ' + stats.covered : '—'}</TableCell>
       <TableCell align="right">
         <Stack alignItems="flex-end">
+          {instance && onCommission && (
+            <Tooltip title={commissionDisabled ? '先保存或放弃资产/模板修改，再配置投用' : ''}>
+              <span>
+                <Button size="small" disabled={commissionDisabled || publishing} onClick={onCommission}>投用与参数</Button>
+              </span>
+            </Tooltip>
+          )}
           {!editing && editable && <Button size="small" disabled={publishing} onClick={onEdit}>
             {stats?.missing.length ? '更换模板' : binding ? '编辑映射' : '配置场景'}
           </Button>}

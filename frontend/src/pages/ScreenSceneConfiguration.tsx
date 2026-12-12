@@ -7,6 +7,7 @@ import {
 import { platformBindings, publishCheckedDraft, SCENE_ISSUES, screenRequestError } from '../providers/platformScreens';
 import type { BindingDraft, ImportRequirement, SceneBinding } from '../providers/generated/early-warning-api-client';
 import { SceneMappingRow } from './SceneMappingRow';
+import { SceneCommissionDialog } from './SceneCommissionDialog';
 
 interface ScreenSceneConfigurationProps {
   screenId: string;
@@ -48,6 +49,7 @@ function SceneConfigurationForm({
   });
   const [edits, setEdits] = useState(() => queryClient.getQueryData<SceneEdits>(['early-warning-scene-edits', screenId]));
   const [editingScene, setEditingScene] = useState<string | undefined>(highlightScene);
+  const [commissionScene, setCommissionScene] = useState<string | undefined>();
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string>();
   const catalogOpened = useRef(false);
@@ -106,6 +108,18 @@ function SceneConfigurationForm({
     ? unmapped.has(key) : !existing.some((row) => row.sceneKey === key && row.assetId && row.parameterTemplateId)) : scenes;
   const autoEdit = !plan && (!existing.length || unmappedOnly);
   const mapped = selected.filter((row) => row.assetId && (plan || row.parameterTemplateId)).length;
+  const commissionInstance = commissionScene && plan
+    ? plan.instances?.find((item) => item.sceneKey === commissionScene)
+    : undefined;
+  const commissionBinding = commissionScene
+    ? selected.find((row) => row.sceneKey === commissionScene)
+    : undefined;
+  const commissionAsset = commissionBinding
+    ? (options.assets ?? []).find((item) => item.id === commissionBinding.assetId)
+    : undefined;
+  const commissionTemplate = commissionBinding
+    ? (options.templates ?? []).find((item) => item.id === commissionBinding.parameterTemplateId)
+    : undefined;
 
   function update(sceneKey: string, assetId: number | null, parameterTemplateId: number | null) {
     setError(undefined);
@@ -220,6 +234,8 @@ function SceneConfigurationForm({
               onEdit={() => setEditingScene(sceneKey)}
               onViewPoints={onViewPoints && (() => onViewPoints(sceneKey))}
               onOpenCatalog={() => { catalogOpened.current = true; }}
+              onCommission={() => setCommissionScene(sceneKey)}
+              commissionDisabled={dirty}
             />)}
             {!visible.length && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4 }}>
               {unmappedOnly ? '全部场景均已映射' : '当前驾驶舱暂无场景'}
@@ -227,6 +243,25 @@ function SceneConfigurationForm({
           </TableBody>
         </Table>
       </TableContainer>
+      {commissionScene && commissionInstance && (
+        <SceneCommissionDialog
+          screenId={screenId}
+          request={request}
+          instance={commissionInstance}
+          assetLabel={commissionAsset && [commissionAsset.name, commissionAsset.path !== commissionAsset.name && commissionAsset.path]
+            .filter(Boolean).join(' · ')}
+          templateLabel={commissionTemplate?.name}
+          onClose={() => setCommissionScene(undefined)}
+          onSaved={() => {
+            setCommissionScene(undefined);
+            void Promise.all([
+              queryClient.invalidateQueries({ queryKey: configKey }),
+              queryClient.invalidateQueries({ queryKey: ['early-warning-binding-requirements', screenId] }),
+              queryClient.invalidateQueries({ queryKey: ['early-warning-runtime', screenId] }),
+            ]);
+          }}
+        />
+      )}
     </Stack>
   );
 }
