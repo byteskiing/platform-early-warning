@@ -19,7 +19,7 @@ describe('scene instances tab', () => {
       expect(html).toContain(label);
     }
     // A device without a display name falls back to its type name.
-    expect(tree).toContain('文丘里洗涤器</div>');
+    expect(tree).toContain('文丘里洗涤器</span>');
     expect(html).not.toContain('已映射');
   });
 

@@ -281,10 +281,10 @@ export function SceneTreePane({
               }}
               trailing={trailing}
             >
-              <Box sx={{ minWidth: 0 }}>
-                <PlatformText level="compact" component="div" noWrap>{item.label}</PlatformText>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0 }}>
+                <PlatformText level="compact" component="span" noWrap sx={{ minWidth: 0, flexShrink: 1 }}>{item.label}</PlatformText>
                 {item.code && item.code !== item.label && (
-                  <PlatformText level="helper" component="div" noWrap sx={configurationSecondaryTextSx}>
+                  <PlatformText level="helper" component="span" noWrap sx={[configurationSecondaryTextSx, { flexShrink: 0 }]}>
                     {item.code}
                   </PlatformText>
                 )}

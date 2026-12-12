@@ -286,8 +286,12 @@ export function SceneInstanceDetail(props: DetailProps) {
                       return (
                         <TableRow key={child.key} hover>
                           <TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>
-                            <PlatformText level="compact" component="div">{child.name}</PlatformText>
-                            <PlatformText level="helper" component="div" sx={configurationSecondaryTextSx}>{child.code}</PlatformText>
+                            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}>
+                              <PlatformText level="compact" component="span">{child.name}</PlatformText>
+                              {child.code !== child.name && (
+                                <PlatformText level="helper" component="span" sx={configurationSecondaryTextSx}>{child.code}</PlatformText>
+                              )}
+                            </Box>
                           </TableCell>
                           {planMode && (
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
