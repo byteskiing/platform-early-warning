@@ -2736,14 +2736,16 @@
   background: linear-gradient(110deg, rgba(255, 122, 50, 0.12), var(--ew-surface-inset));
 }
 
-.ew-cockpit-root .plant-ov-hazard header {
+.ew-cockpit-root .plant-ov-hazard header,
+.ew-cockpit-root .warning-head header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.ew-cockpit-root .plant-ov-hazard header b {
+.ew-cockpit-root .plant-ov-hazard header b,
+.ew-cockpit-root .warning-head header b {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2752,7 +2754,8 @@
   font-weight: 600;
 }
 
-.ew-cockpit-root .plant-ov-hazard header b i {
+.ew-cockpit-root .plant-ov-hazard header b i,
+.ew-cockpit-root .warning-head header b i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -2770,7 +2773,8 @@
   font-weight: 600;
 }
 
-.ew-cockpit-root .plant-ov-hazard small {
+.ew-cockpit-root .plant-ov-hazard small,
+.ew-cockpit-root .warning-head small {
   color: var(--ew-muted);
   font-size: 11px;
 }
@@ -2794,15 +2798,20 @@
 
 .ew-cockpit-root .warning-head {
   padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  display: grid;
+  gap: 5px;
+  border: 1px solid rgba(255, 122, 50, 0.3);
   background: linear-gradient(110deg, rgba(255, 122, 50, 0.12), var(--ew-surface-inset));
 }
 
 .ew-cockpit-root .warning-head.is-recovered {
+  border-color: rgba(22, 199, 165, 0.3);
   background: linear-gradient(110deg, rgba(22, 199, 165, 0.1), var(--ew-surface-inset));
+}
+
+.ew-cockpit-root .warning-head.is-recovered header b i {
+  background: var(--ew-green);
+  box-shadow: 0 0 8px var(--ew-green);
 }
 
 .ew-cockpit-root .severity {
@@ -2818,11 +2827,6 @@
 .ew-cockpit-root .warning-head.is-recovered .severity {
   color: #d7fff3;
   background: rgba(22, 199, 165, 0.25);
-}
-
-.ew-cockpit-root .warning-head h2 {
-  margin: 4px 0 0;
-  font-size: 16px;
 }
 
 .ew-cockpit-root .warning-head-meta {

@@ -115,19 +115,18 @@ export function UnitDiagnosisPanel({
   return (
     <>
       <div className={`ew-panel warning-head ${alertActive ? '' : 'is-recovered'}`}>
-        <div>
+        <header>
+          <b><i />{title || '—'}</b>
           <span className="severity">{alertActive ? '工艺预警' : hazardEventContext ? '历史预警' : '已恢复'}</span>
-          <h2>{title}</h2>
-        </div>
-        <div className="warning-head-meta">
-          <div>{code}</div>
-          <div>{activeWarning.unitName}</div>
-          {!alertActive && (
+        </header>
+        <small>{[activeWarning.unitName, activeWarning.time, code].map((v) => v || '—').join(' · ')}</small>
+        {!alertActive && (
+          <div className="warning-head-meta">
             <button type="button" className="analysis-record-button" onClick={onToggleRecovered}>
               {showRecovered ? '收起分析记录' : '查看分析记录'}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="alert-scroll">
