@@ -79,9 +79,7 @@ if (!builder.Environment.IsEnvironment("Test"))
 builder.Services.AddPlatformJwtAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddPlatformAuthorizationGatewayFromConfiguration(builder.Configuration);
 builder.Services.AddPlatformServiceAuthentication(builder.Configuration);
-builder.Services.AddAuthorization(options => options.AddPolicy(ScreenAccess.UserPolicy, policy =>
-    policy.RequireAuthenticatedUser().RequireAssertion(context =>
-        context.User.TryGetPlatformUserId().HasValue && !context.User.HasClaim("service_principal", "true"))));
+builder.Services.AddEarlyWarningLicense(builder.Configuration);
 
 AddSource("Equipment", TimeSpan.FromSeconds(3))
     .AddHttpMessageHandler<JwtForwardingHandler>()

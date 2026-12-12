@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using System.Text.Json;
 using EarlyWarning.Application;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using Platform.Core.Authorization;
+using Platform.Core.Licensing;
 
 namespace EarlyWarning.Api;
 
@@ -21,6 +23,7 @@ public sealed class HazardsHub(
     public const string ChangedEvent = "ScreenHazardsChanged";
 
     /// <summary>Authorizes the caller for the screen version and registers the connection for its changes.</summary>
+    [Authorize(Policy = ScreenAccess.UserPolicy)]
     public async Task SubscribeScreen(Guid screenId, int version)
     {
         var principal = Context.User;
@@ -100,8 +103,10 @@ public sealed class HazardsHub(
 }
 
 /// <summary>Runs the screen's read gate under whichever authorization context the caller set.</summary>
-internal sealed class ScreenSubscriptionCheck(IServiceScopeFactory scopes) : IHazardSubscriptionCheck
+internal sealed class ScreenSubscriptionCheck(IServiceScopeFactory scopes, ModuleLicenseState license) : IHazardSubscriptionCheck
 {
+    public bool HasModuleAccess => license.Entitlement is not null;
+
     public async Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();

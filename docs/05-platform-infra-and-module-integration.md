@@ -3,7 +3,8 @@
 ## 1. Shell 集成
 
 - IIS 目标 `early-warning-frontend` 同时发布 MF2 清单与独立 SPA。`/early-warning` 打开 Shell，子路由由独立 SPA 处理。
-- Shell 首页卡片和左侧底部「模块」菜单根据模块开关和 `early-warning/screen/read` 授权显示入口。列表使用 Shell 会话。开发时 Shell 从 `http://localhost:5199` 加载远程模块，可用 `EARLY_WARNING_URL` 配置其地址。
+- Shell 首页卡片和「模块」菜单根据模块开关、Smart Nav 入口权益及 `early-warning/screen/read` 权限显示入口。列表使用 Shell 会话。开发时 Shell 从 `http://localhost:5199` 加载远程模块，可用 `EARLY_WARNING_URL` 配置其地址。
+- Early Warning 不单独计价。现场通过 `ServiceDiscovery:GatewayUrl` 指向中心 HTTPS 地址，API 使用 `early-warning` 服务身份查询入口状态。网关和 API 分别检查权益，用户仍需画面权限与设备范围。独立 Mock 不依赖中心。
 - 独立 SPA 使用 `platform-early-warning-spa`，通过 `/early-warning/auth/silent-renew` 复用平台会话。需要交互登录时，授权完成后返回当前驾驶舱。
 
 ## 2. 路由与外壳

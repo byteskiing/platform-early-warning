@@ -78,19 +78,19 @@ public sealed class HazardNotificationWorker(
             });
     }
 
-    /// <summary>Closes subscriptions whose token expired; a connection never outlives the token it was authorized with.</summary>
+    /// <summary>Close idle subscriptions on token expiry or loss of the shared Smart Nav entitlement.</summary>
     internal async Task ExpireAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         foreach (var subscription in subscriptions.Current.SelectMany(watch => watch.Subscriptions.Values)
-                     .Where(item => item.ExpiresAt <= now).ToArray())
+                     .Where(item => !check.HasModuleAccess || item.ExpiresAt <= now).ToArray())
             await GuardAsync(CloseAsync(subscription));
     }
 
     private async Task NotifyAsync(HazardWatch watch, HazardSubscription subscription,
         Lazy<Task<Verdict>> checkAccess, CancellationToken ct)
     {
-        var verdict = subscription.ExpiresAt <= clock.GetUtcNow()
+        var verdict = !check.HasModuleAccess || subscription.ExpiresAt <= clock.GetUtcNow()
             ? Verdict.Withdrawn
             : await checkAccess.Value;
 
@@ -98,7 +98,7 @@ public sealed class HazardNotificationWorker(
         if (!watch.Subscriptions.TryGetValue(subscription.ConnectionId, out var current) ||
             !ReferenceEquals(current, subscription))
             return;
-        if (verdict == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
+        if (!check.HasModuleAccess || verdict == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
             await CloseAsync(subscription);
         else if (verdict == Verdict.Allowed)
             await sender.SendAsync(subscription.ConnectionId,

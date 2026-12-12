@@ -91,6 +91,39 @@ public sealed class HazardNotificationTests
     private static readonly Guid ScreenB = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002");
 
     [Fact]
+    public async Task Revoking_Smart_Nav_closes_idle_and_announced_subscriptions_and_blocks_delivery()
+    {
+        var fixture = new NotificationFixture();
+        fixture.Subscribe("announced", 1, ScreenA, 3, [2]);
+        fixture.Subscribe("idle", 2, ScreenB, 1, [9]);
+        fixture.HasModuleAccess = false;
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Sender.Sent);
+        Assert.Empty(fixture.SeenChecks);
+        Assert.Contains("announced", fixture.Closed);
+        await fixture.Worker.ExpireAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("idle", fixture.Closed);
+        Assert.Equal(0, fixture.Subscriptions.Count);
+    }
+
+    [Fact]
+    public async Task A_successful_screen_check_cannot_restore_a_revoked_module()
+    {
+        var fixture = new NotificationFixture();
+        fixture.Subscribe("pending", 1, ScreenA, 3, [2]);
+        fixture.Checks[(1, ScreenA)] = _ =>
+        {
+            fixture.HasModuleAccess = false;
+            return Task.FromResult<int?>(3);
+        };
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Sender.Sent);
+        Assert.Contains("pending", fixture.Closed);
+    }
+
+    [Fact]
     public async Task Only_screens_sharing_an_announced_asset_are_told_to_read_their_version_again()
     {
         var fixture = new NotificationFixture();
@@ -303,6 +336,7 @@ public sealed class HazardNotificationTests
 
     private sealed class NotificationFixture
     {
+        public bool HasModuleAccess { get; set; } = true;
         public HazardSubscriptions Subscriptions { get; } = new(1000);
         public RecordingSender Sender { get; } = new();
         public MutableClock Clock { get; } = new(DateTimeOffset.UtcNow);
@@ -330,6 +364,8 @@ public sealed class HazardNotificationTests
 
         private sealed class StubCheck(NotificationFixture fixture) : IHazardSubscriptionCheck
         {
+            public bool HasModuleAccess => fixture.HasModuleAccess;
+
             public async Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct)
             {
                 var context = CurrentAuthorizationContextAccessor.Current!;
@@ -469,6 +505,8 @@ public sealed class HazardNotificationLoopTests
 
     private sealed class VersionCheck(int version) : IHazardSubscriptionCheck
     {
+        public bool HasModuleAccess => true;
+
         public Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct) => Task.FromResult<int?>(version);
     }
 

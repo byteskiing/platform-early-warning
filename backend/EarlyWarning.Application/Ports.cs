@@ -56,6 +56,9 @@ public interface IHazardChangeNotifier
 /// <summary>Re-checks a subscribed screen for one subscriber before a notification is sent.</summary>
 public interface IHazardSubscriptionCheck
 {
+    /// <summary>Current module admission, independent of any subscriber's screen permissions.</summary>
+    bool HasModuleAccess { get; }
+
     /// <summary>
     /// Returns the active version the current subscriber may still read, or null when
     /// the screen is gone, the access was withdrawn or nothing is published. Runs
