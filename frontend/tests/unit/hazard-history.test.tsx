@@ -6,6 +6,7 @@ import { UnitDiagnosisPanel } from '@/screens/coal-to-olefins/components/PlantAn
 import { Process2DMap } from '@/screens/coal-to-olefins/components/Process2DMap';
 import { activeHazardsByUnit, unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
 import { ScreensClient } from '@/providers/generated/early-warning-api-client';
+import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { screenWarningsQuery, useScreenWarnings } from '@/providers/useScreenWarnings';
 
 const receivedAt = '2026-12-09T07:21:13+08:00';
@@ -59,6 +60,23 @@ describe('Real hazard analysis record', () => {
       focusManager.setFocused(undefined);
       environmentManager.setIsServer(() => serverEnvironment);
       vi.useRealTimers();
+    }
+  });
+
+  it('maps real hazard timestamps to the short local clock time the mock rows show', async () => {
+    const read = vi.spyOn(ScreensClient.prototype, 'hazards').mockResolvedValue({
+      items: [{ id: 'h1', name: '洗气塔报警', sceneKey: 'T1301', status: 'recovered', lastTriggeredAt: receivedAt }],
+      issues: [],
+    });
+    try {
+      const { warnings } = await compositeDataProvider.readScreenWarnings('screen1', 4, new AbortController().signal);
+      const local = new Date(receivedAt);
+      expect(warnings[0].time).toMatch(/^\d{2}:\d{2}$/);
+      expect(warnings[0].time).toBe(
+        `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`,
+      );
+    } finally {
+      read.mockRestore();
     }
   });
 

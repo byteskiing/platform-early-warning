@@ -28,6 +28,12 @@ export function pointKeyIdentity(point: Pick<KeyPointConfig, 'equipCode' | 'poin
   return pointIdentity(point.equipCode, point.pointKey);
 }
 
+/** History rows show the same short 24-hour clock time as the mock rows, without a date prefix. */
+function hazardClockTime(triggeredAt: string): string {
+  const date = new Date(triggeredAt);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export class CompositeDataProvider {
   private activeStopFn: (() => Promise<void>) | null = null;
   private streamTransition: Promise<void> = Promise.resolve();
@@ -199,7 +205,7 @@ export class CompositeDataProvider {
       unitId: '', unitName: item.sceneKey ? sceneDisplayName(item.sceneKey) : '',
       equipCode: item.sceneKey ?? undefined,
       lastTriggeredAt: item.lastTriggeredAt,
-      time: item.lastTriggeredAt ? new Date(item.lastTriggeredAt).toLocaleString() : '',
+      time: item.lastTriggeredAt ? hazardClockTime(item.lastTriggeredAt) : '',
       durationSec: 0, summary: item.description ?? '', riskStatement: item.description ?? '',
       causes: [], consequences: [], actions: [],
     }));
