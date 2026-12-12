@@ -1,8 +1,9 @@
+import { selectConfigurationPage } from '@designer-common/federation/earlyWarningNavigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, IconButton, MenuItem, TablePagination, TextField, ToggleButton, ToggleButtonGroup, Tooltip,
+  Alert, Box, Button, IconButton, MenuItem, TablePagination, TextField, Tooltip,
   Typography, useTheme,
 } from '@mui/material';
 import { DownloadOutlined, RefreshOutlined, UploadOutlined } from '@mui/icons-material';
@@ -11,7 +12,6 @@ import {
   PlatformWorkspacePaneHeader, PlatformWorkspacePanels, platformMuiPatterns,
 } from '@designer-common/mui-theme';
 import type { BindingImportPreview, ImportRequirement } from '../../providers/generated/early-warning-api-client';
-import { sceneDisplayName } from '../../screens/coal-to-olefins/points';
 import { platformBindings, screenRequestError } from '../../providers/platformScreens';
 import { configurationKeys, useConfiguration, usePointRequirements } from './ConfigurationContext';
 import { ConfigurationBody, configurationSecondaryTextSx } from './ConfigurationLayout';
@@ -23,7 +23,7 @@ import { downloadPointTemplate, pointBindings } from './pointScope';
 import { BindingBatchCard } from './BindingBatchCard';
 import { BindingRequirementsTable } from './BindingTables';
 import { PointBindingDialog } from './PointBindingDialog';
-import { SceneTreePane } from './SceneTreePane';
+import { fixedSceneName, SceneTreePane } from './SceneTreePane';
 
 const STATUS_LABELS: Record<PointStatusFilter, string> = {
   all: '全部', unbound: '待绑 Tag', bound: '已绑定', issue: '异常',
@@ -210,13 +210,13 @@ export function PointsTab() {
   };
 
   const scopeControl = status === 'pending' ? (
-    <ToggleButtonGroup
-      size="small" exclusive value={scope} aria-label="点位作用域"
-      onChange={(_, value: PointScope | null) => { if (value) changeScope(value); }}
+    <TextField
+      size="small" select label="点位作用域" value={scope} sx={platformMuiPatterns.field.form} style={{ minWidth: '9em' }}
+      onChange={(event) => changeScope(event.target.value as PointScope)}
     >
-      <ToggleButton value="draft" sx={{ px: 1.25, py: 0.25 }}>草稿</ToggleButton>
-      <ToggleButton value="active" sx={{ px: 1.25, py: 0.25 }}>{activeLabel}</ToggleButton>
-    </ToggleButtonGroup>
+      <MenuItem value="draft">草稿</MenuItem>
+      <MenuItem value="active">{activeLabel}</MenuItem>
+    </TextField>
   ) : (
     <PlatformText level="compact" component="span" sx={configurationSecondaryTextSx}>
       {scope === 'draft' ? (status === 'unpublished' ? '草稿（未发布）' : '草稿') : activeLabel}
@@ -251,7 +251,7 @@ export function PointsTab() {
               allCount={allRows.length}
               ariaLabel={planMode ? '实例范围树' : '场景范围树'}
               nodeMeta={(entry) => ({
-                displayName: (planMode ? entry.displayName : sceneDisplayName(entry.sceneKey ?? ''))
+                displayName: (planMode ? entry.displayName : fixedSceneName(entry.sceneKey ?? ''))
                   || typesByKey.get(entry.sceneTypeKey ?? '')?.name || entry.sceneKey || '',
                 code: entry.numberLabel ?? entry.sceneKey ?? '',
                 kind: typesByKey.get(entry.sceneTypeKey ?? '')?.kind ?? undefined,
@@ -261,6 +261,7 @@ export function PointsTab() {
           )}
           header={(
             <PlatformGridToolbar
+              sx={{ py: 1 }}
               title={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                   {scopeControl}
@@ -269,10 +270,6 @@ export function PointsTab() {
                       {`· ${activeSceneCaption}`}
                     </PlatformText>
                   )}
-                </Box>
-              )}
-              actionsEnd={(
-                <>
                   {selectedKeys.length > 0 && (
                     <>
                       <Typography sx={(t) => ({ color: t.platform.brand.primary.main, fontVariantNumeric: 'tabular-nums' })}>
@@ -286,6 +283,10 @@ export function PointsTab() {
                       <Button size="small" disabled={busy} onClick={() => setRawSelectedKeys([])}>取消选择</Button>
                     </>
                   )}
+                </Box>
+              )}
+              actionsEnd={(
+                <>
                   <Tooltip title="刷新清单">
                     <span>
                       <IconButton
@@ -324,24 +325,23 @@ export function PointsTab() {
           )}
           toolbar={(
             <PlatformGridFilterBar
+              sx={{ py: 1 }}
               value={search} placeholder="搜索参数、实例、资产或 Tag" ariaLabel="搜索参数、实例、资产或 Tag"
               onChange={(value) => changeParam('pq', value || null, true)}
               filters={(
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <ToggleButtonGroup
-                    size="small" exclusive value={statusFilter} aria-label="点位状态筛选"
-                    onChange={(_, value: PointStatusFilter | null) => { if (value) changeParam('status', value === 'all' ? null : value); }}
+                  <TextField
+                    size="small" select label="点位状态" value={statusFilter} sx={platformMuiPatterns.field.form} style={{ minWidth: '8em' }}
+                    onChange={(event) => changeParam('status', event.target.value === 'all' ? null : event.target.value)}
                   >
                     {POINT_STATUS_FILTERS.map((key) => (
-                      <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.25 }}>
-                        {`${STATUS_LABELS[key]} ${counts[key]}`}
-                      </ToggleButton>
+                      <MenuItem key={key} value={key}>{`${STATUS_LABELS[key]} ${counts[key]}`}</MenuItem>
                     ))}
-                  </ToggleButtonGroup>
+                  </TextField>
                   {(sections.length > 0 || Boolean(section)) && (
                     <TextField
                       size="small" select label="画面分区" value={section}
-                      sx={platformMuiPatterns.field.form} style={{ minWidth: 130 }}
+                      sx={platformMuiPatterns.field.form} style={{ minWidth: '8em' }}
                       onChange={(event) => changeParam('section', event.target.value || null)}
                       slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
                     >
@@ -394,8 +394,7 @@ export function PointsTab() {
                 onToggleSelectAll={toggleSelectAll}
                 onClearFilters={clearFilters}
                 onConfigureScene={(sceneKey) => updateParams((next) => {
-                  for (const key of ['add', 'parent', 'plan', 'section', 'status', 'pq', 'page', 'batch']) next.delete(key);
-                  next.set('tab', 'scenes');
+                  selectConfigurationPage(next, 'scenes');
                   if (sceneKey) next.set('scene', sceneKey);
                 })}
                 onEdit={(row) => {

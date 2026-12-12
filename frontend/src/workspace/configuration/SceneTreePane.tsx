@@ -7,8 +7,15 @@ import {
   PlatformText, PlatformTreeNodeRow, resolveStatusTokens, type PlatformStatusTone,
 } from '@designer-common/mui-theme';
 import type { SceneDirectoryEntry } from '../../providers/generated/early-warning-api-client';
+import { sceneDisplayName } from '../../screens/coal-to-olefins/points';
 import { ConfigurationEmpty, configurationSecondaryTextSx } from './ConfigurationLayout';
 import type { SceneTree } from './configurationModel';
+
+/** Fixed positions may already include their equipment code in the display name. */
+export function fixedSceneName(key: string) {
+  const name = sceneDisplayName(key);
+  return key && name.endsWith(` ${key}`) ? name.slice(0, -key.length - 1) : name;
+}
 
 export interface SceneTreeNodeMeta {
   displayName?: string;
@@ -273,7 +280,6 @@ export function SceneTreePane({
               reserveChevronSlot={!item.isAll}
               icon={item.isAll ? undefined : nodeIcon(item.meta?.kind)}
               selected={selectedKey === item.key}
-              selectionAccent
               treeItem={{ position: item.position, siblingCount: item.siblingCount, active: activeKey === item.key }}
               onClick={() => {
                 setActiveKey(item.key);
@@ -281,7 +287,7 @@ export function SceneTreePane({
               }}
               trailing={trailing}
             >
-              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0 }}>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, flex: 1, mr: 1 }}>
                 <PlatformText level="compact" component="span" noWrap sx={{ minWidth: 0, flexShrink: 1 }}>{item.label}</PlatformText>
                 {item.code && item.code !== item.label && (
                   <PlatformText level="helper" component="span" noWrap sx={[configurationSecondaryTextSx, { flexShrink: 0 }]}>

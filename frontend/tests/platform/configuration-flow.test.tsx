@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   BindingDraft, BindingVersion, ImportRequirement, SceneInput, SceneInstance, ScreenBindings,
 } from '@/providers/generated/early-warning-api-client';
+import EarlyWarningWorkspaceLayout from '@/workspace/EarlyWarningWorkspaceLayout';
 import { ScreenBindings as ConfigurationPage } from '@/workspace/OpcBindingsPage';
 import {
   bindingsPath, liveVersion, planDraft, planOptions, planTypes, screenId, themed,
@@ -13,6 +14,7 @@ import {
 
 // The page measures its container and scrolls its tables; jsdom provides neither.
 beforeAll(() => {
+  configure({ asyncUtilTimeout: 5000 });
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   Element.prototype.scrollTo = () => {};
 });
@@ -282,9 +284,11 @@ function open(server: Server, search = '') {
   return {
     ...render(
       themed(client,
-        <MemoryRouter initialEntries={[`/screens/${screenId}${search}`]}>
+        <MemoryRouter initialEntries={[`/early-warning/screens/${screenId}/opc-bindings${search}`]}>
           <Routes>
-            <Route path="/screens/:screenId" element={<><ConfigurationPage screenId={screenId} request={server.request as unknown as typeof fetch} /><LocationProbe /></>} />
+            <Route path="/early-warning" element={<EarlyWarningWorkspaceLayout />}>
+              <Route path="screens/:screenId/opc-bindings" element={<><ConfigurationPage screenId={screenId} request={server.request as unknown as typeof fetch} /><LocationProbe /></>} />
+            </Route>
           </Routes>
         </MemoryRouter>),
     ),
@@ -292,19 +296,21 @@ function open(server: Server, search = '') {
   };
 }
 
-const tab = (name: string) => screen.getByRole('tab', { name });
+const taskLink = (name: string) => screen.getByRole('link', { name });
 const treeItem = (name: RegExp | string) => screen.getByRole('treeitem', { name });
-const treeItemEventually = (name: RegExp | string) => screen.findByRole('treeitem', { name }, { timeout: 5000 });
+const treeItemEventually = (name: RegExp | string) => screen.findByRole('treeitem', { name });
 
 describe('configuration loop on a published screen', () => {
   it('binds the points of a batch that exists only in the draft, then checks and publishes it', async () => {
     // v2 is live without the scrubber. The draft has put the scrubber in service, so it has one unbound point.
     const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
     open(server);
-    expect(await screen.findByText('草稿有未发布变更')).toBeTruthy();
+    expect(await screen.findByText(/草稿待发布/)).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
     await waitFor(() => expect(location).toBe('?tab=scenes'));
+    expect(taskLink('场景实例').getAttribute('aria-current')).toBe('page');
 
-    fireEvent.click(tab('参数与点位'));
+    fireEvent.click(taskLink('参数与点位'));
     expect(await screen.findByText('洗涤器差压')).toBeTruthy();
     // The dead end of the old page: it read the live version, where the new device does not exist.
     expect(server.called('GET', `${server.base}/draft/draft-9/opc-bindings/requirements`)).toHaveLength(1);
@@ -325,7 +331,7 @@ describe('configuration loop on a published screen', () => {
     expect(server.called('GET', `${server.base}/draft/draft-9/opc-bindings/requirements`).length).toBeGreaterThan(1);
     expect(server.called('GET', `${server.base}/opc-bindings/requirements`)).toHaveLength(0);
 
-    fireEvent.click(tab('质检与发布'));
+    fireEvent.click(taskLink('质检与发布'));
     expect(await screen.findByText('质检通过，没有待处理问题')).toBeTruthy();
     expect(screen.getByText('本次发布变更（1）')).toBeTruthy();
     expect(screen.getByText('已绑定 3 / 共 3')).toBeTruthy();
@@ -340,7 +346,7 @@ describe('configuration loop on a published screen', () => {
     await waitFor(() => expect(screen.getAllByText('生效版 v3').length).toBeGreaterThan(0));
 
     // The draft is now the live version: the page reads points without a draft id.
-    fireEvent.click(tab('参数与点位'));
+    fireEvent.click(taskLink('参数与点位'));
     await waitFor(() => expect(server.called('GET', `${server.base}/opc-bindings/requirements`)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText('草稿')).toBeNull());
     expect(await screen.findByText('PT-77')).toBeTruthy();
@@ -444,7 +450,7 @@ describe('configuration loop on a published screen', () => {
     await screen.findByText('设备投用 2 / 2 已建，计划 3');
 
     // The write returned a new draft id; the points follow it, and the new device now has a point to bind.
-    fireEvent.click(tab('参数与点位'));
+    fireEvent.click(taskLink('参数与点位'));
     expect(await screen.findByText('洗涤器差压')).toBeTruthy();
     expect(server.called('GET', `${server.base}/draft/draft-10/opc-bindings/requirements`).length).toBeGreaterThan(0);
     expect(server.called('GET', `${server.base}/opc-bindings/requirements`)).toHaveLength(0);
@@ -499,10 +505,12 @@ describe('configuration loop on a published screen', () => {
     const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
     open(server, '?tab=points');
     fireEvent.click(await screen.findByRole('checkbox', { name: '选择点位 气化炉温度' }));
-    fireEvent.click(screen.getByRole('button', { name: '待绑 Tag 1' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '点位状态' }));
+    fireEvent.click(await screen.findByRole('option', { name: '待绑 Tag 1' }));
     expect(screen.getByText('（1 项不在筛选内）')).toBeTruthy();
     expect(screen.getByRole('button', { name: '导出所选点位表（1 项）' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '生效版 v2' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '点位作用域' }));
+    fireEvent.click(await screen.findByRole('option', { name: '生效版 v2' }));
     await waitFor(() => expect(server.called('GET', `${server.base}/opc-bindings/requirements`).length).toBeGreaterThan(0));
     expect(screen.queryByText('（1 项不在筛选内）')).toBeNull();
     expect(screen.getByRole('button', { name: '导出全部点位表（Excel）' })).toBeTruthy();
@@ -527,7 +535,7 @@ describe('configuration loop on a published screen', () => {
     expect(await screen.findByText('无法读取场景类型')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新增实例' })).toBeNull();
     expect(screen.queryByText('设备投用 0 / 0 已建，计划 3')).toBeNull();
-    fireEvent.click(tab('质检与发布'));
+    fireEvent.click(taskLink('质检与发布'));
     await waitFor(() => expect(server.called('POST', `${server.base}/check`).length).toBeGreaterThan(0));
     expect(screen.getByRole('button', { name: '发布' })).toHaveProperty('disabled', true);
   }, 30000);
@@ -561,12 +569,12 @@ describe('configuration loop on a published screen', () => {
     await waitFor(() => expect(location).toContain('page=1'));
   }, 30000);
 
-  it('drops the state of a tab when the operator moves to another one', async () => {
+  it('clears point filters when the operator opens versions from the navigation', async () => {
     const server = startServer();
     open(server, '?tab=points&scene=S0015&status=unbound&page=2');
     await screen.findByRole('table', { name: '当前点位绑定' });
     expect(location).toContain('status=unbound');
-    fireEvent.click(tab('版本'));
+    fireEvent.click(taskLink('版本'));
     await screen.findByRole('table', { name: '已发布版本' });
     expect(location).toBe('?tab=versions');
   }, 30000);
@@ -711,6 +719,21 @@ describe('configuration loop on a published screen', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByRole('heading', { name: 'S0019 水煤浆气化炉' })).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
+  }, 30000);
+
+  it('guards a dirty instance when leaving from the header or the workspace navigation', async () => {
+    open(startServer(), '?tab=scenes&scene=S0021');
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: '返回驾驶舱' }));
+    fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('switch')).toHaveProperty('checked', true);
+    fireEvent.click(taskLink('版本'));
+    expect(location).toBe('?tab=scenes&scene=S0021');
+    fireEvent.click(await screen.findByRole('button', { name: '放弃' }));
+    await screen.findByRole('table', { name: '已发布版本' });
+    expect(location).toBe('?tab=versions');
   }, 30000);
 
   it('uses the live version instance tree when PointsTab is switched to active scope', async () => {

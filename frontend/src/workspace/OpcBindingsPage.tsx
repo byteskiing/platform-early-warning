@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, IconButton, Tab, Tabs, Tooltip } from '@mui/material';
+import { Alert, Button, IconButton, Tooltip } from '@mui/material';
 import { OpenInNewOutlined, RefreshOutlined } from '@mui/icons-material';
 import {
   PlatformWorkspaceDetailHeader, PlatformWorkspacePanels, platformMuiPatterns,
@@ -8,19 +8,13 @@ import {
 import { screenRequestError } from '../providers/platformScreens';
 import { screenPath } from '../workspace/screenNavigation';
 import { ConfigurationProvider, useConfiguration } from './configuration/ConfigurationContext';
-import { configurationTabsSx } from './configuration/ConfigurationLayout';
-import { CONFIG_TABS, defaultConfigTab, parseConfigTab, type ConfigTab } from './configuration/configurationModel';
+import { cockpitConfigurationLabels } from '@designer-common/federation/earlyWarningNavigation';
+import { defaultConfigTab, parseConfigTab } from './configuration/configurationModel';
+import { DiscardDialog } from './configuration/SceneInstanceDrawer';
 import { ScenesTab } from './configuration/ScenesTab';
 import { PointsTab } from './configuration/PointsTab';
 import { PublishTab } from './configuration/PublishTab';
 import { VersionsTab } from './configuration/VersionsTab';
-
-const TAB_LABELS: Record<ConfigTab, string> = {
-  scenes: '场景实例', points: '参数与点位', publish: '质检与发布', versions: '版本',
-};
-
-/** State that belongs to one tab only and is dropped when the operator moves on. */
-const TAB_STATE_PARAMS = ['scene', 'add', 'parent', 'plan', 'pq', 'section', 'status', 'page', 'batch', 'scope'] as const;
 
 export interface ScreenBindingsProps {
   screenId: string;
@@ -52,6 +46,44 @@ function ConfigurationPage({ screenId, screenName, cockpitHref, onBack }: Screen
   const [params] = useSearchParams();
   const requested = parseConfigTab(params.get('tab'));
   const tab = requested ?? defaultConfigTab(status);
+  const [dirty, setDirty] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+
+  function requestAction(action: () => void) {
+    if (dirty) setPendingAction(() => action);
+    else action();
+  }
+
+  // The workspace navigation is rendered outside the configuration route in both hosts.
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element
+        ? event.target.closest<HTMLAnchorElement>('[data-platform-workspace-navigation] a[href]') : null;
+      if (!link || link.target === '_blank' || link.origin !== window.location.origin) return;
+      event.preventDefault();
+      if (link.getAttribute('aria-current') !== 'page') {
+        setPendingAction(() => () => navigate(link.pathname + link.search + link.hash));
+      }
+    };
+    // Same-document history traversal bypasses both link clicks and beforeunload.
+    const guardHistory = (event: NavigateEvent) => {
+      if (event.navigationType !== 'traverse' || !event.destination.sameDocument || !event.cancelable) return;
+      const key = event.destination.key;
+      event.preventDefault();
+      setPendingAction(() => () => {
+        window.navigation.removeEventListener('navigate', guardHistory);
+        window.navigation.traverseTo(key);
+      });
+    };
+    document.addEventListener('click', guard, true);
+    window.navigation?.addEventListener('navigate', guardHistory);
+    return () => {
+      document.removeEventListener('click', guard, true);
+      window.navigation?.removeEventListener('navigate', guardHistory);
+    };
+  }, [dirty, navigate]);
 
   // A screen with unpublished work opens on its instances; an in-sync screen opens on its points.
   useEffect(() => {
@@ -73,13 +105,14 @@ function ConfigurationPage({ screenId, screenName, cockpitHref, onBack }: Screen
   const subtitle = [screenName, draftLabel].filter(Boolean).join(' · ');
 
   return (
-    <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <>
       <PlatformWorkspacePanels
         header={(
           <PlatformWorkspaceDetailHeader
-            title="驾驶舱数据配置"
+            title={cockpitConfigurationLabels[tab]}
             subtitle={subtitle || undefined}
-            onBack={leave}
+            onBack={() => requestAction(leave)}
+            backIconOnly
             backLabel={onBack ? '返回' : '返回驾驶舱'}
             actions={(
               <>
@@ -102,19 +135,6 @@ function ConfigurationPage({ screenId, screenName, cockpitHref, onBack }: Screen
             )}
           />
         )}
-        toolbar={(
-          <Box sx={configurationTabsSx}>
-            <Tabs
-              value={tab} aria-label="配置页签"
-              onChange={(_, value: ConfigTab) => updateParams((next) => {
-                for (const key of TAB_STATE_PARAMS) next.delete(key);
-                next.set('tab', value);
-              })}
-            >
-              {CONFIG_TABS.map((key) => <Tab key={key} value={key} label={TAB_LABELS[key]} />)}
-            </Tabs>
-          </Box>
-        )}
       >
         {configuration.isError && (
           <Alert severity="error" action={<Button color="inherit" onClick={() => void configuration.refetch()}>重试</Button>}>
@@ -131,11 +151,20 @@ function ConfigurationPage({ screenId, screenName, cockpitHref, onBack }: Screen
             {screenRequestError(sceneTypesQuery.error, '无法读取场景类型')}
           </Alert>
         )}
-        {tab === 'scenes' && <ScenesTab />}
+        {tab === 'scenes' && <ScenesTab onDirtyChange={setDirty} requestAction={requestAction} />}
         {tab === 'points' && <PointsTab />}
         {tab === 'publish' && <PublishTab />}
         {tab === 'versions' && <VersionsTab />}
       </PlatformWorkspacePanels>
-    </Box>
+      <DiscardDialog
+        open={Boolean(pendingAction)}
+        onStay={() => setPendingAction(null)}
+        onDiscard={() => {
+          setPendingAction(null);
+          setDirty(false);
+          pendingAction?.();
+        }}
+      />
+    </>
   );
 }

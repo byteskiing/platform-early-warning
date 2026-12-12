@@ -94,6 +94,8 @@ describe('scene instances tab', () => {
     expect(html).toContain('已映射 1 / 2');
     expect(treeHtml(html)).toContain('R1201');
     expect(treeHtml(html)).toContain('T1301');
+    expect(html).toContain('R1201 水煤浆气化炉</');
+    expect(html).not.toContain('水煤浆气化炉 R1201');
     expect(buttonTags(html, '编辑')).toHaveLength(1);
   });
 

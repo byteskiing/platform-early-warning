@@ -4,31 +4,30 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, useTheme,
 } from '@mui/material';
 import {
-  PlatformSearchField, PlatformText, PlatformTitle, PlatformTonalCallout, PlatformWorkspacePaneHeader,
+  PlatformSearchField, PlatformText, PlatformTitle, PlatformWorkspacePaneHeader,
   PlatformWorkspacePanels,
 } from '@designer-common/mui-theme';
 import { saveScenePlan, screenRequestError } from '../../providers/platformScreens';
 import { useConfiguration, usePointRequirements } from './ConfigurationContext';
 import { ConfigurationBody, ConfigurationEmpty, configurationSecondaryTextSx } from './ConfigurationLayout';
 import { equipmentSummary, removeInstance, sceneScope } from './configurationModel';
-import { AddInstanceDrawer, DiscardDialog } from './SceneInstanceDrawer';
-import { SceneInstanceDetail, sceneRows, sceneStateDisplay, type SceneRow } from './SceneInstanceDetail';
+import { selectConfigurationPage } from '@designer-common/federation/earlyWarningNavigation';
+import { AddInstanceDrawer } from './SceneInstanceDrawer';
+import { SceneInstanceDetail, SceneInstanceHeader, sceneRows, sceneStateDisplay, type SceneRow } from './SceneInstanceDetail';
 import { SceneTreePane } from './SceneTreePane';
 import { PlanScopeDialog } from './PlanScopeDialog';
 
-/** State that belongs to one tab only and is dropped when the operator moves on. */
-const TAB_STATE_PARAMS = ['scene', 'add', 'parent', 'plan', 'pq', 'status', 'section', 'page', 'batch'] as const;
-
-export function ScenesTab() {
+export function ScenesTab({ onDirtyChange, requestAction }: {
+  onDirtyChange: (dirty: boolean) => void;
+  requestAction: (action: () => void) => void;
+}) {
   const theme = useTheme();
   const configuration = useConfiguration();
-  const { status, planMode, bindings, types, sceneTypesQuery, tree, updateParams } = configuration;
+  const { planMode, bindings, types, sceneTypesQuery, tree, updateParams } = configuration;
   const [params] = useSearchParams();
   const points = usePointRequirements('draft');
   const [removing, setRemoving] = useState<{ row: SceneRow; draftId: string | undefined; parentKey?: string | null } | null>(null);
   const [editing, setEditing] = useState(false);
-  const [editDirty, setEditDirty] = useState(false);
-  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const search = params.get('pq') ?? '';
 
   const rows = useMemo(() => sceneRows(configuration, points.data?.rows), [configuration, points.data?.rows]);
@@ -45,7 +44,6 @@ export function ScenesTab() {
 
   useEffect(() => {
     setEditing(false);
-    setEditDirty(false);
   }, [selectedKey]);
 
   const descendants = useMemo(() => {
@@ -57,19 +55,14 @@ export function ScenesTab() {
   const selectedTypeKey = selectedKey ? tree.byKey.get(selectedKey)?.entry.sceneTypeKey : undefined;
   const canAddChild = Boolean(planMode && selectedTypeKey && types.some((type) => type.parentTypes?.includes(selectedTypeKey)));
 
-  function requestAction(action: () => void) {
-    if (editing && editDirty) setPendingAction(() => action);
-    else action();
+  function leaveEditor(action: () => void) {
+    requestAction(() => {
+      setEditing(false);
+      action();
+    });
   }
 
-  const openTab = (tab: 'points' | 'publish', sceneKey?: string) => requestAction(() => updateParams((next) => {
-    for (const key of TAB_STATE_PARAMS) next.delete(key);
-    next.set('tab', tab);
-    if (tab === 'points') next.set('scope', 'draft');
-    if (sceneKey) next.set('scene', sceneKey);
-  }));
-
-  const selectScene = (key: string) => requestAction(() => updateParams((next) => {
+  const selectScene = (key: string) => leaveEditor(() => updateParams((next) => {
     next.delete('add');
     next.delete('parent');
     next.delete('plan');
@@ -77,14 +70,14 @@ export function ScenesTab() {
     else next.delete('scene');
   }));
 
-  const openAdd = (parentKey?: string) => requestAction(() => updateParams((next) => {
+  const openAdd = (parentKey?: string) => leaveEditor(() => updateParams((next) => {
     next.delete('plan');
     next.set('add', '1');
     if (parentKey) next.set('parent', parentKey);
     else next.delete('parent');
   }));
 
-  const openPlanScope = () => requestAction(() => updateParams((next) => {
+  const openPlanScope = () => leaveEditor(() => updateParams((next) => {
     next.delete('add');
     next.delete('parent');
     next.set('plan', '1');
@@ -96,21 +89,6 @@ export function ScenesTab() {
 
   return (
     <ConfigurationBody>
-      {status === 'pending' && (
-        <Box sx={{ px: 1.5, pt: 1, pb: 0.5, flexShrink: 0 }}>
-          <PlatformTonalCallout
-            severity="info"
-            action={(
-              <Box sx={{ display: 'flex', gap: 0.75 }}>
-                <Button size="small" onClick={() => openTab('points')}>参数与点位</Button>
-                <Button size="small" variant="contained" disableElevation onClick={() => openTab('publish')}>质检与发布</Button>
-              </Box>
-            )}
-          >
-            草稿有未发布变更
-          </PlatformTonalCallout>
-        </Box>
-      )}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <PlatformWorkspacePanels
           middleLabel={planMode ? '场景实例' : '场景位置'}
@@ -120,7 +98,7 @@ export function ScenesTab() {
             <PlatformWorkspacePaneHeader>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                 <PlatformTitle level="sm" component="h3" sx={{ flex: 1, minWidth: 0 }}>
-                  {planMode ? '场景实例' : '场景位置'}
+                  {planMode ? '实例树' : '场景位置'}
                 </PlatformTitle>
                 {planMode && (
                   <>
@@ -175,27 +153,36 @@ export function ScenesTab() {
               }}
             />
           )}
-        >
-          {selectedRow ? (
-            <SceneInstanceDetail
-              key={selectedRow.key}
-              sceneKey={selectedRow.key}
+          header={selectedRow && (
+            <SceneInstanceHeader
               row={selectedRow}
-              descendants={descendants}
-              canAddChild={canAddChild}
               editing={editing}
+              canAddChild={canAddChild}
               onStartEdit={() => setEditing(true)}
-              onCancelEdit={() => { setEditing(false); setEditDirty(false); }}
-              onSaved={() => { setEditing(false); setEditDirty(false); }}
-              onDirtyChange={setEditDirty}
-              onSelectChild={selectScene}
               onAddChild={() => openAdd(selectedRow.key)}
-              onViewPoints={() => openTab('points', selectedRow.key)}
+              onViewPoints={() => updateParams((next) => {
+                selectConfigurationPage(next, 'points');
+                next.set('scope', 'draft');
+                next.set('scene', selectedRow.key);
+              })}
               onRemove={() => setRemoving({
                 row: selectedRow,
                 draftId: configuration.draftId,
                 parentKey: tree.byKey.get(selectedRow.key)?.entry.parentSceneKey,
               })}
+            />
+          )}
+        >
+          {selectedRow ? (
+            <SceneInstanceDetail
+              key={selectedRow.key}
+              row={selectedRow}
+              descendants={descendants}
+              canAddChild={canAddChild}
+              editing={editing}
+              onFinishEdit={() => setEditing(false)}
+              onDirtyChange={onDirtyChange}
+              onSelectChild={selectScene}
             />
           ) : (
             <ConfigurationEmpty>当前驾驶舱暂无场景</ConfigurationEmpty>
@@ -226,17 +213,6 @@ export function ScenesTab() {
               else next.delete('scene');
             });
           }
-        }}
-      />
-      <DiscardDialog
-        open={Boolean(pendingAction)}
-        onStay={() => setPendingAction(null)}
-        onDiscard={() => {
-          const next = pendingAction;
-          setPendingAction(null);
-          setEditing(false);
-          setEditDirty(false);
-          next?.();
         }}
       />
     </ConfigurationBody>

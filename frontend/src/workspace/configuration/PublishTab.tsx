@@ -1,3 +1,4 @@
+import { selectConfigurationPage } from '@designer-common/federation/earlyWarningNavigation';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
@@ -213,8 +214,7 @@ export function PublishTab() {
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         {target ? (
                           <Button size="small" onClick={() => updateParams((next) => {
-                            for (const key of ['scene', 'add', 'parent', 'plan', 'pq', 'section', 'status', 'page', 'batch', 'scope']) next.delete(key);
-                            next.set('tab', target.tab);
+                            selectConfigurationPage(next, target.tab);
                             for (const [name, value] of Object.entries(target.params)) next.set(name, value);
                           })}
                           >

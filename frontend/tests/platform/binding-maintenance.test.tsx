@@ -88,15 +88,13 @@ describe('cockpit data configuration', () => {
     const html = render('', { pending: true, draft: draftRequirements });
     expect(html).toContain('role="tree"');
     expect(html).not.toContain('aria-label="当前点位绑定"');
-    expect(html).toContain('草稿有未发布变更');
     expect(html).toContain('草稿待发布');
   });
 
-  it('shows the four tabs in the order the work is done', () => {
-    const html = render('');
-    const order = ['场景实例', '参数与点位', '质检与发布', '版本'].map((label) => html.indexOf(label));
-    expect(order.every((index) => index >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  it.each(['scenes', 'points', 'publish', 'versions'])('renders %s without a second navigation strip', (page) => {
+    const html = render('?tab=' + page);
+    expect(html).not.toContain('role="tablist"');
+    expect(html.includes('data-platform-workspace-middle=')).toBe(page === 'scenes' || page === 'points');
   });
 });
 
@@ -226,7 +224,7 @@ describe('shell-hosted embedded configuration', () => {
 
   it('renders the directory back action, the screen name, its live version and the cockpit handoff', () => {
     const html = renderEmbedded();
-    expect(html).toContain('驾驶舱数据配置');
+    expect(html).toContain('参数与点位');
     expect(html).toContain('全厂驾驶舱');
     expect(html).toContain('生效版 v2');
     expect(html).toContain('返回');

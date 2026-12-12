@@ -6,7 +6,7 @@ import {
   PLATFORM_GRID_HEADER_HEIGHT, PLATFORM_GRID_ROW_HEIGHT, PlatformText, PlatformTitle, PlatformWorkspacePaneHeader,
 } from '@designer-common/mui-theme';
 
-/** One skin for every configuration table: platform header tokens, hover and the shared row rhythm. */
+/** One skin for every configuration pagele: platform header tokens, hover and the shared row rhythm. */
 export const configurationTableSx = (theme: Theme): SystemStyleObject<Theme> => ({
   '& thead th': {
     height: PLATFORM_GRID_HEADER_HEIGHT,
@@ -30,22 +30,6 @@ export const configurationTableSx = (theme: Theme): SystemStyleObject<Theme> => 
   '& tbody tr:last-child td, & tbody tr:last-child th': { borderBottom: 0 },
 });
 
-export const configurationTabsSx = (theme: Theme): SystemStyleObject<Theme> => ({
-  minHeight: theme.platform.density.appHeaderHeight,
-  px: 1.5,
-  borderBottom: `1px solid ${theme.platform.border.default}`,
-  backgroundColor: theme.platform.surface.panel,
-  '& .MuiTabs-indicator': { backgroundColor: theme.platform.brand.primary.main },
-  '& .MuiTab-root': {
-    minHeight: theme.platform.density.appHeaderHeight,
-    color: theme.platform.text.secondary,
-    fontSize: theme.platform.typography.bodyMd.fontSize,
-    fontWeight: theme.platform.typography.navigation.fontWeight,
-    textTransform: 'none',
-  },
-  '& .MuiTab-root.Mui-selected': { color: theme.platform.text.primary },
-});
-
 export const configurationSecondaryTextSx = (theme: Theme): SystemStyleObject<Theme> => ({
   color: theme.platform.text.secondary,
 });
@@ -61,7 +45,7 @@ export function ConfigurationBody({ children }: { children: ReactNode }) {
   );
 }
 
-/** A section title inside a scrolling tab body, on the subtle band reserved for banded headings. */
+/** A section title inside a scrolling page body, on the subtle band reserved for banded headings. */
 export function ConfigurationSection({ title, actions, children }: {
   title: ReactNode;
   actions?: ReactNode;

@@ -269,6 +269,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   if (!isMock && settingsScreenId) {
     return (
       <Suspense
+        key={settingsScreenId}
         fallback={
           <div className="ew-route-state">
             <CircularProgress size={28} aria-label="正在加载" />

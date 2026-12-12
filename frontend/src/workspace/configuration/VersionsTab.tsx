@@ -1,3 +1,4 @@
+import { selectConfigurationPage } from '@designer-common/federation/earlyWarningNavigation';
 import { useState } from 'react';
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableContainer,
@@ -23,7 +24,7 @@ export function VersionsTab() {
     try {
       await acceptDraft(await platformBindings(request).restoreDraft(screenId, target.version.version!, { draftId: target.draftId }));
       setTarget(null);
-      updateParams((next) => next.set('tab', 'publish'));
+      updateParams((next) => selectConfigurationPage(next, 'publish'));
     } catch (cause) {
       setError(screenRequestError(cause, '无法恢复为草稿，请重试'));
     } finally {

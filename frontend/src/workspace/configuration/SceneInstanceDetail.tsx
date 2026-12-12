@@ -4,7 +4,7 @@ import {
   Alert, Autocomplete, Box, Button, Checkbox, FormControlLabel, IconButton, Link, ListItemText, MenuItem, Select,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
-import { DeleteOutline } from '@mui/icons-material';
+import { ChevronRightOutlined, DeleteOutline } from '@mui/icons-material';
 import {
   PlatformFormGrid, PlatformFormSection, PlatformFormSwitch, PlatformPropertyCard, PlatformStatusIndicator,
   PlatformText, PlatformWorkspaceDetailBody, PlatformWorkspaceDetailHeader, platformMuiPatterns,
@@ -13,7 +13,7 @@ import {
 import type {
   AssetChoice, EquipmentParameterTemplate, ImportRequirement,
 } from '../../providers/generated/early-warning-api-client';
-import { sceneDisplayName } from '../../screens/coal-to-olefins/points';
+import { fixedSceneName } from './SceneTreePane';
 import { equipmentParameterTemplateUrl } from '../../providers/runtimeConfig';
 import { platformBindings, saveScenePlan, SCENE_ISSUES, screenRequestError } from '../../providers/platformScreens';
 import { useConfiguration, type ConfigurationContextValue } from './ConfigurationContext';
@@ -74,7 +74,7 @@ export function sceneRows(configuration: ConfigurationContextValue, points: Impo
       key,
       depth,
       state,
-      name: planMode ? entry.displayName || type?.name || key : sceneDisplayName(key),
+      name: planMode ? entry.displayName || type?.name || key : fixedSceneName(key),
       code: entry.numberLabel ?? key,
       typeName: type?.name ?? entry.sceneTypeKey ?? '',
       kind: type?.kind ?? undefined,
@@ -101,7 +101,7 @@ export function CoverageCell({ row, onOpenCatalog }: { row: SceneRow; onOpenCata
       <PlatformText level="compact" component="div">{coverage.covered} / {coverage.total}</PlatformText>
       {coverage.missing.length > 0 && (
         <Box component="details">
-          <Box component="summary" sx={(theme) => ({ cursor: 'pointer', color: theme.platform.brand.primary.main })}>
+          <Box component="summary" sx={(theme) => ({ cursor: 'pointer', whiteSpace: 'nowrap', color: theme.platform.brand.primary.main })}>
             查看 {coverage.missing.length} 个缺项
           </Box>
           <Box component="ul" sx={{ my: 0.5, pl: 2, overflowWrap: 'anywhere' }}>
@@ -123,55 +123,74 @@ export function CoverageCell({ row, onOpenCatalog }: { row: SceneRow; onOpenCata
   );
 }
 
-interface DetailProps {
-  sceneKey: string;
+interface SelectionProps {
   row: SceneRow;
-  descendants: SceneRow[];
   canAddChild: boolean;
   editing: boolean;
+}
+
+export function SceneInstanceHeader({
+  row, editing, canAddChild, onStartEdit, onAddChild, onViewPoints, onRemove,
+}: SelectionProps & {
   onStartEdit: () => void;
-  onCancelEdit: () => void;
-  onSaved: () => void;
-  onDirtyChange: (dirty: boolean) => void;
-  onSelectChild: (childKey: string) => void;
   onAddChild: () => void;
   onViewPoints: () => void;
   onRemove: () => void;
+}) {
+  const { planMode, tree, typesByKey } = useConfiguration();
+  const state = sceneStateDisplay(row, planMode);
+  const title = row.code !== row.name ? `${row.code} ${row.name}` : row.name;
+  const subtitle = scenePath(tree, typesByKey, row.key);
+  return (
+    <PlatformWorkspaceDetailHeader
+      title={title}
+      subtitle={subtitle}
+      actions={editing ? (
+        <PlatformStatusIndicator status={state.tone} variant="dot" size="small" label={state.label} />
+      ) : (
+        <>
+          {planMode && canAddChild && (
+            <Button size="small" variant="outlined" onClick={onAddChild}>新增子实例</Button>
+          )}
+          {row.inService && row.asset && row.template && (
+            <Button size="small" variant="outlined" onClick={onViewPoints}>查看点位</Button>
+          )}
+          <Button size="small" variant="contained" disableElevation onClick={onStartEdit}>编辑</Button>
+          {planMode && (
+            <Tooltip title={row.isRoot ? '全厂根实例不可移除' : row.hasChildren ? '先移除子实例' : '移除实例'}>
+              <span>
+                <IconButton
+                  size="small" aria-label={`移除实例 ${row.code}`} disabled={row.isRoot || row.hasChildren}
+                  onClick={onRemove} sx={(theme) => ({ color: theme.platform.text.secondary })}
+                >
+                  <DeleteOutline fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
+        </>
+      )}
+    />
+  );
 }
 
-/** Single-level detail and inline edit surface for the selected scene instance. */
-export function SceneInstanceDetail(props: DetailProps) {
-  const {
-    sceneKey, row, descendants, canAddChild, editing, onStartEdit, onCancelEdit, onSaved, onDirtyChange,
-    onSelectChild, onAddChild, onViewPoints, onRemove,
-  } = props;
+export function SceneInstanceDetail({
+  row, editing, descendants, canAddChild, onFinishEdit, onDirtyChange, onSelectChild,
+}: SelectionProps & {
+  descendants: SceneRow[];
+  onFinishEdit: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onSelectChild: (childKey: string) => void;
+}) {
   const { planMode, tree, typesByKey, bindings, options, noteCatalogOpened } = useConfiguration();
-  const state = sceneStateDisplay(row, planMode);
-  const parentPath = scenePath(tree, typesByKey, sceneKey);
-  const title = row.code !== row.name ? `${row.code} ${row.name}` : row.name;
-  const subtitle = [row.typeName, parentPath].filter(Boolean).join(' · ') || undefined;
-
+  const sceneKey = row.key;
   if (editing) {
-    return (
-      <EditInstanceInline
-        key={sceneKey}
-        sceneKey={sceneKey}
-        title={title}
-        subtitle={subtitle}
-        stateLabel={state.label}
-        stateTone={state.tone}
-        onCancel={onCancelEdit}
-        onSaved={onSaved}
-        onDirtyChange={onDirtyChange}
-      />
-    );
+    return <EditInstanceInline sceneKey={sceneKey} onCancel={onFinishEdit} onSaved={onFinishEdit} onDirtyChange={onDirtyChange} />;
   }
-
+  const state = sceneStateDisplay(row, planMode);
   const node = tree.byKey.get(sceneKey)?.entry;
   const instance = bindings?.plan?.instances?.find((item) => item.sceneKey === sceneKey);
   const type = typesByKey.get(node?.sceneTypeKey ?? '');
-  const typeAnchors = options && type ? (bindings?.plan ? [] : []) : [];
-  void typeAnchors;
   const optional = (type?.parameters ?? []).filter((parameter) => !parameter.required);
   const selectedOptional = optional
     .filter((parameter) => (instance?.optionalParameters ?? []).includes(parameter.parameterKey ?? ''))
@@ -229,34 +248,6 @@ export function SceneInstanceDetail(props: DetailProps) {
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <PlatformWorkspaceDetailHeader
-        title={title}
-        subtitle={subtitle}
-        actions={(
-          <>
-            <PlatformStatusIndicator status={state.tone} variant="dot" size="small" label={state.label} />
-            {planMode && canAddChild && (
-              <Button size="small" variant="outlined" onClick={onAddChild}>新增子实例</Button>
-            )}
-            {row.inService && row.asset && row.template && (
-              <Button size="small" variant="outlined" onClick={onViewPoints}>查看点位</Button>
-            )}
-            <Button size="small" variant="contained" disableElevation onClick={onStartEdit}>编辑</Button>
-            {planMode && (
-              <Tooltip title={row.isRoot ? '全厂根实例不可移除' : row.hasChildren ? '先移除子实例' : '移除实例'}>
-                <span>
-                  <IconButton
-                    size="small" aria-label={`移除实例 ${row.code}`} disabled={row.isRoot || row.hasChildren}
-                    onClick={onRemove} sx={(theme) => ({ color: theme.platform.text.secondary })}
-                  >
-                    <DeleteOutline fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
-          </>
-        )}
-      />
       <PlatformWorkspaceDetailBody>
         <Box sx={configurationStackSx}>
           <PlatformPropertyCard variant="flush" columns={{ xs: 1, sm: 2, md: 3 }} items={items} />
@@ -281,7 +272,7 @@ export function SceneInstanceDetail(props: DetailProps) {
                     {descendants.map((child) => {
                       const childState = sceneStateDisplay(child, planMode);
                       const childAsset = child.asset
-                        ? assetLabel(child.asset)
+                        ? child.asset.name || child.asset.path
                         : child.state === 'group' ? '分组' : '未指定';
                       return (
                         <TableRow key={child.key} hover>
@@ -299,7 +290,7 @@ export function SceneInstanceDetail(props: DetailProps) {
                             </TableCell>
                           )}
                           <TableCell>
-                            <PlatformText level="compact" component="div" sx={child.asset ? undefined : configurationSecondaryTextSx}>
+                            <PlatformText level="compact" component="div" title={child.asset?.path ?? undefined} sx={child.asset ? undefined : configurationSecondaryTextSx}>
                               {childAsset}
                             </PlatformText>
                           </TableCell>
@@ -318,7 +309,11 @@ export function SceneInstanceDetail(props: DetailProps) {
                             <PlatformStatusIndicator status={childState.tone} variant="dot" size="small" label={childState.label} />
                           </TableCell>
                           <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                            <Button size="small" onClick={() => onSelectChild(child.key)}>查看</Button>
+                            <Tooltip title="查看实例">
+                              <IconButton size="small" aria-label={`查看实例 ${child.code}`} onClick={() => onSelectChild(child.key)}>
+                                <ChevronRightOutlined fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
                           </TableCell>
                         </TableRow>
                       );
@@ -342,13 +337,9 @@ export function SceneInstanceDetail(props: DetailProps) {
 }
 
 function EditInstanceInline({
-  sceneKey, title, subtitle, stateLabel, stateTone, onCancel, onSaved, onDirtyChange,
+  sceneKey, onCancel, onSaved, onDirtyChange,
 }: {
   sceneKey: string;
-  title: string;
-  subtitle?: string;
-  stateLabel: string;
-  stateTone: PlatformStatusTone;
   onCancel: () => void;
   onSaved: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -441,11 +432,6 @@ function EditInstanceInline({
   return (
     <>
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <PlatformWorkspaceDetailHeader
-          title={title}
-          subtitle={subtitle}
-          actions={<PlatformStatusIndicator status={stateTone} variant="dot" size="small" label={stateLabel} />}
-        />
         <PlatformWorkspaceDetailBody>
           <Box sx={{ maxWidth: 560 }}>
             <PlatformFormGrid>
