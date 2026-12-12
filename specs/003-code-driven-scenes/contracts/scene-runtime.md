@@ -39,7 +39,7 @@
 
 以下 TypeScript、组件注册、角色、位置、选择和额外接口是后续设计。实际后台请求遵循上表。
 
-新屏放在 `frontend/src/screens/<templateKey>/`。开发者手写两部分。一份纯数据的 TypeScript 声明描述工艺对象和数据需求。一组 React、Three.js 代码决定怎么画、怎么点、怎么联动。通过 `frontend/src/screens/registry.ts` 按模板懒加载实现 `RegisteredScreenProps` 的入口。下面是 [炉温样例](../examples/multi-instance.json) 中一种类型的完整声明。
+新屏放在 `frontend/src/screens/<templateKey>/`。前端消费经[离线设计审查](offline-design.md)冻结的工艺对象与参数需求。下方 TypeScript 是生成结果的示意。开发者编写 React 与 Three.js 代码实现画面、交互与联动。通过 `frontend/src/screens/registry.ts` 按模板懒加载实现 `RegisteredScreenProps` 的入口。下面是 [炉温样例](../examples/multi-instance.json) 中一种类型的完整声明。
 
 ```ts
 export const gasifier = {
@@ -85,7 +85,7 @@ function FurnaceRow({ furnace }: { furnace: Scene<'gasifier'> }) {
 
 ### 构建与注册
 
-1. 每套模板的 `definition.ts` 汇集类型及需求。声明可由纯 TypeScript 模块复用，禁止读取站点文件、网络、环境变量或当前时间。组件、模型加载函数和 CSS 留在前端。独立开发读同一份定义，修改后同步更新 Mock。
+1. 从冻结设计生成 `definition.ts` 和运行清单，或校验当前运行声明与设计逐项一致。类型与参数语义仅在设计源维护。构建通用声明时禁止读取项目实例文件、网络、环境变量或当前时间。组件、模型加载函数和 CSS 留在前端。独立开发与 Mock 消费同一份声明。
 2. 构建校验父子关系、命名、键唯一性、使用位置、预设位置、参数完整性和注册项，输出只读 JSON 清单。建议用确定顺序的紧凑 UTF-8 JSON 字节计算 SHA-256，十六进制小写结果作为 `templateRevision`。修订值在清单外保存。API 直接校验打包字节，不跨语言重新序列化计算。样例的 `manifest` 按原字段顺序紧凑序列化即可复算。
 3. 前端、API、Mock、工作簿和测试读取同一产物。API 注册目录按 `(templateKey, templateRevision)` 索引，不再为某款屏维护 C# 场景常量、卡片类型枚举或第二份手写 JSON。模板目录仅装载受信构建产物。
 4. 前端声明每个渲染入口明确支持的修订。构建时检查定义与入口一一可达。新增类型、修改参数语义、关系或预设位置会产生新修订。只改样式可沿用数据修订，由应用构建版本追溯视觉变化。仍被已发布屏引用的修订必须有可用渲染器，缺失时阻止该版本部署或显示明确的不可用状态。

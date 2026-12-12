@@ -1,0 +1,414 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "驾驶舱离线设计包",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cockpit", "scenes", "parameters", "templates", "requirements", "instances"],
+  "properties": {
+    "cockpit": {
+      "type": "object",
+      "title": "01 驾驶舱定义",
+      "additionalProperties": false,
+      "required": ["designNumber", "templateKey", "name", "scope", "version", "revision", "status", "sceneVersion", "parameterVersion", "templateVersion", "evidence"],
+      "properties": {
+        "designNumber": {
+          "title": "设计号",
+          "type": "string",
+          "pattern": "^D[0-9]{3,}$"
+        },
+        "templateKey": {
+          "title": "驾驶舱键",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "title": "驾驶舱名称",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "scope": {
+          "title": "业务范围",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "version": {
+          "title": "设计版本",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "revision": {
+          "title": "修订",
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "title": "审查状态",
+          "type": "string",
+          "enum": ["草稿", "待审", "已冻结"]
+        },
+        "sceneVersion": {
+          "title": "场景版本",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "parameterVersion": {
+          "title": "参数版本",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "templateVersion": {
+          "title": "模板版本",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "evidence": {
+          "title": "依据",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "02 场景目录",
+        "additionalProperties": false,
+        "required": ["typeNumber", "sceneTypeKey", "name", "kind", "parentTypes", "cardinality", "evidence"],
+        "properties": {
+          "typeNumber": {
+            "title": "类型号",
+            "type": "integer",
+            "minimum": 1
+          },
+          "sceneTypeKey": {
+            "title": "类型键",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "title": "类型名称",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "kind": {
+            "title": "类别",
+            "type": "string",
+            "enum": ["factory", "plant", "unit", "equipment"]
+          },
+          "parentTypes": {
+            "title": "允许父类型",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+            }
+          },
+          "cardinality": {
+            "title": "数量",
+            "type": "string",
+            "enum": ["1", "0..*"]
+          },
+          "evidence": {
+            "title": "依据",
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "03 参数目录",
+        "additionalProperties": false,
+        "required": ["parameterNumber", "parameterKey", "name", "unit", "definition", "boundary", "valueType", "source", "acceptance", "limits", "sampling", "quality", "method", "evidence"],
+        "properties": {
+          "parameterNumber": {
+            "title": "目录号",
+            "type": "string",
+            "pattern": "^P[0-9]{4,}$"
+          },
+          "parameterKey": {
+            "title": "业务键",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "name": {
+            "title": "参数名",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "unit": {
+            "title": "单位",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "definition": {
+            "title": "定义",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "boundary": {
+            "title": "测量或统计边界",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "valueType": {
+            "title": "值类型",
+            "type": "string",
+            "enum": ["number", "boolean", "string"]
+          },
+          "source": {
+            "title": "建议来源",
+            "type": "string",
+            "enum": ["测量", "计算", "预测", "待确认"]
+          },
+          "acceptance": {
+            "title": "验收方法",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "limits": {
+            "title": "范围",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sampling": {
+            "title": "更新周期",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "quality": {
+            "title": "质量要求",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "method": {
+            "title": "公式或时域",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "evidence": {
+            "title": "依据",
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "04 参数模板",
+        "additionalProperties": false,
+        "required": ["templateNumber", "templateKey", "name", "sceneTypeKey", "parameterKey", "role", "templateRequired", "evidence"],
+        "properties": {
+          "templateNumber": {
+            "title": "模板号",
+            "type": "string",
+            "pattern": "^T[0-9]{4,}$"
+          },
+          "templateKey": {
+            "title": "模板键",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "title": "模板名",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sceneTypeKey": {
+            "title": "适用类型",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "parameterKey": {
+            "title": "业务键",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "role": {
+            "title": "参数角色",
+            "type": "string",
+            "enum": ["测量", "计算", "预测", "待确认"]
+          },
+          "templateRequired": {
+            "title": "模板必需",
+            "type": "boolean"
+          },
+          "evidence": {
+            "title": "依据",
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "05 场景参数需求",
+        "additionalProperties": false,
+        "required": ["useKey", "consumer", "owner", "parameterKey", "relation", "scope", "cardinality", "missing", "region", "kind", "fractionDigits", "history", "sceneRequired", "evidence"],
+        "properties": {
+          "useKey": {
+            "title": "使用位置键",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "consumer": {
+            "title": "消费类型",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "owner": {
+            "title": "所属类型",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "parameterKey": {
+            "title": "业务键",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          },
+          "relation": {
+            "title": "关系键",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "scope": {
+            "title": "范围",
+            "type": "string",
+            "enum": ["自身", "同装置", "后代"]
+          },
+          "cardinality": {
+            "title": "数量",
+            "type": "string",
+            "enum": ["单值", "多值"]
+          },
+          "missing": {
+            "title": "缺失处理",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "region": {
+            "title": "画面区域",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "kind": {
+            "title": "展示方式",
+            "type": "string",
+            "enum": ["number", "trend"]
+          },
+          "fractionDigits": {
+            "title": "小数位",
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "history": {
+            "title": "历史用途",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sceneRequired": {
+            "title": "场景必需",
+            "type": "boolean"
+          },
+          "evidence": {
+            "title": "依据",
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "06 项目实例规划",
+        "additionalProperties": false,
+        "required": ["instanceRef", "displayName", "sceneTypeKey", "parentRef", "designation", "templateKey", "selection", "selected", "targets", "reason", "existingScene", "evidence"],
+        "properties": {
+          "instanceRef": {
+            "title": "实例引用",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "displayName": {
+            "title": "显示名",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sceneTypeKey": {
+            "title": "类型键",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "parentRef": {
+            "title": "父引用",
+            "type": ["string", "null"],
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "designation": {
+            "title": "现场位号",
+            "type": ["string", "null"],
+            "pattern": "\\S"
+          },
+          "templateKey": {
+            "title": "拟用模板",
+            "type": ["string", "null"],
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "selection": {
+            "title": "投用范围",
+            "type": "string",
+            "enum": ["层级", "投用", "未投用", "背景", "待确认"]
+          },
+          "selected": {
+            "title": "选用参数",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            }
+          },
+          "targets": {
+            "title": "关系目标",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*=[a-z][a-z0-9-]*$"
+            }
+          },
+          "reason": {
+            "title": "处置理由",
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "existingScene": {
+            "title": "已有短号",
+            "type": ["string", "null"],
+            "pattern": "^S[0-9]{4,}$"
+          },
+          "evidence": {
+            "title": "依据",
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "minItems": 1
+    }
+  }
+}

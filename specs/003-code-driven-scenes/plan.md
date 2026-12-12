@@ -2,7 +2,21 @@
 
 [规格 003](spec.md) · 后台、原画面数据接入及本机配置已核验。现场部署与实测待进行。
 
-## 本批交付与验证
+## 当前计划 · 离线设计先行
+
+[样板与工具](../../design/coal-to-olefins/README.md)已按[离线设计契约](contracts/offline-design.md)编制。P0 至 P3 已形成草稿，待双方逐项确认。P4 已做离线结构检查和预置建议演练，[工艺阻断项与签认](../../design/coal-to-olefins/validation/设计质检报告.md)仍待处理。
+
+| 任务 | 交付与完成条件 |
+| --- | --- |
+| P0 确认标准 | 明确六张设计表的字段、编号范围、稳定键、版本规则、资料来源与双方分工，记录待定项 |
+| P1 盘点 0802 | 对照现有模板和项目清单，将每个对象、参数、使用位置追到原始证据。分开标记采集映射、演示来源、待核实来源 |
+| P2 设计两个目录 | 并行形成场景目录、参数目录，再组合设备族参数模板。审查重名、同义、单位、适用对象与必需性 |
+| P3 核对使用关系 | 补齐场景参数需求与项目实例规划。明确跨场景引用、汇总边界、单值或多值和历史需求，列出阻断项 |
+| P4 审查与冻结 | 按[离线验收步骤](quickstart.md#离线设计验收)核对人工、AI 辅助及冲突处理。形成可追溯的质检报告、延期清单与双方审查决定 |
+
+P4 通过后，按已冻结范围并行安排驾驶舱开发和现场实施。未通过的需求退回对应设计表。多实例管理界面和跨装置导航暂缓，保留多实例模型和既有回归用例。
+
+## 已有运行基础与验证
 
 | 领域 | 交付内容 | 验收依据 |
 | --- | --- | --- |
@@ -16,19 +30,19 @@
 
 部署时使用匹配的 Equipment 和 Early Warning 包，先核对 Equipment，再核对 EW。其他现场先建独立试点屏。本机 0802 通过[专用操作](../../resource/0802-demo/README.md)切换，不能用其现场 ID 覆盖其他环境。预览期间无需换掉已发布画面，应用 Equipment 批次前须核对共享影响。当前 API 包只加载一个模板及其当前修订，更新模板前保留与现有实例匹配的包。跨屏影响清单、现场验收记录、图形化多实例选择和多模板版本共存仍待实施。
 
-## 完整产品的目标任务（含后续页面工作）
+## 后续产品任务（不在本阶段验收范围内）
 
 | 批次 | 所属位置和任务 | 完成条件 |
 | --- | --- | --- |
 | A　固定样例与需求 | EW 的 `frontend/tests`、`mock-server`、`backend/EarlyWarning.Tests`。把样例转为共同测试输入，补“同名同位号、缺点、换父节点、跨屏共享”用例。核对现场范围和真实炉温口径 | 现有单键模型的失败可复现。确认模板、参数、资产和采集归属四份清单 |
-| B　代码定义与模板目录 | EW 的 `frontend/src/screens/`、`templates/`、`ScreenTemplateCatalog`、`ScreenService`、`ScreenStore`、`CreatePlatformScreenDialog`、`ScreenViewerPage` 和 Mock。构建生成只读需求清单，建屏选定模板，渲染器按明确修订加载 | 两种模板可区分，同模板可建两块屏，独立克隆可运行，缺修订不能错开另一款屏 |
+| B　代码定义与模板目录 | EW 的 `frontend/src/screens/`、`templates/`、`ScreenTemplateCatalog`、`ScreenService`、`ScreenStore`、`CreatePlatformScreenDialog`、`ScreenViewerPage` 和 Mock。根据冻结设计构建只读需求清单，建屏选定模板，渲染器按明确修订加载 | 两种模板可区分，同模板可建两块屏，独立克隆可运行，缺修订不能错开另一款屏 |
 | C　实例树与统一解析 | EW Domain 的 `ScreenBindings` 与 Application 的 `BindingValidator`、`BindingManagement`、`SourceReads`、`CockpitQueries`。按实例展开，支持独立草稿、版本、计划范围和投用检查 | 15 个实例可保存，8 台炉互相独立。错误父级、流水号串用、越权和缺必需点均可定位 |
 | D　Equipment 解析一致性 | Equipment 的 `ParameterCatalogService`、`ParameterCatalogServiceBatch`、`ManagedOpcService`、`ParameterBindingDialog`。统一普通保存、未保存预览、批量绑定和运行读取。改模板项前查引用与删除影响。切换资产时重载该资产映射 | 同资产点、继承服务器、计算点和错误单位的判定一致。跨资产集中采集通过双侧范围验证后才进入试点 |
 | E　配置、导表和发布 | EW 的 `OpcBindingsPage`、`ScreenSceneConfiguration`、`BindingWorkbook`、API 和生成客户端。按版本导表，分离草稿、应用绑定和场景发布，记录影响和验收证据 | 生效版保持可读，第二套装置可以先验草稿。工作簿只有 8 个可编辑目标。过期、回执重试、共享改绑、逆向批次可验证 |
 | F　同一实例贯穿视图 | EW 的 `screenRuntime`、`earlyWarningStore`、`runtimeReadings`、`ITwinSceneController`、2D 图、抽屉、`HazardProjection` 和 `compositeDataProvider`。按实例导航、读取、订阅、回读和释放 | 通过[验收用例](quickstart.md)。选第二套装置后所有视图一致，单点及单服务器故障隔离 |
 | G　分批切换 | EW 按煤制烯烃拆分清单逐项确认来源和类型，迁移已核对配置，移除固定场景表、设备借点、按位号解析网格和默认模板回退 | 新建同型装置只需现场配置。未核对的对象明确列为未投用。真实范围和回退演练完成后再切换现场 |
 
-B 到 F 是同一试点的不同工作项，不能将半套新契约直接部署给现场。D 中的现场资产、模板和 Tag 核对可在 A 后与开发并行。跨仓接口统一发布前按所属仓库分别验证。
+B 到 F 是同一试点的不同工作项，不能将半套新契约直接部署给现场。D 中的现场资产、模板和 Tag 实施在相应设计冻结后与开发并行。跨仓接口统一发布前按所属仓库分别验证。
 
 ## 后续多模板持久化与变更影响
 

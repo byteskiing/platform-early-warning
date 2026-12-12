@@ -1,0 +1,112 @@
+[
+  {
+    "templateNumber": "T0101",
+    "templateKey": "gasifier-operation",
+    "name": "气化炉运行参数",
+    "sceneTypeKey": "gasifier",
+    "parameterKey": "GASIFIER_TEMP",
+    "role": "测量",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0101",
+    "templateKey": "gasifier-operation",
+    "name": "气化炉运行参数",
+    "sceneTypeKey": "gasifier",
+    "parameterKey": "OXYGEN_COAL_RATIO",
+    "role": "待确认",
+    "templateRequired": false,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0101",
+    "templateKey": "gasifier-operation",
+    "name": "气化炉运行参数",
+    "sceneTypeKey": "gasifier",
+    "parameterKey": "OXYGEN_COAL_RATIO_FORECAST",
+    "role": "预测",
+    "templateRequired": false,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0101",
+    "templateKey": "gasifier-operation",
+    "name": "气化炉运行参数",
+    "sceneTypeKey": "gasifier",
+    "parameterKey": "CARBON_CONVERSION",
+    "role": "计算",
+    "templateRequired": false,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0102",
+    "templateKey": "syngas-scrubber-operation",
+    "name": "合成气洗涤塔运行参数",
+    "sceneTypeKey": "syngas-scrubber",
+    "parameterKey": "SYNGAS_OUTPUT",
+    "role": "待确认",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0103",
+    "templateKey": "venturi-scrubber-operation",
+    "name": "文丘里洗涤器运行参数",
+    "sceneTypeKey": "venturi-scrubber",
+    "parameterKey": "VENTURI_DP",
+    "role": "待确认",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0106",
+    "templateKey": "slurry-tank-operation",
+    "name": "煤浆搅拌储槽运行参数",
+    "sceneTypeKey": "slurry-tank",
+    "parameterKey": "SLURRY_CONC",
+    "role": "待确认",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0107",
+    "templateKey": "high-pressure-flash-tank-operation",
+    "name": "高压闪蒸罐运行参数",
+    "sceneTypeKey": "high-pressure-flash-tank",
+    "parameterKey": "FLASH_HP_PRESSURE",
+    "role": "测量",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0109",
+    "templateKey": "clarifier-operation",
+    "name": "灰水澄清浓缩槽运行参数",
+    "sceneTypeKey": "clarifier",
+    "parameterKey": "CLARIFIER_TURBIDITY",
+    "role": "待确认",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0111",
+    "templateKey": "mill-operation",
+    "name": "磨机运行参数",
+    "sceneTypeKey": "mill",
+    "parameterKey": "MILL_LOAD_CURRENT",
+    "role": "测量",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  },
+  {
+    "templateNumber": "T0112",
+    "templateKey": "shift-reactor-operation",
+    "name": "变换炉运行参数",
+    "sceneTypeKey": "shift-reactor",
+    "parameterKey": "SHIFT_BED_TEMP",
+    "role": "待确认",
+    "templateRequired": true,
+    "evidence": "E1、E5，必需性待签认"
+  }
+]

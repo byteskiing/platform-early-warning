@@ -1,0 +1,13 @@
+{
+  "designNumber": "D001",
+  "templateKey": "coal-to-olefins",
+  "name": "煤制烯烃工艺预警",
+  "scope": "从全厂负荷定位到装置、单元和设备，核对关键指标、趋势及缺数状态。",
+  "version": "0.1.0",
+  "revision": 1,
+  "status": "草稿",
+  "sceneVersion": "0.1.0",
+  "parameterVersion": "0.1.0",
+  "templateVersion": "0.1.0",
+  "evidence": "E1、E2、E3、E4"
+}

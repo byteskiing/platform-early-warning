@@ -14,6 +14,7 @@
 | --- | --- |
 | 了解模块边界，开发驾驶舱 | [模块架构](docs/01-architecture-overview.md) · [三维场景与性能](docs/04-3d-engine-and-performance.md) |
 | 接入 Shell 和后端服务 | [平台入口与会话](docs/05-platform-infra-and-module-integration.md) · [数据源与后端接口](docs/06-data-source-inventory-and-platform-api-extension.md) |
+| 离线设计新驾驶舱、人工填表和 AI 辅助 | [标准设计包](design/coal-to-olefins/README.md) · [设计输入单](design/coal-to-olefins/INPUT.md) · [0802 设计质检](design/coal-to-olefins/validation/设计质检报告.md) |
 | 建站、发布场景、换绑点位和回退 | [场景与 OPC 参数绑定](docs/07-unified-opc-parameter-bindings.md) · [多设备建站](specs/003-code-driven-scenes/quickstart.md) · [0802 样板](resource/0802-demo/README.md) |
 | 核对业务需求与验收范围 | [规格目录](specs/README.md) |
 

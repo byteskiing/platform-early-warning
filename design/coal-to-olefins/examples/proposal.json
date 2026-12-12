@@ -1,0 +1,15 @@
+{
+  "revision": 1,
+  "baseline": "13b9d93c05db695d",
+  "changes": [
+    {
+      "table": "parameters",
+      "key": "CLARIFIER_TURBIDITY",
+      "field": "acceptance",
+      "before": "查化验方法和仪表量纲，核定后再定名和单位",
+      "after": "请分别提供浊度仪规格、悬浮物化验方法和采样位置，再核定名称与单位",
+      "reason": "演练建议。计量对象尚未确认，保留现有单位并细化所需资料",
+      "source": "E1 现有单位及 E5 浊度疑义"
+    }
+  ]
+}

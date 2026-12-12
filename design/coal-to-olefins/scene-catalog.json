@@ -1,0 +1,220 @@
+[
+  {
+    "typeNumber": 1,
+    "sceneTypeKey": "factory",
+    "name": "全厂",
+    "kind": "factory",
+    "parentTypes": [],
+    "cardinality": "1",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 10,
+    "sceneTypeKey": "gasification-plant",
+    "name": "气化装置",
+    "kind": "plant",
+    "parentTypes": [
+      "factory"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 20,
+    "sceneTypeKey": "coal-grinding-unit",
+    "name": "磨煤单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 21,
+    "sceneTypeKey": "slurry-preparation-unit",
+    "name": "制浆单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 22,
+    "sceneTypeKey": "gasification-unit",
+    "name": "气化单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 23,
+    "sceneTypeKey": "flash-unit",
+    "name": "闪蒸单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 24,
+    "sceneTypeKey": "grey-water-unit",
+    "name": "灰水单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 25,
+    "sceneTypeKey": "shift-unit",
+    "name": "变换单元",
+    "kind": "unit",
+    "parentTypes": [
+      "gasification-plant"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 101,
+    "sceneTypeKey": "gasifier",
+    "name": "气化炉",
+    "kind": "equipment",
+    "parentTypes": [
+      "gasification-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 102,
+    "sceneTypeKey": "syngas-scrubber",
+    "name": "合成气洗涤塔",
+    "kind": "equipment",
+    "parentTypes": [
+      "gasification-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 103,
+    "sceneTypeKey": "venturi-scrubber",
+    "name": "文丘里洗涤器",
+    "kind": "equipment",
+    "parentTypes": [
+      "gasification-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 104,
+    "sceneTypeKey": "lock-hopper",
+    "name": "锁斗",
+    "kind": "equipment",
+    "parentTypes": [
+      "gasification-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 105,
+    "sceneTypeKey": "oxygen-buffer-tank",
+    "name": "氧气缓冲罐",
+    "kind": "equipment",
+    "parentTypes": [
+      "gasification-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 106,
+    "sceneTypeKey": "slurry-tank",
+    "name": "煤浆搅拌储槽",
+    "kind": "equipment",
+    "parentTypes": [
+      "slurry-preparation-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 107,
+    "sceneTypeKey": "high-pressure-flash-tank",
+    "name": "高压闪蒸罐",
+    "kind": "equipment",
+    "parentTypes": [
+      "flash-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 108,
+    "sceneTypeKey": "low-pressure-flash-tank",
+    "name": "低压闪蒸罐",
+    "kind": "equipment",
+    "parentTypes": [
+      "flash-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 109,
+    "sceneTypeKey": "clarifier",
+    "name": "灰水澄清浓缩槽",
+    "kind": "equipment",
+    "parentTypes": [
+      "grey-water-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 110,
+    "sceneTypeKey": "deaeration-buffer-tank",
+    "name": "灰水除氧缓冲槽",
+    "kind": "equipment",
+    "parentTypes": [
+      "grey-water-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 111,
+    "sceneTypeKey": "mill",
+    "name": "磨机",
+    "kind": "equipment",
+    "parentTypes": [
+      "coal-grinding-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  },
+  {
+    "typeNumber": 112,
+    "sceneTypeKey": "shift-reactor",
+    "name": "变换炉",
+    "kind": "equipment",
+    "parentTypes": [
+      "shift-unit"
+    ],
+    "cardinality": "0..*",
+    "evidence": "E1"
+  }
+]
