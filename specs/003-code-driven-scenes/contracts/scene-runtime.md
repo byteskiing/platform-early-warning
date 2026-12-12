@@ -8,6 +8,7 @@
 
 | 操作 | 接口 | 契约 |
 | --- | --- | --- |
+| 新建驾驶舱 | `POST /api/v1/early-warning/screens` | 选择授权根资产；带场景类型目录的新屏在同一创建操作中生成唯一全厂根和初始草稿。已有固定位置屏保持原样 |
 | 取类型和编号 | `GET B/scene-types`、`GET B/options/scenes` | 前者返回 `templateKey/revision/types` 和 `anchors`，包括类型号、父类型、中文名及参数需求。锚点只公开 `anchorKey` 和 `sceneTypeKey`，模型键只供布局解析。后者的 `directory` 给出场景短号、原位置键或实例键、父键、类型号和投用状态 |
 | 取可编辑树 | `GET B/scene-plan` | 返回完整 `ScenePlanInput`，包括未投用行，可直接修改再提交。没有实例树时返回空数组。现有固定场景的绑定在 `GET B/draft` |
 | 整树保存 | `PUT B/scene-plan` | 请求体见[15 行示例](../examples/scene-plan.json)。返回新 `draftId` 和 `bindings`，包含 `plan.instances` 和 `scenes`。未提交的行从草稿删除。原 `PUT B/draft` 不能替换实例身份或重置编号 |
@@ -17,6 +18,7 @@
 | 应用绑定 | `POST B/opc-bindings/apply` | `{"batchId":"…"}`。EW 复查版本、归属和授权，Equipment 按预览时的版本原子提交。`GET B/opc-bindings/imports/{batchId}` 查回执 |
 | 质检 | `POST B/check` | `{"draftId":"…"}`。返回 `canPublish`、`issues`、`bindingRevision`、场景数、投用数、必需点及已绑定数。`equipmentCoverage` 给出计划、已建、投用、漏建、未投用和计划外资产 |
 | 发布 | `POST B/apply` | 实例树提交 `{"draftId":"…","bindingRevision":"…"}`。服务端重算质检。成功后返回版本，重复请求同一已发布草稿返回同一回执 |
+| 版本及差异 | `GET B/versions`、`GET B/versions/{version}` | 列表按版本倒序返回 `version/appliedBy/appliedAt/draftId`；单个版本返回版本信息及不可变的 `bindings` 快照，供配置页比较草稿 |
 | 读取 | `GET R/runtime-config`、`GET R/runtime-config/instances/{sceneKey}` | 全屏或已投用的所选子树。`instances` 给出身份，`scenes` 给出授权的业务资产，`modelScenes` 把当前布局模型键映射到可用场景实例键，`cards` 引用逻辑点，`points` 只给可读点，其余进入 `issues` |
 | 回读历史和隐患 | `POST R/opc/history`、`GET R/hazards?version=…&sceneKey=S0004` | 历史提交 `version/sceneKey/parameterKey/referenceRevision/from/to`，不接受客户端指定 Tag。隐患只取树内已绑定的准确资产 |
 | 回退 | `POST B/versions/{version}/restore-draft`、`POST B/opc-bindings/imports/{batchId}/restore-preview` | 恢复场景时传当前 `draftId`，生成新草稿后重新核验。逆向批次单独预览、应用，须在当前允许的绑定范围内 |
@@ -35,11 +37,11 @@
 - `400` 表示请求或字段不合法，`404` 表示当前范围没有该对象，`409` 表示草稿、模板或点位修订已改变，`422` 返回结构或发布问题。`POST B/check` 返回问题清单，预览有错误时不提供可应用的批次。
 - 当前模板由三个文件组成，[场景类型](../../../templates/coal-to-olefins.scenes.json)、[固定位置](../../../templates/coal-to-olefins.positions.json)、[画面声明](../../../templates/coal-to-olefins.json)。加载时核对父类型、编号、业务键和每张卡片的归属。三份 UTF-8 文本统一换行后计算修订。模板内容变更后，修订不一致的已发布实例树会拒绝解析。生产升级前须先验证对应模板包及回退方案。
 
-## 后续前端设计（未实施）
+## 画面前端设计（待实施）
 
-以下 TypeScript、组件注册、角色、位置、选择和额外接口是后续设计。实际后台请求遵循上表。
+配置页与接口已实施。以下 TypeScript、画面组件注册、角色、位置、选择和额外接口是后续画面设计；实际后台请求遵循上表。
 
-新屏放在 `frontend/src/screens/<templateKey>/`。前端消费经[离线设计审查](offline-design.md)冻结的工艺对象与参数需求。下方 TypeScript 是生成结果的示意。开发者编写 React 与 Three.js 代码实现画面、交互与联动。通过 `frontend/src/screens/registry.ts` 按模板懒加载实现 `RegisteredScreenProps` 的入口。下面是 [炉温样例](../examples/multi-instance.json) 中一种类型的完整声明。
+新屏放在 `frontend/src/screens/<templateKey>/`。工艺对象与参数需求以[离线设计资料](offline-design.md)为依据并随迭代核对，不以设计冻结阻塞配置。下方 TypeScript 是生成结果的示意。开发者编写 React 与 Three.js 代码实现画面、交互与联动。通过 `frontend/src/screens/registry.ts` 按模板懒加载实现 `RegisteredScreenProps` 的入口。下面是 [炉温样例](../examples/multi-instance.json) 中一种类型的完整声明。
 
 ```ts
 export const gasifier = {
@@ -85,7 +87,7 @@ function FurnaceRow({ furnace }: { furnace: Scene<'gasifier'> }) {
 
 ### 构建与注册
 
-1. 从冻结设计生成 `definition.ts` 和运行清单，或校验当前运行声明与设计逐项一致。类型与参数语义仅在设计源维护。构建通用声明时禁止读取项目实例文件、网络、环境变量或当前时间。组件、模型加载函数和 CSS 留在前端。独立开发与 Mock 消费同一份声明。
+1. 根据确认的业务语义生成 `definition.ts` 和运行清单，或校验当前运行声明与设计逐项一致。类型与参数语义仅在设计源维护。构建通用声明时禁止读取项目实例文件、网络、环境变量或当前时间。组件、模型加载函数和 CSS 留在前端。独立开发与 Mock 消费同一份声明。
 2. 构建校验父子关系、命名、键唯一性、使用位置、预设位置、参数完整性和注册项，输出只读 JSON 清单。建议用确定顺序的紧凑 UTF-8 JSON 字节计算 SHA-256，十六进制小写结果作为 `templateRevision`。修订值在清单外保存。API 直接校验打包字节，不跨语言重新序列化计算。样例的 `manifest` 按原字段顺序紧凑序列化即可复算。
 3. 前端、API、Mock、工作簿和测试读取同一产物。API 注册目录按 `(templateKey, templateRevision)` 索引，不再为某款屏维护 C# 场景常量、卡片类型枚举或第二份手写 JSON。模板目录仅装载受信构建产物。
 4. 前端声明每个渲染入口明确支持的修订。构建时检查定义与入口一一可达。新增类型、修改参数语义、关系或预设位置会产生新修订。只改样式可沿用数据修订，由应用构建版本追溯视觉变化。仍被已发布屏引用的修订必须有可用渲染器，缺失时阻止该版本部署或显示明确的不可用状态。

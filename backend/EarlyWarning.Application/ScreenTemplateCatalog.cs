@@ -67,6 +67,20 @@ public sealed partial class ScreenTemplateCatalog
         .Distinct()
         .ToArray();
 
+    /// <summary>Creates the factory root for a new instance-based screen.</summary>
+    public ScreenBindings CreateInitialBindings(int rootAssetId)
+    {
+        if (Types is not { } catalog)
+            return ScreenBindings.Empty;
+        var factory = catalog.Types.Single(type => type.Kind == "factory");
+        var root = new SceneInstance(Guid.NewGuid(), 1, factory.SceneTypeKey, null, factory.Name, 0, true, [], null, false);
+        return new([new(root.SceneKey, rootAssetId)], [])
+        {
+            LastSceneNumber = root.SceneNumber,
+            Plan = new(catalog.TemplateKey, catalog.Revision, [root])
+        };
+    }
+
     /// <summary>Loads the declaration packed with the API from candidate roots; only dev hosts fall back to the module root.</summary>
     public static ScreenTemplateCatalog LoadDefault(params string?[] candidateRoots)
     {

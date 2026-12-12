@@ -97,6 +97,13 @@ public sealed partial class BindingManagement(
         return await store.ListVersionsAsync(id, ct);
     }
 
+    /// <summary>Reads one published revision so editors can compare the draft with what is live.</summary>
+    public async Task<PublishedBindings> VersionAsync(Guid id, int version, CancellationToken ct)
+    {
+        await screens.RequireAsync(id, edit: true, ct);
+        return await store.FindVersionAsync(id, version, ct) ?? throw EarlyWarningException.Missing("Binding version not found.");
+    }
+
     public async Task<BindingDraft> RestoreAsync(Guid id, int version, Guid expectedDraftId, CancellationToken ct)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);

@@ -42,6 +42,7 @@ public sealed record ScreenSummary(
     Guid Id, string TemplateKey, string Name, string? Description, int RootAssetId, int? ActiveVersion, DateTimeOffset UpdatedAt);
 
 public sealed record BindingDraft(Guid DraftId, ScreenBindings Bindings);
-public sealed record BindingVersion(int Version, int AppliedBy, DateTimeOffset AppliedAt);
+/// <summary>A published screen revision. DraftId is the draft that produced it; the current draft has unpublished changes while its id differs.</summary>
+public sealed record BindingVersion(int Version, int AppliedBy, DateTimeOffset AppliedAt, Guid DraftId);
 public sealed record PublishedBindings(BindingVersion Version, ScreenBindings Bindings);
 public sealed record ScreenDetail(ScreenSummary Screen, BindingDraft Draft);

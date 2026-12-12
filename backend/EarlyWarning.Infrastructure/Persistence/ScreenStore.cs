@@ -32,7 +32,7 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock, Sc
             Description = description,
             UpdatedAt = clock.GetUtcNow(),
             DraftId = Guid.NewGuid(),
-            DraftJson = JsonSerializer.Serialize(ScreenBindings.Empty, Json)
+            DraftJson = JsonSerializer.Serialize(template.CreateInitialBindings(rootAssetId), Json)
         };
         db.Screens.Add(row);
         await db.SaveChangesAsync(ct);
@@ -86,11 +86,11 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock, Sc
 
     public async Task<BindingVersion?> FindAppliedDraftAsync(Guid id, Guid draftId, CancellationToken ct) =>
         await db.BindingRevisions.AsNoTracking().Where(row => row.ScreenId == id && row.DraftId == draftId)
-            .Select(row => new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt)).FirstOrDefaultAsync(ct);
+            .Select(row => new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt, row.DraftId)).FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<BindingVersion>> ListVersionsAsync(Guid id, CancellationToken ct) =>
         await db.BindingRevisions.AsNoTracking().Where(row => row.ScreenId == id).OrderByDescending(row => row.Version)
-            .Select(row => new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt)).ToListAsync(ct);
+            .Select(row => new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt, row.DraftId)).ToListAsync(ct);
 
     public async Task<PublishedBindings?> FindVersionAsync(Guid id, int version, CancellationToken ct)
     {
@@ -103,7 +103,7 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock, Sc
         await db.BindingRevisions.AsNoTracking().Where(row => row.ScreenId == id)
             .OrderByDescending(row => row.Version)
             .Select(row => new StoredBindingVersion(
-                new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt), row.BindingsJson))
+                new BindingVersion(row.Version, row.AppliedBy, row.AppliedAt, row.DraftId), row.BindingsJson))
             .ToListAsync(ct);
 
     private async Task<ScreenRow> LoadAsync(Guid id, CancellationToken ct) =>
@@ -126,7 +126,7 @@ public sealed class ScreenStore(EarlyWarningDbContext db, TimeProvider clock, Sc
     }
 
     private static EarlyWarningException DraftChanged() => EarlyWarningException.Conflict("The draft changed. Reload it before saving or applying.");
-    private static BindingVersion MapVersion(BindingRevisionRow row) => new(row.Version, row.AppliedBy, row.AppliedAt);
+    private static BindingVersion MapVersion(BindingRevisionRow row) => new(row.Version, row.AppliedBy, row.AppliedAt, row.DraftId);
     private static ScreenBindings ReadBindings(string json) =>
         JsonSerializer.Deserialize<ScreenBindings>(json, Json) ?? throw new InvalidOperationException("Stored screen bindings are missing.");
     private ScreenDetail Map(ScreenRow row) => new(

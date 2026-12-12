@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { platformFetch } from '@/providers/platformSession';
-import { platformBindings, publishPlatformScreen, saveSceneCommission } from '@/providers/platformScreens';
+import { platformBindings, publishPlatformScreen, saveScenePlan } from '@/providers/platformScreens';
+import { applyInstanceEdit, instanceEditOf, removeInstance } from '@/workspace/configuration/configurationModel';
 
 vi.mock('@/providers/platformSession', () => ({ platformFetch: vi.fn() }));
 
@@ -86,7 +87,7 @@ describe('publishPlatformScreen', () => {
   });
 });
 
-describe('saveSceneCommission', () => {
+describe('saveScenePlan', () => {
   beforeEach(() => {
     fetchMock.mockReset();
   });
@@ -101,12 +102,15 @@ describe('saveSceneCommission', () => {
     ],
   };
 
-  it('round-trips the plan flipping only the target instance inService/optionalParameters', async () => {
+  it('reads the current plan, sends what the builder changed and returns the fresh draft', async () => {
     fetchMock.mockResolvedValueOnce(Response.json(plan))
       .mockResolvedValueOnce(Response.json({ draftId: 'fresh-draft', bindings: { scenes: [] } }));
 
-    await saveSceneCommission(screenId, 'S0021', { inService: true, optionalParameters: ['VENTURI_DP'] });
+    const saved = await saveScenePlan(screenId, draftId, (current) => applyInstanceEdit(current, 'S0021', {
+      ...instanceEditOf(current.instances![1]), inService: true, optionalParameters: ['VENTURI_DP'],
+    }));
 
+    expect(saved.draftId).toBe('fresh-draft');
     expect(fetchMock).toHaveBeenNthCalledWith(1, `${bindingsPath}/scene-plan`, expect.objectContaining({ method: 'GET' }));
     const put = fetchMock.mock.calls[1];
     expect(put[0]).toBe(`${bindingsPath}/scene-plan`);
@@ -129,13 +133,24 @@ describe('saveSceneCommission', () => {
     fetchMock.mockResolvedValueOnce(Response.json({
       draftId, templateRevision: 'rev-1', instances: [plan.instances[0]],
     }));
-    await expect(saveSceneCommission(screenId, 'S0099', { inService: true })).rejects.toThrow('S0099');
+    const edit = instanceEditOf(plan.instances[0]);
+    await expect(saveScenePlan(screenId, draftId, (current) => applyInstanceEdit(current, 'S0099', edit))).rejects.toThrow('S0099');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses to write when no scene plan exists yet', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ draftId, templateRevision: 'rev-1', instances: [] }));
-    await expect(saveSceneCommission(screenId, 'S0019', { inService: true })).rejects.toThrow('尚未建立场景计划');
+  it('never applies an edit to a newer draft', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...plan, draftId: 'changed-draft' }));
+    const build = vi.fn((current) => current);
+    await expect(saveScenePlan(screenId, draftId, build)).rejects.toThrow('配置版本已变更');
+    expect(build).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to remove a parent while it still has children', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...plan, instances: [
+      { reference: 'S0015', parentReference: 'S0012', sceneTypeKey: 'gasification-unit' }, ...plan.instances,
+    ] }));
+    await expect(saveScenePlan(screenId, draftId, (current) => removeInstance(current, 'S0015'))).rejects.toThrow('请先移除该实例下的子实例');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

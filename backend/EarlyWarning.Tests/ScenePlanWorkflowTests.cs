@@ -53,6 +53,40 @@ public sealed partial class CockpitDataTests
     }
 
     [Fact]
+    public async Task New_screen_starts_with_one_factory_and_can_add_an_unassigned_group()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var initial = setup.Screen.Draft;
+        var plan = Assert.IsType<ScenePlan>(initial.Bindings.Plan);
+        var root = Assert.Single(plan.Instances);
+        Assert.Equal(("S0001", "factory", 1), (root.SceneKey, root.SceneTypeKey, initial.Bindings.LastSceneNumber));
+        Assert.Null(root.ParentInstanceId);
+        Assert.True(root.InService);
+        var rootBinding = Assert.Single(initial.Bindings.Scenes);
+        Assert.Equal((root.SceneKey, setup.Screen.Screen.RootAssetId), (rootBinding.SceneKey, rootBinding.AssetId));
+        Assert.Null(setup.Screen.Screen.ActiveVersion);
+        Assert.Equal(root.SceneInstanceId, Assert.Single((await setup.Store.FindAsync(setup.Id, ct))!.Draft.Bindings.Plan!.Instances).SceneInstanceId);
+
+        var edit = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var added = await setup.Manager.SaveScenePlanAsync(setup.Id, edit with
+        {
+            Instances = [.. edit.Instances, new("plant", root.SceneKey, "gasification-plant", InService: false)]
+        }, ct);
+        var group = added.Bindings.Plan!.Instances.Single(node => node.SceneTypeKey == "gasification-plant");
+        Assert.Equal(root.SceneInstanceId, group.ParentInstanceId);
+        Assert.False(group.InService);
+        Assert.DoesNotContain(added.Bindings.Scenes, scene => scene.SceneKey == group.SceneKey);
+
+        var next = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var enabled = await setup.Manager.SaveScenePlanAsync(setup.Id, next with
+        {
+            Instances = next.Instances.Select(node => node.Reference == group.SceneKey ? node with { InService = true } : node).ToArray()
+        }, ct);
+        Assert.True(enabled.Bindings.Plan!.Instances.Single(node => node.SceneKey == group.SceneKey).InService);
+    }
+
+    [Fact]
     public async Task Eight_furnaces_use_one_template_and_one_workbook_with_independent_runtime_trend_and_hazards()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -295,7 +329,9 @@ public sealed partial class CockpitDataTests
         Assert.DoesNotContain("R1201", typeJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("TT701103_AI1", typeJson);
         await using var setup = await TestCockpit.CreateAsync(catalog: catalog);
-        var site = await SiteAsync(setup, ct);
+        // This scenario starts with an existing fixed-position screen.
+        var fixedDraft = await setup.Store.SaveDraftAsync(setup.Id, setup.Screen.Draft.DraftId, new([], []), ct);
+        var site = (await SiteAsync(setup, ct)) with { DraftId = fixedDraft.DraftId };
         const int shared = 285;
         setup.Sources.Assets.Add(new(shared, 1, "COLLECTOR", "气化单元采集", null, true, null, "site"));
         var known = new Dictionary<string, (int Id, string Tag)>
@@ -418,5 +454,44 @@ public sealed partial class CockpitDataTests
         Assert.Equal((9, 8), (check.RequiredPoints, check.BoundPoints));
         Assert.Equal("S0004/CARBON_CONVERSION", Assert.Single(check.Issues).Key);
         Assert.False(check.CanPublish);
+    }
+
+    [Fact]
+    public async Task Versions_name_the_published_draft_and_keep_published_bindings_readable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(setup, ct);
+        var rows = input.Instances.Select(n => n.SceneTypeKey switch
+        {
+            "gasification-plant" or "gasification-unit" => n with { AssetId = null },
+            "gasifier" when n.AssetId > 200 => n with { InService = false, ParameterTemplateId = null },
+            _ => n
+        }).ToArray();
+        BindAll(setup, input with { Instances = rows.Where(n => n.InService).ToArray() });
+        var ready = await setup.Manager.SaveScenePlanAsync(setup.Id, input with { Instances = rows }, ct);
+        var published = await PublishAsync(setup, ready, ct);
+
+        // A version records the draft that produced it: the draft is in sync while both ids match.
+        Assert.Equal(ready.DraftId, published.DraftId);
+        Assert.Equal(published, Assert.Single(await setup.Manager.VersionsAsync(setup.Id, ct)));
+
+        // Later draft writes move the draft away from the live version without touching it.
+        var staged = await setup.Manager.GetScenePlanAsync(setup.Id, ct);
+        var next = await setup.Manager.SaveScenePlanAsync(setup.Id, staged with
+        {
+            Instances = staged.Instances.Select(n => n.AssetId == 211
+                ? n with { InService = true, ParameterTemplateId = 1 } : n).ToArray()
+        }, ct);
+        Assert.NotEqual(next.DraftId, published.DraftId);
+        Assert.Equal(published, Assert.Single(await setup.Manager.VersionsAsync(setup.Id, ct)));
+
+        var live = await setup.Manager.VersionAsync(setup.Id, published.Version, ct);
+        Assert.Equal(published, live.Version);
+        Assert.Equal(4, live.Bindings.Plan!.Instances.Count(n => n.InService && n.SceneTypeKey == "gasifier"));
+        Assert.Equal(5, next.Bindings.Plan!.Instances.Count(n => n.InService && n.SceneTypeKey == "gasifier"));
+        var missing = await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.VersionAsync(setup.Id, published.Version + 1, ct));
+        Assert.Equal(404, missing.StatusCode);
     }
 }

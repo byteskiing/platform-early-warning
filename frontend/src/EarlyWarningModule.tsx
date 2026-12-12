@@ -20,7 +20,7 @@ const PlatformAppearanceSettingsPage = lazy(() =>
   })),
 );
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
-const OpcBindingsPage = lazy(() => import('./pages/OpcBindingsPage'));
+const OpcBindingsPage = lazy(() => import('./workspace/OpcBindingsPage'));
 
 function ScreenListRedirect() {
   const { search } = useLocation();

@@ -29,7 +29,7 @@ export function screenPath(screenId: string): string {
  * with the directory's own q/view search and mode parameters.
  */
 export const SETTINGS_PARAM = 'screen';
-export const SETTINGS_STATE_PARAMS = ['tab', 'pq', 'section', 'status', 'batch', 'scene', 'page', 'pageSize', 'scope'] as const;
+export const SETTINGS_STATE_PARAMS = ['tab', 'pq', 'section', 'status', 'batch', 'scene', 'page', 'pageSize', 'scope', 'add', 'parent', 'plan'] as const;
 
 export function withSettingsScreen(search: URLSearchParams, screenId: string, tab?: 'scenes'): URLSearchParams {
   const next = new URLSearchParams(search);

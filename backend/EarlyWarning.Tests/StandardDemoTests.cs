@@ -29,7 +29,9 @@ public sealed partial class CockpitDataTests
         await using var setup = await TestCockpit.CreateAsync(catalog: catalog);
         foreach (var p in types["gasifier"].Parameters.Where(p => !p.Required))
             setup.Bindings.Parameters[p.ParameterKey] = (30 + setup.Bindings.Parameters.Count, p.Unit);
-        var original = await setup.Manager.SaveAsync(setup.Id, setup.Screen.Draft.DraftId, new([new("R1201", 2, 1)], []), ct);
+        // Start with an already existing fixed-position screen, then exercise its conversion.
+        var fixedDraft = await setup.Store.SaveDraftAsync(setup.Id, setup.Screen.Draft.DraftId, new([], []), ct);
+        var original = await setup.Manager.SaveAsync(setup.Id, fixedDraft.DraftId, new([new("R1201", 2, 1)], []), ct);
         await setup.ApplyAsync(original.DraftId);
         var planned = new List<int>();
         var input = new List<SceneInput>();

@@ -59,7 +59,7 @@ const loadLocalProvider = () => import('../providers/compositeDataProvider').the
 // 驾驶舱数据配置 renders inside the shell-hosted directory document (?screen= URL state),
 // lazy-loaded so the bindings chunk stays out of the directory's initial bundle.
 const ScreenBindingsView = lazy(() =>
-  import('../pages/OpcBindingsPage').then((m) => ({ default: m.ScreenBindings })),
+  import('./OpcBindingsPage').then((m) => ({ default: m.ScreenBindings })),
 );
 
 export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPanel }: {

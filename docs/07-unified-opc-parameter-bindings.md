@@ -20,18 +20,20 @@
 
 从目录“新建驾驶舱”选择 Equipment 根资产，或在已有画面打开“驾驶舱数据配置”。以下 `B` 表示 `/api/v1/early-warning/screens/{id}/bindings`，操作需要画面写权限与对应 Equipment 权限。
 
-- **固定位置**　在“场景映射”中为所需场景选择实际资产和参数模板，检查模板覆盖后“保存并发布”。可分批接入场景，未绑 Tag 的项目在“点位绑定”中处理。
-- **同型设备或多套装置**　通过[场景 API](../backend/EarlyWarning.Api/Controllers/BindingsController.cs)维护完整实例树和独立设备计划。界面可核对映射、调整参数模板和发布，增删实例、重新分配资产使用 `scene-plan`。参见[多设备建站流程](../specs/003-code-driven-scenes/quickstart.md)及[请求样例](../specs/003-code-driven-scenes/examples/scene-plan.json)。
+- **固定位置**　在“场景实例”选择实际资产和参数模板，保存草稿后在“质检与发布”发布。可分批接入场景，在“参数与点位”处理未绑 Tag。
+- **同型设备或多套装置**　在“场景实例”新增和配置实例，独立维护计划设备范围。新屏自动建立全厂根；允许在草稿中先建未分配资产的实例。参见[多设备建站流程](../specs/003-code-driven-scenes/quickstart.md)及[接口样例](../specs/003-code-driven-scenes/examples/scene-plan.json)。
 
 ## 3. 准备实例树草稿
 
-1. 读取 `GET B/scene-types`、`GET B/scene-plan` 和 `GET B/options/scenes`，核对模板修订、草稿 ID、资产与可用模板。
-2. `PUT B/scene-plan` 提交完整树。保留已有 `sceneInstanceId`，用 `reference` 和 `parentReference` 关联本次请求中的父子行。省略的行从草稿移除。用 `plannedEquipmentAssetIds` 声明计划设备，`inService` 控制投用，`optionalParameters` 选择可选参数。保留响应中的新 `draftId`。
-3. `POST B/check` 提交 `draftId`，核对 `equipmentCoverage`、`requiredPoints`、`boundPoints` 和 `issues`。未确认计划时 `plannedCount` 为空。尚未投用的实例不进入运行配置。
+1. 在“场景实例”核对实例树、资产和模板；使用“计划范围”独立保存计划设备。新增实例默认未投用，可先不指定资产。
+2. 在实例抽屉调整资产、模板、采集资产、位置、可选参数和投用状态，保存草稿。已分配的实例更换设备需新建实例；纯分组可不指定资产。
+3. 在“质检与发布”核对设备、点位和问题。未确认计划时显示范围未确认；未投用的实例不进入运行配置。
+
+接口操作可使用 `GET B/scene-types`、`GET B/scene-plan` 和 `GET B/options/scenes`，再以 `PUT B/scene-plan` 提交完整树。保留已有 `sceneInstanceId`，用 `reference/parentReference` 连行；省略的行从草稿移除。`plannedEquipmentAssetIds` 独立声明计划，`inService` 控制投用，`optionalParameters` 选择可选参数。每次保存返回新的 `draftId`。
 
 ## 4. 选点和导表
 
-`B/opc-bindings` 默认针对生效版，尚未发布时使用当前草稿。为已发布画面的草稿补点时，使用 `B/draft/{draftId}/opc-bindings`。下表的路径相对于这两个前缀。
+在“参数与点位”按实例、画面分区、状态和关键词筛选，并选择草稿或生效版。已发布屏的下一批必须选草稿。`B/opc-bindings` 默认针对生效版，尚未发布时使用当前草稿；草稿接口使用 `B/draft/{draftId}/opc-bindings`。下表的路径相对于这两个前缀。
 
 | 操作 | 请求 |
 | --- | --- |
@@ -49,18 +51,18 @@
 
 预览时核对资产、参数、当前 Tag 和目标 Tag，另行确认受影响的共享画面。有错先修正，无变更则跳过提交。有效预览返回 `batchId` 和有效期，原绑定在应用前继续生效。
 
-在“点位绑定”中选择“应用绑定”，或用 `POST B/opc-bindings/apply` 提交 `batchId`。[绑定服务](../backend/EarlyWarning.Application/BindingManagement.cs)复核画面、模板版本和行范围，Equipment 复验权限与并发版本后在同一事务内提交整批。超时先查 `GET B/opc-bindings/imports/{batchId}`。重复应用已成功的批次返回原回执，遇到 `409` 则刷新并重新预览。
+在“参数与点位”中选择“应用绑定”，或用 `POST B/opc-bindings/apply` 提交 `batchId`。[绑定服务](../backend/EarlyWarning.Application/BindingManagement.cs)复核画面、模板版本和行范围，Equipment 复验权限与并发版本后在同一事务内提交整批。超时先查 `GET B/opc-bindings/imports/{batchId}`。重复应用已成功的批次返回原回执，遇到 `409` 则刷新并重新预览。
 
 ## 6. 发布与复核
 
-固定位置可通过 `GET B/draft` 读取草稿，`PUT B/draft` 提交 `draftId` 和 `bindings`。实例树补齐绑定后重新调用 `POST B/check`，确认 `canPublish=true`。`POST B/apply` 提交当前 `draftId`，实例树还必须携带本次检查返回的 `bindingRevision`。
+在“质检与发布”检查草稿与生效版差异，处理问题后发布。固定位置可用 `GET B/draft` 和 `PUT B/draft` 维护映射。实例树的接口调用以 `POST B/check` 确认 `canPublish=true`，然后通过 `POST B/apply` 提交当前 `draftId` 与检查返回的 `bindingRevision`。
 
 从[运行配置](06-data-source-inventory-and-platform-api-extension.md)核对生效画面版本 `screen.activeVersion`、模板修订 `templateRevision`、点位集合摘要 `bindingRevision` 和单点修订 `referenceRevision`。发布检查、点位清单和运行配置各自返回的 `bindingRevision` 只用于对应操作。逐台核对源系统、实时值、单位、质量、源时间、趋势和隐患范围。绑定通过只说明配置可解析，现场质量和历史覆盖需单独核验。
 
 ## 7. 回退
 
 - **点位**　在批次详情选择“预览回退”，或调用 `POST B/opc-bindings/imports/{batchId}/restore-preview`。原批次行须仍在当前允许范围内，且未被后续改绑覆盖。核对逆向变更，再应用新批次。
-- **场景**　用 `GET B/versions` 选取版本。`POST B/versions/{version}/restore-draft` 提交当前 `draftId`，检查恢复出的草稿，修正不可用引用后再发布。恢复草稿不改变 Equipment 绑定。
+- **场景**　在“版本”选择“恢复为草稿”，或用 `POST B/versions/{version}/restore-draft` 提交当前 `draftId`。检查恢复出的草稿，修正不可用引用后再发布。恢复草稿不改变 Equipment 绑定。
 
 ## 8. 实施和切换顺序
 

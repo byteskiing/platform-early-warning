@@ -1,6 +1,6 @@
 # 工艺预警驾驶舱架构
 
-工艺预警模块管理驾驶舱目录、场景映射与发布版本。现场和模拟共用[煤制烯烃驾驶舱](../frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx)。用户从目录打开驾驶舱后，在全屏页面内从工厂总览进入装置、单元和设备。
+工艺预警模块管理驾驶舱目录、场景实例、点位配置与发布版本。现场和模拟共用[煤制烯烃驾驶舱](../frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx)。用户从目录打开驾驶舱后，在全屏页面内从工厂总览进入装置、单元和设备。
 
 ## 从配置到画面
 

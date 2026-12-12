@@ -33,11 +33,12 @@ describe('Early Warning directory handoff', () => {
     expect(opened.get('q')).toBe('装置 A');
     expect(opened.get('view')).toBe('list');
 
-    const reopened = withSettingsScreen(new URLSearchParams('screen=old&tab=scenes&pq=x&page=3&view=list'), 'new-id', 'scenes');
+    const reopened = withSettingsScreen(new URLSearchParams('screen=old&tab=scenes&pq=x&page=3&plan=1&view=list'), 'new-id', 'scenes');
     expect(reopened.get('screen')).toBe('new-id');
     expect(reopened.get('tab')).toBe('scenes');
     expect(reopened.get('pq')).toBeNull();
     expect(reopened.get('page')).toBeNull();
+    expect(reopened.get('plan')).toBeNull();
     expect(reopened.get('view')).toBe('list');
 
     const closed = withoutSettings(reopened);

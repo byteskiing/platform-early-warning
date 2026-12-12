@@ -1,6 +1,6 @@
 # 工艺过程智能预警系统
 
-`platform-early-warning` 是独立仓库，在平台工作区位于 `Platform.Modules/early-warning/`。Shell 承载驾驶舱目录、场景映射和点位配置。全屏驾驶舱以 Three.js 展示工厂、装置和单元，按已发布的配置读取 OPC 数据和隐患。
+`platform-early-warning` 是独立仓库，在平台工作区位于 `Platform.Modules/early-warning/`。Shell 承载驾驶舱目录和数据配置：场景实例、参数与点位、质检发布、版本。全屏驾驶舱以 Three.js 展示工厂、装置和单元，按已发布的配置读取 OPC 数据和隐患。
 
 ## 快速启动
 
@@ -28,6 +28,6 @@
 | 独立克隆类型检查 | `npm run typecheck:standalone` |
 | 前端单元测试与 Mock Server 测试 | `npm test` |
 | [独立克隆回归测试](docs/manual/mock-data-user-guide.md#独立克隆回归测试) | `npm run test:standalone` |
-| 平台构建契约检查 | `npm run test:platform` |
+| 平台页面与集成测试 | `npm run test:platform` |
 | 平台工作区 Playwright 调试 | `npm run test:e2e` |
 | 构建 MF2 目录及独立 SPA | `npm run build` |

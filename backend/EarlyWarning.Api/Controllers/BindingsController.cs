@@ -89,6 +89,10 @@ public sealed class BindingsController(
     public Task<IReadOnlyList<BindingVersion>> Versions(Guid id, CancellationToken ct) =>
         bindings.VersionsAsync(id, ct);
 
+    [HttpGet("versions/{version:int}", Name = nameof(PublishedVersion))]
+    public Task<PublishedBindings> PublishedVersion(Guid id, int version, CancellationToken ct) =>
+        bindings.VersionAsync(id, version, ct);
+
     [HttpPost("versions/{version:int}/restore-draft")]
     public Task<BindingDraft> RestoreDraft(Guid id, int version, DraftReference draft, CancellationToken ct) =>
         bindings.RestoreAsync(id, version, draft.DraftId, ct);
