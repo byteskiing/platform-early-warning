@@ -7,6 +7,7 @@
 
 ## 驾驶舱和平台集成
 
+- 驾驶舱配置功能不等待画面设计冻结，画面从配置产出的草稿点位出发迭代。配置页相关任务直接实施，不以离线设计包审查或 P4 冻结为前置。见[规格 003 总纲](specs/003-code-driven-scenes/spec.md#总纲)。
 - 新驾驶舱放在 `frontend/src/screens/<screen-key>/`，实现 `RegisteredScreenProps`，在 `frontend/src/screens/registry.ts` 中以 `templateKey` 懒加载注册。保留 `/early-warning` 列表入口和 `/early-warning/screens/:screenId` 详情入口。参见 [模块架构](docs/01-architecture-overview.md)。
 - 平台模式通过 MF2 将驾驶舱列表挂到 Shell。驾驶舱、OPC 绑定和 `/early-warning/auth/silent-renew` 回调由独立 IIS 应用提供。独立 Mock 演示由 `start-mock-demo.bat` 启动，不依赖平台仓库或服务。参见 [平台集成](docs/05-platform-infra-and-module-integration.md)。
 - 空间层级使用 `factory`、`plant`、`unit`。维持原生 Three.js 场景和本地资产，3D 与 React 通过 `ITwinSceneController` 交互。切到 2D 时暂停渲染，离开页面时停止渲染循环并释放 WebGL 资源，保持 `dispose()` 幂等。参见 [3D 引擎与性能](docs/04-3d-engine-and-performance.md)。
