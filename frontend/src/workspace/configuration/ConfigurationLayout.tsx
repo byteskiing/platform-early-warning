@@ -69,10 +69,7 @@ export function ConfigurationSection({ title, actions, children }: {
 }) {
   return (
     <Box>
-      <PlatformWorkspacePaneHeader sx={(theme: Theme) => ({
-        px: 1.5, minHeight: PLATFORM_GRID_HEADER_HEIGHT, py: 0.5, backgroundColor: theme.platform.surface.panelSubtle,
-      })}
-      >
+      <PlatformWorkspacePaneHeader sx={{ px: 1.5, minHeight: PLATFORM_GRID_HEADER_HEIGHT, py: 0.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <PlatformTitle level="sm" component="h3" sx={{ flex: 1, minWidth: 0 }}>{title}</PlatformTitle>
           {actions}

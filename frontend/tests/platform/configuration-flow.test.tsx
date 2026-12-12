@@ -150,9 +150,19 @@ function startServer(initial: { draft?: BindingDraft; versions?: BindingVersion[
       if ((draftPoint && draftPoint[2].endsWith('/tags')) || (livePoint && livePoint[1].endsWith('/tags'))) {
         return respond([{ id: 77, name: 'PT-303-DP', assetPath: '气化装置 / 文丘里洗涤器 A', engineeringUnits: 'kPa' }]);
       }
-      const coverage = path.match(new RegExp(`^${base}/options/scenes/[^/]+/assets/(\\d+)/coverage$`));
+      const coverage = path.match(new RegExp(`^${base}/options/scenes/([^/]+)/assets/(\\d+)/coverage$`));
       if (coverage) {
-        if (path.includes('/scenes/R1201/')) return respond({ requiredParameterKeys: [], templates: [] });
+        const sceneKey = decodeURIComponent(coverage[1]);
+        if (sceneKey === 'R1201') return respond({ requiredParameterKeys: [], templates: [] });
+        if (sceneKey === 'S0019') {
+          const override = url.searchParams.get('overrideOptional') === 'true';
+          const optional = override ? url.searchParams.getAll('optionalParameter') : ['OXYGEN_COAL_RATIO'];
+          const required = ['GASIFIER_TEMP', ...optional];
+          return respond({
+            requiredParameterKeys: required,
+            templates: [{ templateId: 2, missingParameterKeys: optional.includes('OXYGEN_COAL_RATIO') ? ['OXYGEN_COAL_RATIO'] : [], boundCount: 1 }],
+          });
+        }
         return respond({
           requiredParameterKeys: ['VENTURI_DP'],
           templates: [{ templateId: 4, missingParameterKeys: [], boundCount: 1 }, { templateId: 2, missingParameterKeys: ['VENTURI_DP'], boundCount: 0 }],
@@ -318,16 +328,16 @@ describe('configuration loop on a published screen', () => {
     fireEvent.click(tab('质检与发布'));
     expect(await screen.findByText('质检通过，没有待处理问题')).toBeTruthy();
     expect(screen.getByText('本次发布变更（1）')).toBeTruthy();
-    expect(screen.getByText('已绑定 3 / 必需 3')).toBeTruthy();
+    expect(screen.getByText('已绑定 3 / 共 3')).toBeTruthy();
+    expect(server.called('POST', `${server.base}/check`)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '发布' }));
     expect(await screen.findByText('已发布 v3')).toBeTruthy();
     const apply = server.called('POST', `${server.base}/apply`);
     expect(apply).toHaveLength(1);
-    // Published with the revision the server has just checked, never the one the page judged by itself.
+    // Published with the exact revision the operator just reviewed, without silently re-checking first.
     expect(apply[0].body.draftId).toBe('draft-9');
-    expect(apply[0].body.bindingRevision).toMatch(/^checked-\d+$/);
+    expect(apply[0].body.bindingRevision).toBe('checked-1');
     await waitFor(() => expect(screen.getAllByText('生效版 v3').length).toBeGreaterThan(0));
-    expect(server.called('POST', `${server.base}/check`).length).toBeGreaterThanOrEqual(2);
 
     // The draft is now the live version: the page reads points without a draft id.
     fireEvent.click(tab('参数与点位'));
@@ -557,5 +567,144 @@ describe('configuration loop on a published screen', () => {
     fireEvent.click(tab('版本'));
     await screen.findByRole('table', { name: '已发布版本' });
     expect(location).toBe('?tab=versions');
+  }, 30000);
+
+  it('refreshes the publish check on a 409 revision conflict instead of overwriting newer bindings', async () => {
+    const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
+    server.state.tags['a303-t4-VENTURI_DP'] = 77;
+    let rejectFirstApply = true;
+    const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://platform.test');
+      if ((init?.method ?? 'GET').toUpperCase() === 'POST' && url.pathname === `${server.base}/apply` && rejectFirstApply) {
+        rejectFirstApply = false;
+        return new Response(JSON.stringify({ status: 409 }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      }
+      return server.request(input, init);
+    });
+    open({ ...server, request }, '?tab=publish');
+    expect(await screen.findByText('质检通过，没有待处理问题')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    expect(await screen.findByText('配置或点位绑定已变更，已重新质检，请复核后再发布')).toBeTruthy();
+    await waitFor(() => expect(server.called('POST', `${server.base}/check`).length).toBeGreaterThanOrEqual(2));
+  }, 30000);
+
+  it('lets the operator return from a failed point preview and recovers from an interrupted apply', async () => {
+    const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
+    let failPreview = true;
+    let interruptApply = true;
+    let appliedOnServer = false;
+    const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://platform.test');
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST' && url.pathname.endsWith('/preview-point') && failPreview) {
+        failPreview = false;
+        return new Response(JSON.stringify({
+          batchId: null,
+          rows: [{ parameterKey: 'VENTURI_DP', label: '洗涤器差压', targetTagName: 'PT-303-DP', issueCode: 'duplicate_equipment_measurement' }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (method === 'POST' && url.pathname === `${server.base}/opc-bindings/apply` && interruptApply) {
+        interruptApply = false;
+        appliedOnServer = true;
+        server.state.tags['a303-t4-VENTURI_DP'] = 77;
+        return new Response('timeout', { status: 504 });
+      }
+      if (method === 'GET' && url.pathname === `${server.base}/opc-bindings/imports/batch-1` && appliedOnServer) {
+        return new Response(JSON.stringify({ batchId: 'batch-1', status: 'applied', rows: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return server.request(input, init);
+    });
+    open({ ...server, request }, '?tab=points');
+    fireEvent.click(await screen.findByRole('button', { name: '绑定 Tag 洗涤器差压' }));
+    const dialog = await screen.findByRole('dialog', { name: '洗涤器差压 · 绑定 Tag' });
+
+    fireEvent.mouseDown(within(dialog).getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: /PT-303-DP/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '预览变更' }));
+    expect(await within(dialog).findByText('变更未通过校验，未生成批次。')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: '预览变更' })).toBeNull();
+    const back = within(dialog).getByRole('button', { name: '返回' });
+    fireEvent.click(back);
+
+    fireEvent.mouseDown(within(dialog).getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: /PT-303-DP/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '预览变更' }));
+    expect(await within(dialog).findByText('待应用')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: '应用绑定' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(server.state.tags['a303-t4-VENTURI_DP']).toBe(77);
+  }, 30000);
+
+  it('keeps an existing unassigned-template instance clean on open, handles unavailable fields safely, and previews live optional parameters', async () => {
+    const customDraft: BindingDraft = {
+      draftId: 'draft-9',
+      bindings: {
+        ...planDraft.bindings!,
+        scenes: [
+          { sceneKey: 'S0012', assetId: 285 },
+          { sceneKey: 'S0019', assetId: 286, parameterTemplateId: 999 },
+          { sceneKey: 'S0021', assetId: 303 },
+        ],
+        plan: {
+          ...planDraft.bindings!.plan!,
+          instances: planDraft.bindings!.plan!.instances!.map((node) => (
+            node.sceneKey === 'S0019' ? { ...node, collectionAssetId: 888, optionalParameters: ['OXYGEN_COAL_RATIO'] } : node
+          )),
+        },
+      },
+    };
+    const server = startServer({ draft: customDraft });
+    open(server, '?tab=scenes');
+
+    // Opening S0021 (has asset, no template) stays clean even after coverage resolves, and disables assigned assets on S0022.
+    fireEvent.click(within(await rowEventually(/S0021/)).getByRole('button', { name: '配置' }));
+    const s21 = await screen.findByRole('dialog', { name: 'S0021 文丘里洗涤器 A' });
+    await waitFor(() => expect(server.called('GET', `${server.base}/options/scenes/S0021/assets/303/coverage?overrideOptional=true`).length).toBeGreaterThan(0));
+    expect(within(s21).getByRole('button', { name: '保存草稿' })).toHaveProperty('disabled', true);
+    fireEvent.click(within(s21).getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog', { name: '放弃未保存的修改？' })).toBeNull();
+
+    // Unavailable collectionAssetId (888) and incompatible/missing templateId (999) render safely without crashing,
+    // and toggling an optional parameter re-queries coverage with the updated parameter list.
+    fireEvent.click(within(row(/S0019/)).getByRole('button', { name: '配置' }));
+    const s19 = await screen.findByRole('dialog', { name: 'S0019 水煤浆气化炉' });
+    expect(within(s19).getByText('资产 888（不可用）')).toBeTruthy();
+    expect(within(s19).getByText('模板 999（不可用）')).toBeTruthy();
+    await waitFor(() => expect(server.calls.some((call) => call.path.includes('/scenes/S0019/assets/286/coverage?overrideOptional=true&optionalParameter=OXYGEN_COAL_RATIO'))).toBe(true));
+    fireEvent.click(within(s19).getByRole('checkbox', { name: /氧煤比/ }));
+    await waitFor(() => expect(server.calls.some((call) => call.path.endsWith('/scenes/S0019/assets/286/coverage?overrideOptional=true'))).toBe(true));
+    fireEvent.click(within(s19).getByRole('button', { name: '取消' }));
+    fireEvent.click(await screen.findByRole('button', { name: '放弃' }));
+
+    // Unassigned instance disables assets already assigned to other instances.
+    fireEvent.click(within(row(/S0022/)).getByRole('button', { name: '配置' }));
+    const s22 = await screen.findByRole('dialog', { name: 'S0022 文丘里洗涤器' });
+    fireEvent.mouseDown(within(s22).getByRole('combobox', { name: '资产' }));
+    const assignedOption = await screen.findByRole('option', { name: /气化炉 A/ });
+    expect(assignedOption.getAttribute('aria-disabled')).toBe('true');
+  }, 30000);
+
+  it('uses the live version instance tree when PointsTab is switched to active scope', async () => {
+    const prunedDraft: BindingDraft = {
+      draftId: 'draft-9',
+      bindings: {
+        ...planDraft.bindings!,
+        scenes: (planDraft.bindings!.scenes ?? []).filter((scene) => scene.sceneKey !== 'S0021'),
+        plan: {
+          ...planDraft.bindings!.plan!,
+          instances: (planDraft.bindings!.plan!.instances ?? []).filter((node) => node.sceneKey !== 'S0021'),
+        },
+      },
+    };
+    const server = startServer({ draft: prunedDraft });
+    // Add S0021 into the live v2 published plan so live has S0021 while draft removed it.
+    server.state.published[2] = withService(planDraft.bindings!, 'S0021', true);
+    server.state.tags['a303-t4-VENTURI_DP'] = 77;
+    open(server, '?tab=points&scope=active');
+    expect(await screen.findByText('洗涤器差压')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '实例' }));
+    expect(await screen.findByRole('option', { name: /S0021 文丘里洗涤器 A/ })).toBeTruthy();
   }, 30000);
 });

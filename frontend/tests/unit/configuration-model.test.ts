@@ -325,7 +325,7 @@ describe('publish changes', () => {
   it('lists what publishing the draft changes per instance', () => {
     expect(bindingChanges(live, draft, labels)).toEqual([
       { sceneKey: 'S0019', changes: ['资产 气化炉 → 新炉', '模板 炉模板 → 新模板', '启用 参数 OXYGEN_COAL_RATIO', '改名'] },
-      { sceneKey: 'S0031', changes: ['新增实例'] },
+      { sceneKey: 'S0031', changes: ['新增实例', '指定资产 资产 320'] },
       { sceneKey: 'S0030', changes: ['移除实例'] },
     ]);
   });
@@ -367,8 +367,8 @@ describe('publish changes', () => {
 
   it('treats every instance as new before the first publish', () => {
     expect(bindingChanges(undefined, live, labels)).toEqual([
-      { sceneKey: 'S0015', changes: ['新增实例', '投用'] },
-      { sceneKey: 'S0019', changes: ['新增实例', '投用'] },
+      { sceneKey: 'S0015', changes: ['新增实例', '投用', '指定资产 单元'] },
+      { sceneKey: 'S0019', changes: ['新增实例', '投用', '指定资产 气化炉', '选择模板 炉模板'] },
       { sceneKey: 'S0030', changes: ['新增实例'] },
     ]);
     expect(bindingChanges(live, live, labels)).toEqual([]);

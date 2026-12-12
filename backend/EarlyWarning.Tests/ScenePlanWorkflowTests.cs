@@ -494,4 +494,46 @@ public sealed partial class CockpitDataTests
             setup.Manager.VersionAsync(setup.Id, published.Version + 1, ct));
         Assert.Equal(404, missing.StatusCode);
     }
+
+    [Fact]
+    public async Task Coverage_previews_live_optional_parameters_without_saving_the_draft()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var setup = await TestCockpit.CreateAsync(catalog: Installed());
+        var input = await SiteAsync(setup, ct);
+        BindAll(setup, input);
+        setup.Bindings.Parameters["CARBON_CONVERSION"] = (13, "%");
+        var saved = await setup.Manager.SaveScenePlanAsync(setup.Id, input, ct);
+
+        // Baseline: only required GASIFIER_TEMP is active in the saved draft.
+        var baseline = await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct);
+        Assert.Equal(["GASIFIER_TEMP"], baseline.RequiredParameterKeys);
+
+        // Previewing CARBON_CONVERSION evaluates it without mutating the saved draft.
+        var withOptional = await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct, ["CARBON_CONVERSION"]);
+        Assert.Equal(["GASIFIER_TEMP", "CARBON_CONVERSION"], withOptional.RequiredParameterKeys);
+        var match = Assert.Single(withOptional.Templates, t => t.TemplateId == 1);
+        Assert.Empty(match.MissingParameterKeys);
+        Assert.Equal(1, match.BoundCount);
+        Assert.Equal(["GASIFIER_TEMP"], Assert.Single(withOptional.Templates, t => t.TemplateId == 2).MissingParameterKeys);
+        Assert.Equal(["GASIFIER_TEMP"], (await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct)).RequiredParameterKeys);
+
+        // Passing an empty override clears saved optional parameters in the preview only.
+        var enabled = await setup.Manager.SaveScenePlanAsync(setup.Id, Edit(input, saved) with
+        {
+            Instances = Edit(input, saved).Instances.Select(n => n.AssetId == 111
+                ? n with { OptionalParameters = ["CARBON_CONVERSION"] } : n).ToArray()
+        }, ct);
+        var cleared = await setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct, []);
+        Assert.Equal(["GASIFIER_TEMP"], cleared.RequiredParameterKeys);
+        Assert.Equal(["CARBON_CONVERSION"],
+            (await setup.Manager.GetScenePlanAsync(setup.Id, ct)).Instances.Single(n => n.Reference == "S0004").OptionalParameters);
+        Assert.Equal(enabled.DraftId, (await setup.Manager.GetScenePlanAsync(setup.Id, ct)).DraftId);
+
+        // Required or undeclared keys are rejected.
+        await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct, ["GASIFIER_TEMP"]));
+        await Assert.ThrowsAsync<EarlyWarningException>(() =>
+            setup.Manager.SceneTemplateCoverageAsync(setup.Id, "S0004", 111, ct, ["UNKNOWN_KEY"]));
+    }
 }

@@ -166,19 +166,27 @@ function EditInstanceForm({ sceneKey, onClose }: { sceneKey: string; onClose: ()
   // Plan instances keep their assigned asset. Fixed positions may be remapped.
   const assetLocked = planned && Boolean(binding);
   const asset = options?.assets?.find((item) => item.id === edit.assetId);
+  const assigned = useMemo(
+    () => new Set((bindings?.scenes ?? []).filter((scene) => scene.sceneKey !== sceneKey).map((scene) => scene.assetId)),
+    [bindings?.scenes, sceneKey],
+  );
   const assetOptions = useMemo(() => (assetLocked ? []
     : assetsWithinScope(options?.assets, planned ? nearestScopeAsset(tree, scenesByKey, sceneKey, false) : undefined)),
   [assetLocked, options?.assets, planned, tree, scenesByKey, sceneKey]);
   const compatible = compatibleTemplates(options?.templates, asset?.assetNodeTypeCode);
+  const sortedOptional = useMemo(() => [...edit.optionalParameters].sort(), [edit.optionalParameters]);
   const coverage = useQuery({
-    queryKey: ['early-warning-template-coverage', screenId, sceneKey, asset?.id],
-    queryFn: ({ signal }) => platformBindings(request).coverage(screenId, sceneKey, asset!.id!, signal),
+    queryKey: ['early-warning-template-coverage', screenId, sceneKey, asset?.id, planned ? sortedOptional.join(',') : ''],
+    queryFn: ({ signal }) => platformBindings(request).coverage(
+      screenId, sceneKey, asset!.id!, planned ? true : undefined, planned ? sortedOptional : undefined, signal,
+    ),
     enabled: Boolean(asset?.id),
     retry: false,
   });
   const suggested = useRef(new Set<number>());
+  const userChangedAsset = useRef(false);
   useEffect(() => {
-    if (edit.parameterTemplateId || !asset?.id || !coverage.data || coverage.isFetching || coverage.isError) return;
+    if (!userChangedAsset.current || edit.parameterTemplateId || !asset?.id || !coverage.data || coverage.isFetching || coverage.isError) return;
     if (suggested.current.has(asset.id)) return;
     suggested.current.add(asset.id);
     const id = uniqueCompleteTemplate(coverage.data);
@@ -264,8 +272,12 @@ function EditInstanceForm({ sceneKey, onClose }: { sceneKey: string; onClose: ()
                 id={inputId} size="small" fullWidth options={assetOptions} disabled={busy}
                 value={asset ?? null} getOptionKey={(item) => item.id!} getOptionLabel={assetLabel}
                 isOptionEqualToValue={(a, b) => a.id === b.id}
+                getOptionDisabled={(item) => assigned.has(item.id!)}
                 noOptionsText="该范围内没有可选资产"
-                onChange={(_, next) => patch({ assetId: next?.id ?? null, parameterTemplateId: null, collectionAssetId: null })}
+                onChange={(_, next) => {
+                  userChangedAsset.current = Boolean(next?.id);
+                  patch({ assetId: next?.id ?? null, parameterTemplateId: null, collectionAssetId: null });
+                }}
                 renderInput={({ inputProps, ...params }) => (
                   <TextField
                     {...params} size="small" sx={fieldSx} placeholder="搜索资产"
@@ -284,9 +296,14 @@ function EditInstanceForm({ sceneKey, onClose }: { sceneKey: string; onClose: ()
                   onChange={(event) => patch({ parameterTemplateId: event.target.value === '' ? null : Number(event.target.value) })}
                   renderValue={(value: number | string) => (value === ''
                     ? (asset ? '未选择' : '—')
-                    : options?.templates?.find((item) => item.id === value)?.name ?? String(value))}
+                    : options?.templates?.find((item) => item.id === value)?.name ?? `模板 ${value}（不可用）`)}
                 >
                   <MenuItem value="" disabled={!asset}>{asset ? '未选择' : '—'}</MenuItem>
+                  {edit.parameterTemplateId != null && !compatible.some((item) => item.id === edit.parameterTemplateId) && (
+                    <MenuItem value={edit.parameterTemplateId} disabled>
+                      {options?.templates?.find((item) => item.id === edit.parameterTemplateId)?.name ?? `模板 ${edit.parameterTemplateId}（不可用）`}
+                    </MenuItem>
+                  )}
                   {compatible.map((item) => {
                     const stats = selectedTemplateCoverage(
                       coverage.data?.requiredParameterKeys, coverage.data?.templates?.find((entry) => entry.templateId === item.id),
@@ -331,17 +348,23 @@ function EditInstanceForm({ sceneKey, onClose }: { sceneKey: string; onClose: ()
               </>
             )}
           </Field>
-          {planned && asset && collectionAssets.length > 0 && (
+          {planned && asset && (collectionAssets.length > 0 || edit.collectionAssetId != null) && (
             <Field label="采集资产" fullWidth>
               {({ labelId, inputId }) => (
                 <Select
                   id={inputId} labelId={labelId} size="small" fullWidth displayEmpty disabled={busy} sx={fieldSx}
                   value={edit.collectionAssetId ?? ''}
                   onChange={(event) => patch({ collectionAssetId: event.target.value === '' ? null : Number(event.target.value) })}
-                  renderValue={(value: number | string) => (value === ''
-                    ? '随资产' : assetLabel(collectionAssets.find((item) => item.id === value)!))}
+                  renderValue={(value: number | string) => {
+                    if (value === '') return '随资产';
+                    const found = collectionAssets.find((item) => item.id === value);
+                    return found ? assetLabel(found) : `资产 ${value}（不可用）`;
+                  }}
                 >
                   <MenuItem value="">随资产</MenuItem>
+                  {edit.collectionAssetId != null && !collectionAssets.some((item) => item.id === edit.collectionAssetId) && (
+                    <MenuItem value={edit.collectionAssetId} disabled>{`资产 ${edit.collectionAssetId}（不可用）`}</MenuItem>
+                  )}
                   {collectionAssets.map((item) => <MenuItem key={item.id} value={item.id}>{assetLabel(item)}</MenuItem>)}
                 </Select>
               )}

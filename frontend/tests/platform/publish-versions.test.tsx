@@ -30,7 +30,7 @@ describe('check and publish tab', () => {
     expect(text).toContain('生效版 v2，草稿有未发布变更');
     expect(text).toContain('本次发布变更（1）|实例|变更|S0021 文丘里洗涤器 A|投用|');
     expect(text).toContain('投用 2 / 已建 2，计划 3');
-    expect(text).toContain('已绑定 2 / 必需 2');
+    expect(text).toContain('已绑定 2 / 共 2');
     expect(text).toContain('质检通过，没有待处理问题');
     expect(buttonTags(html, '发布')).toHaveLength(1);
     expect(buttonTags(html, '发布')[0]).not.toContain('disabled');
@@ -97,6 +97,24 @@ describe('check and publish tab', () => {
     expect(text).toContain('草稿与生效版一致');
     expect(renderConfiguration('?tab=publish', { draft: { draftId: liveVersion.draftId, bindings: planDraft.bindings } }))
       .not.toContain('>发布</button>');
+  });
+
+  it('shows the live display name for an instance removed from the draft', () => {
+    const pruned: ScreenBindings = {
+      ...planDraft.bindings!,
+      scenes: (planDraft.bindings!.scenes ?? []).filter((scene) => scene.sceneKey !== 'S0021'),
+      plan: {
+        ...planDraft.bindings!.plan!,
+        instances: (planDraft.bindings!.plan!.instances ?? []).filter((node) => node.sceneKey !== 'S0021'),
+      },
+    };
+    const directory = planDraft.bindings!.plan!.instances!
+      .filter((node) => node.sceneKey !== 'S0021')
+      .map((node) => ({ sceneKey: node.sceneKey, sceneNumber: node.sceneNumber, numberLabel: node.sceneKey, sceneTypeKey: node.sceneTypeKey, displayName: node.displayName, inService: node.inService }));
+    const text = pageText(renderConfiguration('?tab=publish', {
+      draft: { draftId: 'draft-9', bindings: pruned }, directory, published: planDraft.bindings, check: passing,
+    }));
+    expect(text).toContain('S0021 文丘里洗涤器 A|移除实例');
   });
 });
 

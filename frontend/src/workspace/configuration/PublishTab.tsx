@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import { PlatformPropertyCard, PlatformGridToolbar, PlatformStatusIndicator, PlatformText } from '@designer-common/mui-theme';
-import type { BindingIssue } from '../../providers/generated/early-warning-api-client';
-import { platformBindings, publishCheckedDraft, SCENE_ISSUES, screenRequestError } from '../../providers/platformScreens';
+import { SwaggerException, type BindingIssue, type ScreenBindings } from '../../providers/generated/early-warning-api-client';
+import { platformBindings, SCENE_ISSUES, screenRequestError } from '../../providers/platformScreens';
 import {
   configurationKeys, useConfiguration, type ConfigurationContextValue,
 } from './ConfigurationContext';
@@ -16,10 +16,11 @@ import { bindingChanges, equipmentSummary, issueTarget, type ChangeLabels } from
 const DRAFT_LABELS = { unpublished: '未发布', pending: '有未发布变更', published: '与生效版一致', loading: '读取中' } as const;
 const SHEET_LABELS: Record<string, string> = { Scenes: '场景', Points: '点位', Equipment: '设备' };
 
-function sceneTitle(configuration: ConfigurationContextValue, sceneKey: string): string {
+function sceneTitle(configuration: ConfigurationContextValue, sceneKey: string, liveBindings?: ScreenBindings): string {
   if (!sceneKey) return '整体';
   const entry = configuration.tree.byKey.get(sceneKey)?.entry;
-  return [entry?.numberLabel ?? sceneKey, entry?.displayName].filter(Boolean).join(' ');
+  const liveNode = liveBindings?.plan?.instances?.find((node) => node.sceneKey === sceneKey);
+  return [entry?.numberLabel ?? sceneKey, entry?.displayName ?? liveNode?.displayName].filter(Boolean).join(' ');
 }
 
 function objectLabel(configuration: ConfigurationContextValue, issue: BindingIssue): string {
@@ -42,7 +43,7 @@ export function PublishTab() {
   } = configuration;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [published, setPublished] = useState<number>();
+  const [published, setPublished] = useState<{ version: number; draftId: string }>();
   const check = useQuery({
     queryKey: [...configurationKeys.check(screenId), draftId],
     queryFn: ({ signal }) => platformBindings(request).check(screenId, { draftId }, signal),
@@ -75,14 +76,26 @@ export function PublishTab() {
   const liveVersion = activeVersion?.version;
 
   async function publish() {
+    if (!bindings || !draftId || !result?.canPublish || result.draftId !== draftId) return;
+    if (planMode && !result.bindingRevision) return;
     setBusy(true);
     setError('');
     try {
-      if (!bindings || !draftId) return;
-      setPublished(await publishCheckedDraft(platformBindings(request), screenId, { draftId, bindings }));
+      const response = await platformBindings(request).apply(screenId, {
+        draftId,
+        bindingRevision: planMode ? result.bindingRevision : undefined,
+      });
+      if (response?.version == null) throw new Error('未收到发布版本，请重试');
+      setPublished({ version: response.version, draftId });
       await refreshAll();
     } catch (cause) {
-      setError(screenRequestError(cause, '无法发布，请重试', '当前账号没有发布驾驶舱的权限', SCENE_ISSUES));
+      if (cause instanceof SwaggerException && cause.status === 409) {
+        setError('配置或点位绑定已变更，已重新质检，请复核后再发布');
+        void check.refetch();
+        void refreshAll();
+      } else {
+        setError(screenRequestError(cause, '无法发布，请重试', '当前账号没有发布驾驶舱的权限', SCENE_ISSUES));
+      }
     } finally {
       setBusy(false);
     }
@@ -101,7 +114,7 @@ export function PublishTab() {
         ) : (
           <Button
             size="small" variant="contained" disableElevation
-            disabled={busy || !result?.canPublish || !comparable || !typesReady}
+            disabled={busy || check.isFetching || !result?.canPublish || result.draftId !== draftId || (planMode && !result.bindingRevision) || !comparable || !typesReady}
             onClick={() => void publish()}
           >
             发布
@@ -110,7 +123,7 @@ export function PublishTab() {
       />
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.5, pb: 2 }} aria-busy={check.isFetching || undefined}>
         <Box sx={configurationStackSx}>
-          {published !== undefined && <Alert severity="success" sx={{ mt: 1.5 }}>已发布 v{published}</Alert>}
+          {published && published.draftId === draftId && <Alert severity="success" sx={{ mt: 1.5 }}>已发布 v{published.version}</Alert>}
           {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
           {check.isError && (
             <Alert severity="error" sx={{ mt: 1.5 }} action={<Button color="inherit" onClick={() => void check.refetch()}>重试</Button>}>
@@ -135,7 +148,7 @@ export function PublishTab() {
                       : result ? '计划范围未确认'
                         : equipment?.planned != null ? `计划 ${equipment.planned}` : '计划范围未确认'}`,
                 }] : []),
-                { label: '点位', value: `已绑定 ${result?.boundPoints ?? '—'} / 必需 ${result?.requiredPoints ?? '—'}` },
+                { label: '点位', value: `已绑定 ${result?.boundPoints ?? '—'} / 共 ${result?.requiredPoints ?? '—'}` },
                 {
                   label: '质检', value: result ? (result.canPublish ? '通过' : `${issues.length} 项问题`) : '—',
                   status: !result ? undefined : result.canPublish ? 'success' : 'error',
@@ -155,7 +168,7 @@ export function PublishTab() {
               <TableBody>
                 {changes.map((change) => (
                   <TableRow key={change.sceneKey} hover>
-                    <TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>{sceneTitle(configuration, change.sceneKey)}</TableCell>
+                    <TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>{sceneTitle(configuration, change.sceneKey, live.data?.bindings)}</TableCell>
                     <TableCell><PlatformText level="compact" component="div">{change.changes.join('，')}</PlatformText></TableCell>
                   </TableRow>
                 ))}

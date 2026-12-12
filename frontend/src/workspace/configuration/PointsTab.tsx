@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert, Box, Button, IconButton, MenuItem, TablePagination, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
@@ -8,11 +9,11 @@ import {
   PlatformGridFilterBar, PlatformGridToolbar, PlatformText, platformMuiPatterns,
 } from '@designer-common/mui-theme';
 import type { BindingImportPreview, ImportRequirement } from '../../providers/generated/early-warning-api-client';
-import { screenRequestError } from '../../providers/platformScreens';
-import { useConfiguration, usePointRequirements } from './ConfigurationContext';
+import { platformBindings, screenRequestError } from '../../providers/platformScreens';
+import { configurationKeys, useConfiguration, usePointRequirements } from './ConfigurationContext';
 import { ConfigurationBody, configurationSecondaryTextSx } from './ConfigurationLayout';
 import {
-  filterPoints, pageWindow, parsePointStatusFilter, pointStatusGroup, POINT_PAGE_SIZES, POINT_STATUS_FILTERS,
+  buildSceneTree, filterPoints, pageWindow, parsePointStatusFilter, pointStatusGroup, POINT_PAGE_SIZES, POINT_STATUS_FILTERS,
   resolvePointScope, sceneScope, type PointStatusFilter, type PointScope,
 } from './configurationModel';
 import { downloadPointTemplate, pointBindings } from './pointScope';
@@ -50,7 +51,27 @@ export function PointsTab() {
   const sectionNames = pointsData?.sections ?? {};
   const sections = useMemo(() => Object.keys(sectionNames)
     .filter((key) => allRows.some((row) => row.section === key || row.usedSections?.includes(key))), [allRows, sectionNames]);
-  const sceneKeys = useMemo(() => (scene ? sceneScope(tree, scene) : undefined), [tree, scene]);
+  const live = useQuery({
+    queryKey: [...configurationKeys.published(screenId), activeVersion?.version],
+    queryFn: ({ signal }) => platformBindings(request).publishedVersion(screenId, activeVersion!.version!, signal),
+    enabled: scope === 'active' && Boolean(activeVersion?.version),
+    retry: false,
+  });
+  const scopeTree = useMemo(() => {
+    const instances = scope === 'active' ? live.data?.bindings?.plan?.instances : undefined;
+    if (!instances) return tree;
+    const keysById = new Map(instances.map((node) => [node.sceneInstanceId ?? '', node.sceneKey ?? '']));
+    return buildSceneTree(instances.map((node) => ({
+      sceneKey: node.sceneKey,
+      sceneNumber: node.sceneNumber,
+      numberLabel: node.sceneKey,
+      sceneTypeKey: node.sceneTypeKey,
+      displayName: node.displayName,
+      parentSceneKey: node.parentInstanceId ? keysById.get(node.parentInstanceId) ?? null : null,
+      inService: node.inService,
+    })));
+  }, [live.data?.bindings?.plan?.instances, scope, tree]);
+  const sceneKeys = useMemo(() => (scene ? sceneScope(scopeTree, scene) : undefined), [scopeTree, scene]);
   const scopedRows = useMemo(() => filterPoints(allRows, { sceneKeys, section, needle: search }), [allRows, sceneKeys, section, search]);
   const counts = useMemo(() => scopedRows.reduce<Record<PointStatusFilter, number>>((total, row) => {
     total[pointStatusGroup(row.status)]++;
@@ -187,36 +208,6 @@ export function PointsTab() {
     <ConfigurationBody>
       <PlatformGridToolbar
         title={scopeControl}
-        actions={(
-          <>
-            <TextField
-              size="small" select label={planMode ? '实例' : '场景'} value={scene}
-              sx={platformMuiPatterns.field.form} style={{ minWidth: 220 }}
-              onChange={(event) => changeParam('scene', event.target.value || null)}
-              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-            >
-              <MenuItem value="">全部</MenuItem>
-              {/* A scene named in the address stays selectable until the tree has it, or when it no longer exists. */}
-              {scene && !tree.byKey.has(scene) && <MenuItem value={scene}>{scene}</MenuItem>}
-              {tree.nodes.map(({ entry, depth }) => (
-                <MenuItem key={entry.sceneKey} value={entry.sceneKey} sx={{ pl: 2 + depth * 2 }}>
-                  {[entry.numberLabel, entry.displayName].filter(Boolean).join(' ')}
-                </MenuItem>
-              ))}
-            </TextField>
-            {sections.length > 0 && (
-              <TextField
-                size="small" select label="画面分区" value={section}
-                sx={platformMuiPatterns.field.form} style={{ minWidth: 140 }}
-                onChange={(event) => changeParam('section', event.target.value || null)}
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-              >
-                <MenuItem value="">全部分区</MenuItem>
-                {sections.map((key) => <MenuItem key={key} value={key}>{sectionNames[key] || key}</MenuItem>)}
-              </TextField>
-            )}
-          </>
-        )}
         actionsEnd={(
           <>
             {selectedKeys.length > 0 && (
@@ -271,16 +262,47 @@ export function PointsTab() {
         value={search} placeholder="搜索参数、实例、资产或 Tag" ariaLabel="搜索参数、实例、资产或 Tag"
         onChange={(value) => changeParam('pq', value || null, true)}
         filters={(
-          <ToggleButtonGroup
-            size="small" exclusive value={statusFilter} aria-label="点位状态筛选"
-            onChange={(_, value: PointStatusFilter | null) => { if (value) changeParam('status', value === 'all' ? null : value); }}
-          >
-            {POINT_STATUS_FILTERS.map((key) => (
-              <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.25 }}>
-                {`${STATUS_LABELS[key]} ${counts[key]}`}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <ToggleButtonGroup
+              size="small" exclusive value={statusFilter} aria-label="点位状态筛选"
+              onChange={(_, value: PointStatusFilter | null) => { if (value) changeParam('status', value === 'all' ? null : value); }}
+            >
+              {POINT_STATUS_FILTERS.map((key) => (
+                <ToggleButton key={key} value={key} sx={{ px: 1.25, py: 0.25 }}>
+                  {`${STATUS_LABELS[key]} ${counts[key]}`}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <TextField
+              size="small" select label={planMode ? '实例' : '场景'} value={scene}
+              sx={platformMuiPatterns.field.form} style={{ minWidth: 180 }}
+              onChange={(event) => changeParam('scene', event.target.value || null)}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+            >
+              <MenuItem value="">全部</MenuItem>
+              {/* A scene named in the address stays selectable until the tree has it, or when it no longer exists. */}
+              {scene && !scopeTree.byKey.has(scene) && <MenuItem value={scene}>{scene}</MenuItem>}
+              {scopeTree.nodes.map(({ entry, depth }) => (
+                <MenuItem key={entry.sceneKey} value={entry.sceneKey} sx={{ pl: 2 + depth * 2 }}>
+                  {[entry.numberLabel, entry.displayName].filter(Boolean).join(' ')}
+                </MenuItem>
+              ))}
+            </TextField>
+            {(sections.length > 0 || Boolean(section)) && (
+              <TextField
+                size="small" select label="画面分区" value={section}
+                sx={platformMuiPatterns.field.form} style={{ minWidth: 130 }}
+                onChange={(event) => changeParam('section', event.target.value || null)}
+                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+              >
+                <MenuItem value="">全部分区</MenuItem>
+                {section && !sections.includes(section) && (
+                  <MenuItem value={section}>{sectionNames[section] || section}</MenuItem>
+                )}
+                {sections.map((key) => <MenuItem key={key} value={key}>{sectionNames[key] || key}</MenuItem>)}
+              </TextField>
+            )}
+          </Box>
         )}
         end={hasFilters ? (
           <>

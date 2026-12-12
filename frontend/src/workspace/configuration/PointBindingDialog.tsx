@@ -6,7 +6,7 @@ import {
 import { RefreshOutlined } from '@mui/icons-material';
 import { PlatformText, platformMuiPatterns, type PlatformStatusTone } from '@designer-common/mui-theme';
 import type { BindingImportPreview, ImportRequirement, PointTagChoice } from '../../providers/generated/early-warning-api-client';
-import { applyBindingImport, screenRequestError } from '../../providers/platformScreens';
+import { applyBindingImport, getBindingImport, screenRequestError } from '../../providers/platformScreens';
 import { readConfiguredTag } from '../../providers/realOpcProvider';
 import { useConfiguration } from './ConfigurationContext';
 import { configurationSecondaryTextSx } from './ConfigurationLayout';
@@ -75,10 +75,24 @@ export function PointBindingDialog({ scope, point, bindingRevision, onClose }: {
   }, '无法预览绑定，请刷新点位清单后重试');
   const apply = () => run(async () => {
     if (!preview?.batchId) return;
-    await applyBindingImport(screenId, preview.batchId, request);
+    try {
+      await applyBindingImport(screenId, preview.batchId, request);
+    } catch (cause) {
+      try {
+        const checked = await getBindingImport(screenId, preview.batchId, request);
+        if (checked?.status === 'applied') {
+          await refreshPoints();
+          onClose();
+          return;
+        }
+      } catch {
+        // Ignore secondary lookup failures and surface the original apply error.
+      }
+      throw cause;
+    }
     await refreshPoints();
     onClose();
-  }, '应用失败，请查看批次状态');
+  }, '应用失败，可重试应用或关闭后重新查看');
 
   const sample = live.data;
   const timestamp = sample?.sourceTimestamp || sample?.serverTimestamp;
@@ -191,12 +205,14 @@ export function PointBindingDialog({ scope, point, bindingRevision, onClose }: {
         </Stack>
       </DialogContent>
       <DialogActions>
-        {preview?.batchId && (
-          <Button disabled={busy} onClick={() => setPreview(null)}>返回</Button>
+        {preview && (
+          <Button disabled={busy} onClick={() => { setPreview(null); setError(''); }}>返回</Button>
         )}
         <Button disabled={busy} onClick={onClose}>取消</Button>
-        {preview?.batchId ? (
-          <Button variant="contained" disableElevation disabled={busy} onClick={() => void apply()}>应用绑定</Button>
+        {preview ? (
+          preview.batchId ? (
+            <Button variant="contained" disableElevation disabled={busy} onClick={() => void apply()}>应用绑定</Button>
+          ) : null
         ) : (
           <Button
             variant="contained" disableElevation disabled={busy || !tag?.id || tag.id === point.currentTagId}

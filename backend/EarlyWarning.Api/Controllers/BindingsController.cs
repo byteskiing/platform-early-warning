@@ -114,8 +114,11 @@ public sealed class BindingsController(
         bindings.SceneOptionsAsync(id, ct);
 
     [HttpGet("options/scenes/{sceneKey}/assets/{assetId:int}/coverage")]
-    public Task<SceneTemplateCoverage> Coverage(Guid id, string sceneKey, int assetId, CancellationToken ct) =>
-        bindings.SceneTemplateCoverageAsync(id, sceneKey, assetId, ct);
+    public Task<SceneTemplateCoverage> Coverage(Guid id, string sceneKey, int assetId,
+        [FromQuery] bool overrideOptional = false,
+        [FromQuery(Name = "optionalParameter")] string[]? optionalParameters = null,
+        CancellationToken ct = default) =>
+        bindings.SceneTemplateCoverageAsync(id, sceneKey, assetId, ct, overrideOptional ? optionalParameters ?? [] : null);
 
     [HttpGet("opc-bindings/requirements")]
     public Task<PointRequirements> Requirements(Guid id, CancellationToken ct) =>

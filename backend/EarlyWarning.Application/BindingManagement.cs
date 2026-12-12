@@ -168,12 +168,30 @@ public sealed partial class BindingManagement(
             template.Types?.Directory(screen.Draft.Bindings));
     }
 
-    public async Task<SceneTemplateCoverage> SceneTemplateCoverageAsync(Guid id, string sceneKey, int assetId, CancellationToken ct)
+    public async Task<SceneTemplateCoverage> SceneTemplateCoverageAsync(Guid id, string sceneKey, int assetId,
+        CancellationToken ct, IReadOnlyList<string>? optionalParameters = null)
     {
         var screen = await screens.RequireAsync(id, edit: true, ct);
         var assets = await screens.GetAssetCatalogAsync(screen.Screen, ct);
-        var view = template.Expand(screen.Draft.Bindings, includeInactive: true);
-        var node = screen.Draft.Bindings.Plan?.Instances.FirstOrDefault(n => n.SceneKey == sceneKey);
+        var bindings = screen.Draft.Bindings;
+        var node = bindings.Plan?.Instances.FirstOrDefault(n => n.SceneKey == sceneKey);
+        if (optionalParameters is not null && node is not null && bindings.Plan is { } plan)
+        {
+            var type = template.RequireTypes().Types.First(t => t.SceneTypeKey == node.SceneTypeKey);
+            if (optionalParameters.Count > type.Parameters.Count ||
+                optionalParameters.Distinct(StringComparer.Ordinal).Count() != optionalParameters.Count ||
+                optionalParameters.Any(key => !type.Parameters.Any(p => !p.Required && p.ParameterKey == key)))
+                throw EarlyWarningException.Invalid($"Unsupported optional parameter for '{sceneKey}'.");
+            node = node with { OptionalParameters = optionalParameters.Order(StringComparer.Ordinal).ToArray() };
+            bindings = bindings with
+            {
+                Plan = plan with
+                {
+                    Instances = plan.Instances.Select(n => n.SceneKey == sceneKey ? node : n).ToArray()
+                }
+            };
+        }
+        var view = template.Expand(bindings, includeInactive: true);
         if (!view.Scenes.Contains(sceneKey) || !assets.Contains(assetId))
             throw EarlyWarningException.Missing("The scene or asset is unavailable for this screen.");
 

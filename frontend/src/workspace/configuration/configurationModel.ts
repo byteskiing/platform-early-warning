@@ -434,7 +434,7 @@ export function bindingChanges(
       if ((!before && node.inService !== false) || (before && (before.inService !== false) !== (node.inService !== false))) {
         list.push(node.inService === false ? '取消投用' : '投用');
       }
-      if (before) list.push(...assignmentChanges(labels, liveScenes.get(key), nextScenes.get(key)));
+      list.push(...assignmentChanges(labels, liveScenes.get(key), nextScenes.get(key)));
       const was = new Set(before?.optionalParameters ?? []);
       const now = new Set(node.optionalParameters ?? []);
       for (const parameter of now) if (!was.has(parameter)) list.push(`启用 ${labels.parameter(node.sceneTypeKey, parameter)}`);

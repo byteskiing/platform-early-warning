@@ -194,6 +194,12 @@ describe('binding maintenance', () => {
     expect(points('&batch=other', { batch: staged })).not.toContain('应用绑定');
     expect(points('&batch=previous', { batch: { ...staged, status: 'expired' } })).not.toContain('应用绑定');
   });
+
+  it('keeps an unknown section query parameter selectable without crashing', () => {
+    const html = points('&section=analysis');
+    expect(html).toContain('画面分区');
+    expect(html).toContain('analysis');
+  });
 });
 
 describe('shell-hosted embedded configuration', () => {
