@@ -10,7 +10,12 @@ describe('platform build configuration', () => {
       expect(result.source.define['import.meta.env.EW_STANDALONE']).toBe('"false"');
       expect(result.source.define['import.meta.env.EARLY_WARNING_MOCK_URL']).toBeUndefined();
       expect(result.resolve.alias['@/providers/mockBridge']).toBeUndefined();
-      expect(result.server.proxy.some((item: { target?: string }) => item.target === 'http://192.0.2.10:8299')).toBe(false);
+      expect(result.server.proxy).toBeUndefined();
+      if (command === 'dev') {
+        expect(result.dev.assetPrefix).toBe('https://localhost:8041/early-warning/');
+        expect(result.source.define['import.meta.env.SHELL_ORIGIN']).toBe('"https://localhost:8041"');
+        expect(result.source.define['import.meta.env.AUTH_CLIENT_ID']).toBe('"platform-early-warning-spa"');
+      }
     } finally { vi.unstubAllEnvs(); }
   });
 });

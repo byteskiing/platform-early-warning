@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const __filename = fileURLToPath(import.meta.url);
 
 export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
-  const port = Number(process.env.EARLY_WARNING_PORT || 5199);
+  const port = Number(process.env.EARLY_WARNING_PORT || portsConfig.ports.frontend.earlyWarning);
 
   return {
     name: 'earlyWarning',
@@ -27,10 +27,6 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
       exposes: { './Routes': './src/workspace/ScreenListPage.tsx' },
       shared: createRemoteShared(),
     },
-    proxy: [
-      { context: ['/api'], target: gatewayUrl, changeOrigin: true, secure: false },
-      { context: ['/hubs'], target: gatewayUrl, changeOrigin: true, secure: false, ws: true },
-    ],
     alias: {
       ...createWorkspaceSingletonAliases(WORKSPACE_ROOT),
       '@': path.resolve(__dirname, 'src'),
@@ -40,9 +36,7 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
       EW_STANDALONE: 'false',
       API_GATEWAY_URL: isDev ? '' : (process.env.API_GATEWAY_URL || ''),
       AUTH_AUTHORITY: process.env.AUTH_AUTHORITY || (isDev ? gatewayUrl : ''),
-      SHELL_ORIGIN: process.env.SHELL_ORIGIN || (isDev
-        ? `${portsConfig.protocols.frontend.development}://${process.env.DEV_PUBLIC_HOST || 'localhost'}:${portsConfig.ports.frontend.shell}`
-        : ''),
+      SHELL_ORIGIN: process.env.SHELL_ORIGIN || (isDev ? gatewayUrl : ''),
     },
   };
 });

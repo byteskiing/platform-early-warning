@@ -31,9 +31,6 @@ export function getPlatformHelpUrl(): string {
   if (configured) {
     return `${configured}/getting-started/overview`;
   }
-  if (typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)) {
-    return `${window.location.protocol}//${window.location.hostname}:5192/getting-started/overview`;
-  }
   return '/help/getting-started/overview';
 }
 
