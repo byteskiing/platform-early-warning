@@ -118,8 +118,7 @@ export function NeedleGauge({
       <svg viewBox="0 0 120 78" aria-hidden="true">
         <path className="needle-gauge-track" d={arc(46, 0, 1)} />
         <path className="needle-gauge-zone is-low" d={arc(46, 0, 0.6)} />
-        <path className="needle-gauge-zone is-good" d={arc(46, 0.6, 0.9)} />
-        <path className="needle-gauge-zone is-high" d={arc(46, 0.9, 1)} />
+        <path className="needle-gauge-zone is-good" d={arc(46, 0.6, 1)} />
         {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
           const [x1, y1] = polar(60, 62, 39, tick);
           const [x2, y2] = polar(60, 62, 43, tick);

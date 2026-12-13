@@ -1305,10 +1305,6 @@
   stroke: var(--ew-cyan);
 }
 
-.ew-cockpit-root .needle-gauge-zone.is-high {
-  stroke: rgba(255, 122, 50, 0.65);
-}
-
 .ew-cockpit-root .needle-gauge-tick {
   stroke: rgba(243, 247, 250, 0.44);
   stroke-width: 1;
