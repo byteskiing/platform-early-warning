@@ -1,4 +1,4 @@
-import type { GasificationUnitId } from '@/contracts/scene-controller.contract';
+import type { GasificationUnitId } from '../../contracts/scene-controller.contract';
 
 export interface EquipmentPresentation {
   unitId: GasificationUnitId;

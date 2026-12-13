@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "exports": {
+    "./TwinScene": "./src/entry/TwinScene.ts",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "dev": "rsbuild dev",
     "dev:standalone": "rsbuild dev --config rsbuild.standalone.config.mjs",
