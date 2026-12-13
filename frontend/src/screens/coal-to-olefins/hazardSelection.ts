@@ -1,7 +1,7 @@
 import type { WarningEventDto } from '@/contracts/data-source.contract';
 import type { GasificationUnitId } from '@/contracts/scene-controller.contract';
 import { EQUIPMENT_PRESENTATION } from './points';
-import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
+import { GASIFICATION_UNITS } from './units';
 
 /** Preserve the business instance on the wire. Only the fixed model consumes presentation keys. */
 export function projectModelWarnings(

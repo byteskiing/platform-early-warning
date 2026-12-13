@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ITwinSceneController, TwinSceneCallbacks } from '@/contracts/scene-controller.contract';
+import { bindTwinViewport } from '@/screens/coal-to-olefins/components/useTwinViewport';
+import { isMarkerInBounds } from '@/screens/coal-to-olefins/components/markerProjection';
+
+it('keeps edge labels in a tall viewport but hides distant or occluded anchors', () => {
+  const sulfur = { id: 'plant-sulfur', xRatio: 1.015, yRatio: 0.6, visible: true };
+  expect(isMarkerInBounds(sulfur)).toBe(true);
+  expect(isMarkerInBounds({ ...sulfur, xRatio: -0.04 })).toBe(true);
+  expect(isMarkerInBounds({ ...sulfur, xRatio: 1.06 })).toBe(false);
+  expect(isMarkerInBounds({ ...sulfur, visible: false })).toBe(false);
+  expect(isMarkerInBounds(undefined)).toBe(false);
+});
+
+function setup(width = 600) {
+  const host = Object.assign(new EventTarget(), { clientWidth: width, clientHeight: 400 });
+  let measure!: () => void;
+  const disconnect = vi.fn();
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { measure = callback; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  const controller = {
+    mount: vi.fn(), dispose: vi.fn(), resize: vi.fn(), setPaused: vi.fn(), setFocus: vi.fn(),
+    setHazardActive: vi.fn(), setHoveredTarget: vi.fn(), setEquipmentInspection: vi.fn(),
+    focusCameraPreset: vi.fn(), setLayerVisibility: vi.fn(), resetView: vi.fn(), getStats: vi.fn(),
+  } satisfies ITwinSceneController;
+  const create = vi.fn((_events: TwinSceneCallbacks) => controller);
+  const options = {
+    active: true, level: 'factory' as const, gasifierActive: false,
+    onSelectUnit: vi.fn(), onReady: vi.fn(), onRenderError: vi.fn(),
+  };
+  const binding = bindTwinViewport(host as HTMLElement, options, create);
+  return { host, measure, disconnect, controller, create, options, binding };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('TwinScene viewport', () => {
+  it('applies only the last input before ready and keeps one controller for resize and parent updates', () => {
+    const { host, measure, disconnect, controller, create, options, binding } = setup(0);
+    measure();
+    const unit = { ...options, level: 'unit', unitId: 'flash', onSelectUnit: vi.fn() } as const;
+    binding.update({ ...unit, unitId: 'gas' });
+    binding.update(unit);
+    expect(create).not.toHaveBeenCalled();
+    host.clientWidth = 800;
+    measure();
+    measure();
+    expect(controller.mount).toHaveBeenCalledOnce();
+    expect(controller.resize).toHaveBeenCalledOnce();
+    expect(options.onReady).toHaveBeenCalledOnce();
+    expect(controller.setFocus).toHaveBeenCalledExactlyOnceWith('unit', 'flash');
+    binding.update({ ...unit, gasifierActive: true });
+    create.mock.calls[0][0].onSelectUnit?.('water');
+    expect(unit.onSelectUnit).toHaveBeenCalledWith('water');
+    expect(options.onSelectUnit).not.toHaveBeenCalled();
+    expect(controller.setFocus).toHaveBeenCalledOnce();
+    expect(controller.setHazardActive).toHaveBeenLastCalledWith(true);
+    binding.release();
+    binding.release();
+    measure();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(controller.dispose).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('does not lose updates while paused or collapsed, and resumes without replaying commands', () => {
+    const { host, controller, measure, binding, options } = setup();
+    measure();
+    host.clientHeight = 0;
+    measure();
+    binding.update({ ...options, active: false });
+    expect(controller.setPaused).toHaveBeenCalledExactlyOnceWith(true);
+    expect(binding.controller).toBeUndefined();
+    host.clientHeight = 200;
+    measure();
+    binding.update({ ...options, level: 'plant', active: false });
+    expect(controller.setFocus).toHaveBeenCalledOnce();
+    binding.update({ ...options, level: 'plant' });
+    expect(controller.setFocus).toHaveBeenLastCalledWith('plant', undefined);
+    expect(controller.setPaused).toHaveBeenLastCalledWith(false);
+    expect(controller.resetView).not.toHaveBeenCalled();
+    expect(controller.mount).toHaveBeenCalledOnce();
+    expect(options.onReady).toHaveBeenCalledOnce();
+    binding.release();
+  });
+
+  it.each(['mount', 'frame', 'context'])('releases resources and reports a %s failure once', (kind) => {
+    const { host, controller, create, options, measure, binding } = setup();
+    if (kind === 'mount') controller.mount.mockImplementation(() => { throw new Error('WebGL unavailable'); });
+    measure();
+    if (kind === 'frame') create.mock.calls[0][0].onRenderError?.(new Error('Render failed'));
+    host.dispatchEvent(new Event('webglcontextlost'));
+    binding.release();
+    measure();
+    expect(controller.dispose).toHaveBeenCalledOnce();
+    expect(options.onRenderError).toHaveBeenCalledOnce();
+    expect(options.onReady).toHaveBeenCalledTimes(kind === 'mount' ? 0 : 1);
+    expect(binding.controller).toBeUndefined();
+  });
+});

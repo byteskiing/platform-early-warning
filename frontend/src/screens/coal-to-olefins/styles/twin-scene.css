@@ -1,0 +1,57 @@
+.ew-twin-scene {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ew-twin-scene .ew-twin-renderer,
+.ew-twin-scene [role="alert"] {
+  position: absolute;
+  inset: 0;
+}
+
+.ew-twin-scene [role="alert"] {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #08172a;
+  color: #ffcb97;
+}
+
+.ew-twin-scene .ew-twin-marker {
+  position: absolute;
+  /* Account for the 132px cockpit label and an 8px margin without measuring every frame. */
+  left: clamp(min(74px, 50%), var(--ew-anchor-x), 100% - 74px);
+  top: clamp(min(112px, 50%), var(--ew-anchor-y), 100% - 8px);
+  transform: translate(-50%, -100%);
+  padding: 5px 9px;
+  border-radius: 4px;
+  border: 1px solid #61d9f5;
+  box-shadow: 0 1px 5px #00142180;
+  background: #061421e6;
+  color: #e7fbff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ew-twin-scene .ew-twin-marker[data-hazard="true"] {
+  color: #ffce99;
+  border-color: #ff8f32;
+  background: #422207ed;
+}
+
+.ew-twin-scene .ew-twin-marker:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+.ew-twin-scene .ew-twin-marker:is(:hover, :focus-visible, [data-selected="true"]) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

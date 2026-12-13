@@ -24,7 +24,10 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     htmlProdPublicPath: './',
     federation: {
       name: 'earlyWarning',
-      exposes: { './Routes': './src/workspace/ScreenListPage.tsx' },
+      exposes: {
+        './Routes': './src/workspace/ScreenListPage.tsx',
+        './TwinScene': './src/entry/TwinScene.ts',
+      },
       shared: createRemoteShared(),
     },
     alias: {

@@ -13,9 +13,12 @@ internal sealed class ScreenAccess(IAuthorizationGateway auth) : IScreenAccess
 
     public async Task<bool> CanAccessAsync(string scopeCode, Guid? screenId, bool edit, CancellationToken ct)
     {
-        if (edit)
+        // Dashboard reads have no EW screen ID. Check the current business grant again
+        // before returning a snapshot or notifying a long-lived connection.
+        if (edit || screenId is null)
             return (await auth.CheckCurrentResourceAccessDetailedAsync(
-                Application, Resource, AuthorizationActions.Write, scopeCode, screenId?.ToString(), ct)).Allowed;
+                Application, Resource, edit ? AuthorizationActions.Write : AuthorizationActions.Read,
+                scopeCode, screenId?.ToString(), ct)).Allowed;
         return await auth.CheckResourceAccessAsync(
             Application, Resource, AuthorizationActions.Read, scopeCode, screenId?.ToString(), ct);
     }

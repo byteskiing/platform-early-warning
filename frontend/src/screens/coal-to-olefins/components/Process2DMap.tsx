@@ -1,6 +1,6 @@
 import type { ActiveByUnit } from '../hazardSelection';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
-import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
+import { GASIFICATION_UNITS } from '../units';
 
 interface Process2DMapProps {
   focusLevel: TwinFocusLevel;

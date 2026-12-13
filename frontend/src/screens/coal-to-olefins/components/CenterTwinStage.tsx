@@ -1,20 +1,17 @@
 import type { ActiveByUnit } from '../hazardSelection';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { AgentQaResponseDto } from '../../../contracts/data-source.contract';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
 import type {
   GasificationUnitId,
-  ITwinSceneController,
-  ProjectedMarkerCoord,
-  SceneLayerVisibility,
   SceneTelemetryStats,
   TwinFocusLevel,
   TwinViewMode,
 } from '../../../contracts/scene-controller.contract';
-import { createTwinSceneController } from '../scene/TwinSceneController';
+import { useTwinViewport } from './useTwinViewport';
 import { EquipmentOpcDrawer } from './EquipmentOpcDrawer';
 import { ModelAgentMarkers, type MarkerProjectorFn } from './ModelAgentMarkers';
-import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
+import { GASIFICATION_UNITS } from '../units';
 import { Process2DMap } from './Process2DMap';
 import { QaFloatingPanel } from './QaFloatingPanel';
 import { StageConsoleOverlay } from './StageConsoleOverlay';
@@ -60,89 +57,29 @@ export function CenterTwinStage({
   const stageRef = useRef<HTMLDivElement>(null);
   const webglHostRef = useRef<HTMLDivElement>(null);
   const fpsReadoutRef = useRef<HTMLSpanElement>(null);
-  const controllerRef = useRef<ITwinSceneController | null>(null);
   const projectorRef = useRef<MarkerProjectorFn | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  const initialLayersRef = useRef({
-    equipment: true,
-    pipeline: true,
-    pads: false,
-    flow: true,
-    hazard: true,
+  const viewport = useTwinViewport(webglHostRef, {
+    active: viewMode === '3d',
+    level: focusLevel,
+    unitId: selectedUnit,
+    gasifierActive: activeByUnit.get('gas')?.some((warning) => warning.equipCode === 'R1201') ?? false,
+    onMarkersProjected: (coords) => projectorRef.current?.(coords),
+    onPickEquipment: (event) => onPickEquipment(event.equipCode, event.unitId),
+    onSelectPlant: (plantId) => {
+      if (plantId === 'gasification') onSelectPlant();
+    },
+    onSelectUnit,
+    onStatsUpdate: (stats) => {
+      window.__EW_SCENE_STATS__ = stats;
+      onStatsChange(stats);
+      const readout = fpsReadoutRef.current;
+      const text = stats.paused || stats.fps === 0 ? '— FPS' : `${stats.fps} FPS`;
+      if (readout && readout.textContent !== text) readout.textContent = text;
+    },
+    onRenderError: () => setFailed(true),
   });
-
-  const callbacksRef = useRef({ onSelectPlant, onSelectUnit, onPickEquipment, onStatsChange });
-  callbacksRef.current = { onSelectPlant, onSelectUnit, onPickEquipment, onStatsChange };
-
-  const publishStats = useCallback((stats: SceneTelemetryStats) => {
-    window.__EW_SCENE_STATS__ = stats;
-    callbacksRef.current.onStatsChange(stats);
-    const readout = fpsReadoutRef.current;
-    const text = stats.paused || stats.fps === 0 ? '— FPS' : `${stats.fps} FPS`;
-    if (readout && readout.textContent !== text) readout.textContent = text;
-  }, []);
-
-  useEffect(() => {
-    const host = webglHostRef.current;
-    if (!host) return;
-
-    const controller = createTwinSceneController({
-      onMarkersProjected: (coords: ProjectedMarkerCoord[]) => {
-        projectorRef.current?.(coords);
-      },
-      onPickEquipment: (event) => {
-        callbacksRef.current.onPickEquipment(event.equipCode, event.unitId);
-      },
-      onSelectPlant: (plantId) => {
-        if (plantId === 'gasification') callbacksRef.current.onSelectPlant();
-      },
-      onSelectUnit: (unitId) => {
-        callbacksRef.current.onSelectUnit(unitId);
-      },
-      onStatsUpdate: (stats) => {
-        publishStats(stats);
-      },
-    });
-
-    controllerRef.current = controller;
-    controller.mount(host);
-    (Object.keys(initialLayersRef.current) as Array<keyof SceneLayerVisibility>).forEach((layerKey) => {
-      controller.setLayerVisibility(layerKey, initialLayersRef.current[layerKey]);
-    });
-    publishStats(controller.getStats());
-
-    const observer = new ResizeObserver(() => controller.resize());
-    if (stageRef.current) observer.observe(stageRef.current);
-
-    return () => {
-      observer.disconnect();
-      controller.dispose();
-      publishStats({ ...controller.getStats(), paused: true, disposed: true });
-      controllerRef.current = null;
-    };
-  }, [publishStats]);
-
-  useEffect(() => {
-    controllerRef.current?.setFocus(focusLevel, selectedUnit);
-  }, [focusLevel, selectedUnit]);
-
-  useEffect(() => {
-    if (focusLevel === 'unit') controllerRef.current?.setHoveredTarget(null);
-  }, [focusLevel]);
-
-  // The 3D ring and light are fixed to the R1201 gasifier.
-  const gasifierActive = activeByUnit.get('gas')?.some((warning) => warning.equipCode === 'R1201') ?? false;
-  useEffect(() => {
-    controllerRef.current?.setHazardActive(gasifierActive);
-  }, [gasifierActive]);
-
-  useEffect(() => {
-    const ctrl = controllerRef.current;
-    if (!ctrl) return;
-    const shouldPause = viewMode === '2d';
-    ctrl.setPaused(shouldPause);
-    publishStats({ ...ctrl.getStats(), paused: shouldPause });
-  }, [viewMode, publishStats]);
 
   const registerProjector = useCallback((fn: MarkerProjectorFn) => {
     projectorRef.current = fn;
@@ -158,6 +95,7 @@ export function CenterTwinStage({
           className={`twin-webgl-host ${viewMode === '2d' ? 'is-hidden' : ''}`}
           aria-label="煤制烯烃全厂三维数字孪生画布"
         />
+        {failed && viewMode === '3d' && <div role="alert">三维场景不可用，请切换到二维画面或重新加载</div>}
         <span ref={fpsReadoutRef} className="twin-fps" data-testid="twin-fps" hidden={viewMode !== '3d'} />
 
         {viewMode === '2d' ? (
@@ -178,7 +116,7 @@ export function CenterTwinStage({
             onRegisterProjector={registerProjector}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
-            onHoverTarget={(id) => controllerRef.current?.setHoveredTarget(id)}
+            onHoverTarget={(id) => viewport.current?.controller?.setHoveredTarget(id)}
           />
         )}
 

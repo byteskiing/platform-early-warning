@@ -40,6 +40,7 @@ builder.Services.AddSingleton(ScreenTemplateCatalog.LoadDefault(
 builder.Services.AddScoped<IScreenStore, ScreenStore>();
 builder.Services.AddScoped<IScreenAccess, ScreenAccess>();
 builder.Services.AddScoped<ScreenService>();
+builder.Services.AddScoped<DashboardHazardQueries>();
 builder.Services.AddScoped<BindingManagement>();
 builder.Services.AddScoped<BindingValidator>();
 builder.Services.AddScoped<IBindingWorkbook, BindingWorkbook>();
@@ -47,20 +48,21 @@ builder.Services.AddScoped<CockpitQueries>();
 builder.Services.AddScoped<IOpcHistorySource, OpcHistoryClient>();
 builder.Services.AddSingleton<HazardSubscriptions>();
 builder.Services.AddSingleton<IHazardChangeNotifier>(services => services.GetRequiredService<HazardSubscriptions>());
-builder.Services.AddSingleton<IHazardSubscriptionCheck, ScreenSubscriptionCheck>();
+builder.Services.AddSingleton<IDashboardScopeChangeNotifier>(services => services.GetRequiredService<HazardSubscriptions>());
+builder.Services.AddSingleton<IHazardSubscriptionCheck, HazardSubscriptionCheck>();
 builder.Services.AddSingleton<IHazardNotificationSender, SignalRHazardNotificationSender>();
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<HazardNotificationWorker>();
 var startup = new WindowsServiceStartup();
 builder.Services.AddSingleton(startup);
-if (!builder.Environment.IsEnvironment("Test"))
+if (!builder.Environment.IsEnvironment("Test") && builder.Configuration.GetSection(RabbitMqOptions.SectionName).Exists())
 {
-    // Only the committed Float Assistant business event is consumed here; the
-    // raw OPC equipment event stream no longer drives the cockpit.
+    // Committed hazard and dashboard publication hints only. HTTP reads work without the bus.
     builder.Services.AddPlatformMessaging(builder.Configuration,
         registerBus: bus =>
         {
             bus.AddConsumer<HazardChangedConsumer>();
+            bus.AddConsumer<DashboardAssetScopeChangedConsumer>();
             bus.ConfigureHealthCheckOptions(options =>
             {
                 options.Name = "rabbitmq-ready";
@@ -69,11 +71,22 @@ if (!builder.Environment.IsEnvironment("Test"))
                 options.Tags.Add("rabbitmq");
             });
         },
-        configureBus: (rabbit, context) => rabbit.ConfigurePlatformEventEndpoint<HazardChangedV1, HazardChangedConsumer>(
-            context, MessagingTopology.EarlyWarningHazardChangedQueue, MessagingTopology.FloatAssistantHazardChangedExchange));
+        configureBus: (rabbit, context) =>
+        {
+            rabbit.ConfigurePlatformEventEndpoint<HazardChangedV1, HazardChangedConsumer>(
+                context, MessagingTopology.EarlyWarningHazardChangedQueue, MessagingTopology.FloatAssistantHazardChangedExchange);
+            rabbit.ConfigurePlatformEventEndpoint<DashboardAssetScopeChangedV1, DashboardAssetScopeChangedConsumer>(
+                context, MessagingTopology.EarlyWarningDashboardAssetScopeChangedQueue, MessagingTopology.DashboardAssetScopeChangedExchange);
+        });
     builder.Services.RemoveMassTransitHostedService();
     builder.Services.AddSingleton<MassTransitHostedService>();
     builder.Services.AddHostedService<HazardMessagingWorker>();
+}
+else
+{
+    builder.Services.AddHealthChecks().AddCheck("rabbitmq-disabled",
+        () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded("Notification transport is disabled."),
+        tags: ["rabbitmq"]);
 }
 
 builder.Services.AddPlatformJwtAuthentication(builder.Configuration, builder.Environment);
@@ -81,6 +94,9 @@ builder.Services.AddPlatformAuthorizationGatewayFromConfiguration(builder.Config
 builder.Services.AddPlatformServiceAuthentication(builder.Configuration);
 builder.Services.AddEarlyWarningLicense(builder.Configuration);
 
+AddSource("Dashboard", TimeSpan.FromSeconds(3))
+    .AddHttpMessageHandler<JwtForwardingHandler>()
+    .AddTypedClient<IDashboardAssetSource, DashboardAssetClient>();
 AddSource("Equipment", TimeSpan.FromSeconds(3))
     .AddHttpMessageHandler<JwtForwardingHandler>()
     .AddTypedClient<IEquipmentCatalog, EquipmentCatalogClient>()

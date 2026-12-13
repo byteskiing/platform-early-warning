@@ -38,6 +38,8 @@ export interface SceneLayerVisibility {
 }
 
 export interface TwinSceneCallbacks {
+  projectEquipment?: boolean;
+  onRenderError?: (error: unknown) => void;
   onMarkersProjected?: (coords: ProjectedMarkerCoord[]) => void;
   onPickEquipment?: (event: PickedEquipmentEvent) => void;
   onSelectPlant?: (plantId: string) => void;

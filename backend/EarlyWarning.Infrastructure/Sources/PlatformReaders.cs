@@ -9,6 +9,12 @@ using Polly;
 
 namespace EarlyWarning.Infrastructure.Sources;
 
+public sealed class DashboardAssetClient(HttpClient http) : IDashboardAssetSource
+{
+    public Task<DashboardAssetScope> ReadAsync(int dashboardId, CancellationToken ct) =>
+        Upstream.GetAsync<DashboardAssetScope>(http, $"internal/v1/dashboards/{dashboardId}/asset-scope", "Dashboard", ct);
+}
+
 public sealed class EquipmentCatalogClient(HttpClient http) : IEquipmentCatalog
 {
     public async Task<IReadOnlyList<EquipmentAsset>> GetAssetsAsync(CancellationToken ct) =>

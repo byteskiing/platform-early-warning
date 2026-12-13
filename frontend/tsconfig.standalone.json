@@ -8,6 +8,7 @@
   },
   "exclude": [
     "src/entry/EarlyWarningEntry.tsx",
+    "src/entry/TwinScene.ts",
     "src/EarlyWarningModule.tsx",
     "src/workspace/**"
   ]

@@ -53,7 +53,12 @@ public interface IHazardChangeNotifier
     void Changed(IReadOnlyCollection<int> assetIds);
 }
 
-/// <summary>Re-checks a subscribed screen for one subscriber before a notification is sent.</summary>
+public interface IDashboardScopeChangeNotifier
+{
+    void DashboardChanged(int dashboardId);
+}
+
+/// <summary>Re-checks the subscription under its viewer's identity before a notification is sent.</summary>
 public interface IHazardSubscriptionCheck
 {
     /// <summary>Current module admission, independent of any subscriber's screen permissions.</summary>
@@ -65,6 +70,7 @@ public interface IHazardSubscriptionCheck
     /// under the subscriber's authorization context.
     /// </summary>
     Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct);
+    Task<IReadOnlyCollection<int>> ReadDashboardAssetsAsync(int dashboardId, CancellationToken ct);
 }
 
 public interface IOpcHistorySource

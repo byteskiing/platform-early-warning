@@ -58,22 +58,22 @@ public sealed class HazardNotificationWorker(
         }
     }
 
-    /// <summary>Notifies every announced screen version. A change arriving meanwhile is announced again.</summary>
+    /// <summary>Notifies the affected connections. A change arriving meanwhile is announced again.</summary>
     internal async Task FlushAsync(CancellationToken ct)
     {
         // Share a check only across connections with the same authorization.
         // A slow or disconnected client occupies at most one delivery slot.
-        var checks = new ConcurrentDictionary<(HazardWatch, int, string?, string?), Lazy<Task<Verdict>>>();
+        var checks = new ConcurrentDictionary<(HazardWatch, int, string?, string?), Lazy<Task<CheckResult>>>();
         await Parallel.ForEachAsync(subscriptions.TakePending(),
             new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
             async (item, token) =>
             {
-                var (watch, subscription) = item;
+                var (watch, subscription, refresh) = item;
                 var auth = subscription.Authorization;
                 var key = (watch, subscription.UserId, auth.SessionVersion, auth.JwtToken);
-                var verdict = checks.GetOrAdd(key, _ => new Lazy<Task<Verdict>>(
+                var verdict = checks.GetOrAdd(key, _ => new Lazy<Task<CheckResult>>(
                     () => CheckAsync(watch, subscription, token)));
-                await GuardAsync(NotifyAsync(watch, subscription, verdict, token));
+                await GuardAsync(NotifyAsync(watch, subscription, refresh, verdict, token));
             });
     }
 
@@ -84,61 +84,74 @@ public sealed class HazardNotificationWorker(
         foreach (var subscription in subscriptions.Current.SelectMany(watch => watch.Subscriptions.Values)
                      .Where(item => !check.HasModuleAccess || item.ExpiresAt <= now).ToArray())
             await GuardAsync(CloseAsync(subscription));
+        if (check.HasModuleAccess && !ct.IsCancellationRequested) subscriptions.RecheckDashboards();
     }
 
     private async Task NotifyAsync(HazardWatch watch, HazardSubscription subscription,
-        Lazy<Task<Verdict>> checkAccess, CancellationToken ct)
+        HazardSubscriptions.PendingRefresh refresh, Lazy<Task<CheckResult>> checkAccess, CancellationToken ct)
     {
         var verdict = !check.HasModuleAccess || subscription.ExpiresAt <= clock.GetUtcNow()
-            ? Verdict.Withdrawn
+            ? new CheckResult(Verdict.Withdrawn)
             : await checkAccess.Value;
 
         // A subscription may have moved or expired while the check was in flight.
         if (!watch.Subscriptions.TryGetValue(subscription.ConnectionId, out var current) ||
             !ReferenceEquals(current, subscription))
             return;
-        if (!check.HasModuleAccess || verdict == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
+        if (!check.HasModuleAccess || verdict.Status == Verdict.Withdrawn || subscription.ExpiresAt <= clock.GetUtcNow())
             await CloseAsync(subscription);
-        else if (verdict == Verdict.Allowed)
+        else if (verdict.Status == Verdict.Allowed)
         {
             // Do not let a backed-up workstation stall future flushes or the expiry sweep.
             using var timeout = new CancellationTokenSource(SendTimeout, clock);
             using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             try
             {
-                await sender.SendAsync(subscription.ConnectionId,
-                    new ScreenHazardsChanged(watch.ScreenId, watch.Version), bounded.Token);
+                if (watch.DashboardId is { } dashboardId)
+                {
+                    if (verdict.Assets is not null && subscriptions.RefreshDashboard(subscription, verdict.Assets, refresh))
+                        await sender.SendAsync(subscription.ConnectionId, new DashboardHazardsChanged(dashboardId), bounded.Token);
+                }
+                else
+                    await sender.SendAsync(subscription.ConnectionId,
+                        new ScreenHazardsChanged(watch.ScreenId, watch.Version), bounded.Token);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
             {
-                logger.LogWarning("Hazard notification timed out for screen {ScreenId}, connection {ConnectionId}.",
-                    watch.ScreenId, subscription.ConnectionId);
+                logger.LogWarning("Hazard notification timed out for connection {ConnectionId}.", subscription.ConnectionId);
             }
         }
     }
 
-    private async Task<Verdict> CheckAsync(HazardWatch watch, HazardSubscription subscription, CancellationToken ct)
+    private sealed record CheckResult(Verdict Status, IReadOnlySet<int>? Assets = null);
+
+    private async Task<CheckResult> CheckAsync(HazardWatch watch, HazardSubscription subscription, CancellationToken ct)
     {
         var previous = CurrentAuthorizationContextAccessor.Current;
         try
         {
             // Replays the subscriber's own authorization; nothing is sent on any other authority.
             CurrentAuthorizationContextAccessor.Current = subscription.Authorization;
+            if (watch.DashboardId is { } dashboardId)
+            {
+                var assets = await check.ReadDashboardAssetsAsync(dashboardId, ct);
+                return new(Verdict.Allowed, assets.ToHashSet());
+            }
             var version = await check.ActiveReadableVersionAsync(watch.ScreenId, ct);
-            return version == watch.Version ? Verdict.Allowed : Verdict.Withdrawn;
+            return new(version == watch.Version ? Verdict.Allowed : Verdict.Withdrawn);
         }
         catch (EarlyWarningException error) when (error.StatusCode is 401 or 403 or 404)
         {
-            return Verdict.Withdrawn;
+            return new(Verdict.Withdrawn);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // The authorization path itself is unavailable: nothing is sent now and the
             // subscription stays; the next announcement checks again.
             logger.LogWarning(exception,
-                "Could not re-check the hazard subscription of screen {ScreenId} for user {UserId}.",
-                watch.ScreenId, subscription.UserId);
-            return Verdict.Unverifiable;
+                "Could not re-check the hazard subscription for connection {ConnectionId}, user {UserId}.",
+                subscription.ConnectionId, subscription.UserId);
+            return new(Verdict.Unverifiable);
         }
         finally
         {

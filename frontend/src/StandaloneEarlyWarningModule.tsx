@@ -4,6 +4,9 @@ import { CircularProgress, ThemeProvider, createTheme } from '@mui/material';
 import './early-warning.css';
 
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
+const TwinSceneDebugPage = import.meta.env.EW_STANDALONE === 'true'
+  ? lazy(() => import('./pages/TwinSceneDebugPage'))
+  : null;
 
 const cockpitTheme = createTheme({
   palette: {
@@ -29,6 +32,7 @@ export default function StandaloneEarlyWarningModule() {
           <Routes>
             <Route index element={<Navigate to="/early-warning/screens/coal-to-olefins" replace />} />
             <Route path="screens/:screenId" element={<ScreenViewerPage />} />
+            {TwinSceneDebugPage && <Route path="debug/twin" element={<TwinSceneDebugPage />} />}
             <Route path="*" element={<Navigate to="/early-warning/screens/coal-to-olefins" replace />} />
           </Routes>
         </Suspense>

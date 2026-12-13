@@ -6,15 +6,8 @@ import type {
   TwinFocusLevel,
 } from '../../../contracts/scene-controller.contract';
 import { AgentAvatar } from './AgentAvatar';
-import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
-
-const FACTORY_PLANTS = [
-  { id: 'air', name: '空分装置', warning: false },
-  { id: 'synthesis', name: '合成装置', warning: false },
-  { id: 'gasification', name: '气化装置', warning: false },
-  { id: 'sulfur', name: '硫回收装置', warning: false },
-  { id: 'purification', name: '净化装置', warning: false },
-];
+import { isMarkerInBounds } from './markerProjection';
+import { FACTORY_PLANTS, GASIFICATION_UNITS } from '../units';
 
 export type MarkerProjectorFn = (coords: ProjectedMarkerCoord[]) => void;
 
@@ -90,13 +83,7 @@ export function ModelAgentMarkers({
       for (const coord of coords) {
         const el = markerNodesRef.current.get(coord.id);
         if (!el) continue;
-        const inBounds =
-          coord.visible &&
-          coord.xRatio >= -0.05 &&
-          coord.xRatio <= 1.05 &&
-          coord.yRatio >= -0.05 &&
-          coord.yRatio <= 1.05;
-        if (!inBounds) {
+        if (!isMarkerInBounds(coord)) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
           continue;

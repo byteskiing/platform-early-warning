@@ -13,7 +13,7 @@ import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
 import { CenterTwinStage } from './components/CenterTwinStage';
 import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
-import { GASIFICATION_UNITS } from './components/PlantAndUnitPanels';
+import { GASIFICATION_UNITS } from './units';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
 import { activeHazardsByUnit, projectModelWarnings, unitHazard } from './hazardSelection';
 import './styles/cockpit.css';

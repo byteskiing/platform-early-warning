@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import * as THREE from 'three';
 
 const UNIT_FRUSTUM = 108;
@@ -143,46 +143,23 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     const initialReset = await request.post('/api/v1/early-warning/faults/reset');
     expect(initialReset.ok()).toBe(true);
 
-    // 1. ScreenListPage: seeded screen, search, view toggle, create/rename/delete
+    // The standalone entry opens the cockpit. Directory UI scenarios live in
+    // tests/platform/screen-list-lifecycle.test.tsx under the actual Shell component.
+    const screens = '/api/v1/early-warning/screens';
+    const seeded = await (await request.get(screens)).json();
+    expect(seeded).toContainEqual(expect.objectContaining({
+      id: 'coal-to-olefins', name: '煤制烯烃全厂工艺智能预警驾驶舱',
+    }));
+    const temporary = await (await request.post(screens, { data: { name: 'E2E临时驾驶舱' } })).json();
+    expect(temporary.name).toBe('E2E临时驾驶舱');
+    const path = `${screens}/${temporary.id}`;
+    const renamed = await request.patch(path, { data: { name: 'E2E已重命名驾驶舱' } });
+    expect((await renamed.json()).name).toBe('E2E已重命名驾驶舱');
+    expect((await request.delete(path)).ok()).toBe(true);
+    expect(await (await request.get(screens)).json()).not.toContainEqual(expect.objectContaining({ id: temporary.id }));
+
     await page.goto('/');
-    const seededCard = page.getByTestId('screen-card-coal-to-olefins');
-    await expect(seededCard).toBeVisible();
-    await expect(seededCard).toContainText('煤制烯烃全厂工艺智能预警驾驶舱');
-
-    // View toggle: list -> card
-    await page.getByRole('button', { name: '列表视图' }).click();
-    await expect(page.locator('table')).toBeVisible();
-    await page.getByRole('button', { name: '卡片视图' }).click();
-    await expect(page.locator('table')).toHaveCount(0);
-
-    // Search filter
-    const searchInput = page.getByLabel('搜索驾驶舱名称或装置');
-    await searchInput.fill('不存在的驾驶舱');
-    await expect(page.getByText('暂无匹配的预警驾驶舱')).toBeVisible();
-    await searchInput.fill('');
-    await expect(seededCard).toBeVisible();
-
-    // Create -> Rename -> Delete temporary screen
-    await page.getByRole('button', { name: '新建驾驶舱' }).click();
-    const createDialog = page.getByRole('dialog');
-    await createDialog.getByLabel('驾驶舱名称').fill('E2E临时驾驶舱');
-    await createDialog.getByRole('button', { name: '创建' }).click();
-    await expect(page.getByText('E2E临时驾驶舱')).toBeVisible();
-
-    await page.getByRole('button', { name: '操作 E2E临时驾驶舱' }).click();
-    await page.getByRole('menuitem', { name: '重命名' }).click();
-    const renameDialog = page.getByRole('dialog');
-    await renameDialog.getByLabel('驾驶舱名称').fill('E2E已重命名驾驶舱');
-    await renameDialog.getByRole('button', { name: '保存' }).click();
-    await expect(page.getByText('E2E已重命名驾驶舱')).toBeVisible();
-
-    await page.getByRole('button', { name: '操作 E2E已重命名驾驶舱' }).click();
-    await page.getByRole('menuitem', { name: '删除' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: '删除' }).click();
-    await expect(page.getByText('E2E已重命名驾驶舱')).toHaveCount(0);
-
-    // Open CoalToOlefinsScreen
-    await seededCard.click();
+    await expect(page).toHaveURL('/early-warning/screens/coal-to-olefins');
     const cockpitRoot = page.locator('.ew-cockpit-root');
     await expect(cockpitRoot).toBeVisible();
     await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'factory');
@@ -404,14 +381,16 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
     await expect(page.getByTestId('equip-value-1002')).not.toHaveText('--');
 
-    // 8. Navigate back to ScreenListPage -> verify dispose() executed
-    await page.getByRole('link', { name: '返回驾驶舱列表' }).click();
-    await expect(page.getByTestId('screen-card-coal-to-olefins')).toBeVisible();
-    await page.waitForFunction(() => {
-      const s = (window as Window & { __EW_SCENE_STATS__?: { disposed: boolean } })
-        .__EW_SCENE_STATS__;
-      return Boolean(s && s.disposed === true);
-    });
+    // The standalone back action returns via the index redirect. Verify that
+    // the previous GPU context was released even if the next one has already mounted.
+    const original = await canvas.elementHandle();
+    await page.getByRole('button', { name: '返回驾驶舱列表' }).click();
+    await expect.poll(() => original!.evaluate((node) => {
+      const context = (node as HTMLCanvasElement).getContext('webgl2');
+      return !node.isConnected && context?.isContextLost();
+    })).toBe(true);
+    await expect(page).toHaveURL('/early-warning/screens/coal-to-olefins');
+    await expect(canvas).toHaveCount(1);
 
     expect(pageErrors).toEqual([]);
     expect(webglErrors).toEqual([]);

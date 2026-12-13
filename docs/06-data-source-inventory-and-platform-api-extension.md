@@ -35,9 +35,23 @@ Float Assistant 提交变更后发布 `HazardChangedV1`。浏览器连接 `/api/
 
 通知中断时，HTTP 读取和 OPC 订阅继续工作。前台页面保留 30 秒轮询和窗口聚焦刷新。检查 API 的 `/health/notifications` 可单独判断 RabbitMQ 通道状态，`/health/ready` 不包含该通道。详见[隐患契约](../specs/002-hazard-live-projection/contracts/hazard-notifications.md)。
 
+### Dashboard 驾驶舱
+
+[DashboardHazardQueries](../backend/EarlyWarning.Application/DashboardHazardQueries.cs) 仅使用 Dashboard ID。用户 JWT 经 EW 转发至 Dashboard 的 `GET /internal/v1/dashboards/{dashboardId}/asset-scope`，读取当前发布的节点关系、资产 ID 和模型键。个人草稿不参与查询。EW 再按该用户的 Equipment 可见资产、启用状态和业务范围读取权限过滤，最后以服务身份向 Float Assistant 查询事实。整个过程无需创建 EW 屏、版本、场景或模板。
+
+| 接口 | 行为 |
+| --- | --- |
+| `GET /api/v1/early-warning/dashboards/{dashboardId}/hazards` | 可传 `assetNodeId` 选取手工树子树，省略时读取全树。仅查询显式绑定的资产，按资产和隐患分别去重。返回 `dashboardId`、`items` 和 `issues` |
+| `GET /api/v1/early-warning/dashboards/{dashboardId}/hazards/{hazardId}/events` | 可传 `assetNodeId`、`cursor` 和 `pageSize`，默认 50 条，允许 1 至 200 条。每页重新核对隐患当前所属资产，返回 `items` 和 `nextCursor` |
+| `/api/v1/early-warning/hubs/hazards` | 调用 `SubscribeDashboard(dashboardId)`，同一连接只保留一个订阅。切换子树只改变 HTTP 参数。收到 `DashboardHazardsChanged({ dashboardId })` 后回读快照与历史首页，重连后重新订阅并回读 |
+
+`issues` 以节点 ID 为 `key`，全树未配置时为 `dashboard`。`unconfigured` 表示没有绑定，`unauthorized` 表示不可见，`unavailable` 表示绑定不可用，`upstream_unavailable` 表示上游读取失败。部分失败保留其余数据，全部无权返回 403。无权、未发布或失联时应清空相应旧数据并显示不可用状态。只有 `items` 和 `issues` 同时为空才表示确认没有隐患。
+
+Dashboard 配置 `Messaging:RabbitMq` 后，签入和恢复提交成功会异步发布 `DashboardAssetScopeChangedV1`。EW 接收后按订阅者重新解析树并替换资产索引。每次发送前复核当前用户和触发资产，失去权限、看板撤下或凭据过期时关闭订阅，暂时无法复核则不发送。EW 每 15 秒复核活动订阅，补偿漏掉的发布通知。EW 未配置消息队列时，`/health/notifications` 报告 `Degraded`，保留 HTTP 查询和周期复核，查看器仍需每 30 秒回读及在窗口聚焦时回读。
+
 ## 开发与接入
 
-- [API 默认配置](../backend/EarlyWarning.Api/appsettings.json)监听 `https://localhost:8202`。核对 `Authentication:Authority`、`ServiceDiscovery:GatewayUrl`、`Upstreams:Equipment`、`Upstreams:FloatAssistant`、`Upstreams:OpcGateway` 和 `Messaging:RabbitMq`。
+- [API 默认配置](../backend/EarlyWarning.Api/appsettings.json)监听 `https://localhost:8202`。核对 `Authentication:Authority`、`ServiceDiscovery:GatewayUrl`、`Upstreams:Dashboard`、`Upstreams:Equipment`、`Upstreams:FloatAssistant`、`Upstreams:OpcGateway` 和 `Messaging:RabbitMq`。
 - 在 Auth 与 EarlyWarning.Api 中为 `early-warning` 服务主体配置相同机密，授权 `opc:read` 和 `float-assistant:internal`。连接字符串和凭据写入用户机密、环境变量或私有部署值。
 - 开发环境配置 SQL Server 的 `ConnectionStrings:EarlyWarning` 后，由启动策略应用架构迁移。生产环境在部署阶段执行迁移。驾驶舱和绑定通过 API 建立。
 

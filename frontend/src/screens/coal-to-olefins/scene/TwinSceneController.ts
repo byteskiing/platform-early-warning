@@ -23,7 +23,7 @@ import {
   stepPlantSceneFrame,
   stepUnitSceneFrame,
 } from './core/sceneLoopAndCameras';
-import { computeProjectedMarkers } from './core/sceneMarkers';
+import { computeProjectedMarkers, equipmentAnchors } from './core/sceneMarkers';
 import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
 import {
   applySubSceneVisibility, disposeTwinResources, readSceneStats, syncCamerasViewport,
@@ -48,7 +48,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   const plantHighlight = new PlantHighlightManager();
   const unitHighlight = new UnitHighlightManager();
 
-  let resizeObserver: ResizeObserver | null = null;
+  let equipment: Map<string, THREE.Vector3> | undefined;
   let rafId: number | null = null;
 
   let focusLevel: TwinFocusLevel = 'factory';
@@ -108,7 +108,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     if (!callbacks.onMarkersProjected) return;
     const activeCam = focusLevel === 'factory' ? plantCamera : unitCamera;
     if (!activeCam) return;
-    const coords = computeProjectedMarkers(focusLevel, activeCam);
+    const coords = computeProjectedMarkers(focusLevel, activeCam, equipment);
     const sig = JSON.stringify(coords);
     if (anchorsDirty || sig !== lastMarkerSig) {
       lastMarkerSig = sig;
@@ -118,6 +118,13 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   };
 
   const renderFrame = (now: number) => {
+    try { drawFrame(now); } catch (error) {
+      stopLoop();
+      if (!callbacks.onRenderError) throw error;
+      callbacks.onRenderError(error);
+    }
+  };
+  const drawFrame = (now: number) => {
     if (disposed || userPaused || document.hidden) {
       rafId = null;
       return;
@@ -245,7 +252,6 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       e.clientX, e.clientY, focusLevel, mouseNDC, raycaster, plant, unit, plantCamera, unitCamera,
     );
     if (action.kind === 'enter-plant') {
-      controller.setFocus('plant');
       callbacks.onSelectPlant?.('gasification');
     } else if (action.kind === 'focus-zone' && action.zoneName && plant) {
       const box = plant.zoneBoxes.get(action.zoneName);
@@ -257,7 +263,6 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       }
       callbacks.onSelectPlant?.(action.zoneName);
     } else if (action.kind === 'enter-unit' && action.unitId) {
-      controller.setFocus('unit', action.unitId);
       callbacks.onSelectUnit?.(action.unitId);
     } else if (action.kind === 'pick-equipment' && action.equipment) {
       callbacks.onPickEquipment?.(action.equipment);
@@ -291,15 +296,13 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
       plant = buildPlantSubScene();
       unit = buildUnitSubScene();
+      if (callbacks.projectEquipment) equipment = equipmentAnchors(unit.scene);
 
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
       renderer.domElement.addEventListener('pointermove', onPointerMove);
       renderer.domElement.addEventListener('pointerleave', onPointerLeave);
       renderer.domElement.addEventListener('pointerup', onPointerUp);
       document.addEventListener('visibilitychange', onVisibilityChange);
-
-      resizeObserver = new ResizeObserver(() => controller.resize());
-      resizeObserver.observe(host);
 
       syncVisibility();
       applyEmphasisForLevel();
@@ -417,8 +420,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       disposed = true;
       userPaused = true;
       stopLoop();
-      resizeObserver?.disconnect();
-      resizeObserver = null;
+      equipment = undefined;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (renderer) {
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);

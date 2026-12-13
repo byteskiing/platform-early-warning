@@ -4,6 +4,8 @@ using System.Text;
 using EarlyWarning.Api;
 using EarlyWarning.Application;
 using EarlyWarning.Infrastructure.Sources;
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Platform.Core.Authorization;
 using Platform.Shared.Events;
@@ -89,6 +91,119 @@ public sealed class HazardNotificationTests
 {
     private static readonly Guid ScreenA = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
     private static readonly Guid ScreenB = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002");
+
+    [Fact]
+    public async Task Dashboard_notifications_recheck_each_viewer_and_filter_removed_assets_before_delivery()
+    {
+        var fixture = new NotificationFixture();
+        fixture.SubscribeDashboard("authorized", 1, 9, [2, 3]);
+        fixture.SubscribeDashboard("moved", 2, 9, [2, 3]);
+        fixture.SubscribeDashboard("revoked", 3, 9, [2]);
+        fixture.SubscribeDashboard("offline", 4, 9, [2]);
+        fixture.DashboardChecks[(2, 9)] = () => [3];
+        fixture.DashboardChecks[(3, 9)] = () => throw EarlyWarningException.Denied();
+        fixture.DashboardChecks[(4, 9)] = () => throw new HttpRequestException("Dashboard unavailable.");
+        fixture.Subscriptions.Changed([2]);
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Equal([("authorized", 9)], fixture.Sender.Dashboards);
+        Assert.Equal(["token-1", "token-2", "token-3", "token-4"], fixture.SeenTokens.Order());
+        Assert.Null(CurrentAuthorizationContextAccessor.Current);
+        Assert.Contains("revoked", fixture.Closed);
+        Assert.Equal(3, fixture.Subscriptions.Count);
+        Assert.Equal([3], Assert.Single(fixture.Subscriptions.Current).Subscriptions["moved"].Assets);
+        fixture.DashboardChecks[(4, 9)] = () => [2];
+        fixture.Sender.Dashboards.Clear();
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Equal(["authorized", "offline"], fixture.Sender.Dashboards.Select(n => n.ConnectionId).Order());
+    }
+
+    [Fact]
+    public async Task Dashboard_publication_replaces_the_index_without_affecting_screens_or_other_dashboards()
+    {
+        var fixture = new NotificationFixture();
+        fixture.SubscribeDashboard("dashboard", 1, 9, [2]);
+        fixture.SubscribeDashboard("other", 1, 10, [5]);
+        fixture.Subscribe("screen", 1, ScreenA, 1, [6]);
+        fixture.DashboardChecks[(1, 9)] = () => [3];
+        // Exercise the actual event contract and consumer without contacting a broker.
+        var ct = TestContext.Current.CancellationToken;
+        var services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IDashboardScopeChangeNotifier>(fixture.Subscriptions);
+        services.AddMassTransit(registration =>
+        {
+            registration.AddConsumer<DashboardAssetScopeChangedConsumer>();
+            registration.UsingInMemory((context, bus) => bus.ConfigureEndpoints(context));
+        });
+        await using var provider = services.BuildServiceProvider();
+        var bus = provider.GetRequiredService<IBusControl>();
+        await bus.StartAsync(ct);
+        try
+        {
+            await bus.Publish(new DashboardAssetScopeChangedV1(9), ct);
+            await fixture.Subscriptions.WaitAsync(TimeSpan.Zero, TimeProvider.System, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
+        }
+        finally
+        {
+            await bus.StopAsync(ct);
+        }
+        fixture.Subscriptions.DashboardChanged(9);
+        await fixture.FlushAsync();
+        Assert.Equal([("dashboard", 9)], fixture.Sender.Dashboards);
+        Assert.Empty(fixture.Sender.Sent);
+        fixture.Sender.Dashboards.Clear();
+        fixture.Subscriptions.Changed([2]);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Sender.Dashboards);
+        fixture.Subscriptions.Changed([3]);
+        await fixture.FlushAsync();
+        Assert.Equal([("dashboard", 9)], fixture.Sender.Dashboards);
+    }
+
+    [Fact]
+    public async Task Dashboard_without_broker_repairs_an_empty_index_and_cleans_up_withdrawn_access()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixture = new NotificationFixture();
+        fixture.SubscribeDashboard("idle", 1, 9, []);
+        fixture.DashboardChecks[(1, 9)] = () => [7];
+        await fixture.Worker.ExpireAsync(ct);
+        await fixture.FlushAsync();
+        Assert.Equal([("idle", 9)], fixture.Sender.Dashboards);
+        await fixture.Worker.ExpireAsync(ct);
+        await fixture.FlushAsync();
+        Assert.Single(fixture.Sender.Dashboards);
+        fixture.DashboardChecks[(1, 9)] = () => throw EarlyWarningException.Missing("Unpublished");
+        await fixture.Worker.ExpireAsync(ct);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Subscriptions.Current);
+        Assert.Contains("idle", fixture.Closed);
+    }
+
+    [Fact]
+    public async Task Dashboard_delivery_failure_does_not_lose_the_new_index_or_later_hints()
+    {
+        var fixture = new NotificationFixture();
+        fixture.SubscribeDashboard("reader", 1, 9, [2]);
+        fixture.DashboardChecks[(1, 9)] = () => [4];
+        fixture.Sender.FailFirst = true;
+        fixture.Subscriptions.DashboardChanged(9);
+        await fixture.FlushAsync();
+        Assert.Empty(fixture.Sender.Dashboards);
+        fixture.Subscriptions.Changed([4]);
+        await fixture.FlushAsync();
+        Assert.Equal([("reader", 9)], fixture.Sender.Dashboards);
+        fixture.DashboardChecks[(1, 9)] = () =>
+        {
+            fixture.SubscribeDashboard("reader", 1, 10, [5]);
+            return [4];
+        };
+        fixture.Subscriptions.Changed([4]);
+        await fixture.FlushAsync();
+        Assert.Single(fixture.Sender.Dashboards);
+        Assert.Equal(10, Assert.Single(fixture.Subscriptions.Current).DashboardId);
+    }
 
     [Fact]
     public async Task Revoking_Smart_Nav_closes_idle_and_announced_subscriptions_and_blocks_delivery()
@@ -345,12 +460,13 @@ public sealed class HazardNotificationTests
         sent.Select(item => $"{item.ConnectionId}:{item.ScreenId}:{item.Version}").OrderBy(item => item, StringComparer.Ordinal).ToArray();
 
     private static HazardSubscription NewSubscription(string connectionId, int userId, Guid screenId, int version,
-        int[] assets, DateTimeOffset expiresAt, Func<Task> close) => new()
+        int[] assets, DateTimeOffset expiresAt, Func<Task> close, int? dashboardId = null) => new()
     {
         ConnectionId = connectionId,
         UserId = userId,
         ScreenId = screenId,
         Version = version,
+        DashboardId = dashboardId,
         Assets = assets,
         Authorization = new CurrentAuthorizationContext { UserId = userId, JwtToken = $"token-{userId}" },
         ExpiresAt = expiresAt,
@@ -365,6 +481,7 @@ public sealed class HazardNotificationTests
         public MutableClock Clock { get; } = new(DateTimeOffset.UtcNow);
         /// <summary>What the read gate answers per user and screen: the active version, or null when access is gone.</summary>
         public Dictionary<(int UserId, Guid ScreenId), Func<Guid, Task<int?>>> Checks { get; } = [];
+        public Dictionary<(int UserId, int DashboardId), Func<IReadOnlyCollection<int>>> DashboardChecks { get; } = [];
         public List<int> SeenChecks { get; } = [];
         public List<string?> SeenTokens { get; } = [];
         public HashSet<string> Closed { get; } = [];
@@ -385,9 +502,27 @@ public sealed class HazardNotificationTests
 
         public Task FlushAsync() => Worker.FlushAsync(TestContext.Current.CancellationToken);
 
+        public void SubscribeDashboard(string connectionId, int userId, int dashboardId, int[] assets)
+        {
+            DashboardChecks.TryAdd((userId, dashboardId), () => assets);
+            Subscriptions.Add(NewSubscription(connectionId, userId, Guid.Empty, 0, assets,
+                Clock.GetUtcNow().AddHours(1), () => { lock (Closed) Closed.Add(connectionId); return Task.CompletedTask; }, dashboardId));
+        }
+
         private sealed class StubCheck(NotificationFixture fixture) : IHazardSubscriptionCheck
         {
             public bool HasModuleAccess => fixture.HasModuleAccess;
+
+            public Task<IReadOnlyCollection<int>> ReadDashboardAssetsAsync(int dashboardId, CancellationToken ct)
+            {
+                var context = CurrentAuthorizationContextAccessor.Current!;
+                lock (fixture.SeenChecks)
+                {
+                    fixture.SeenChecks.Add(context.UserId!.Value);
+                    fixture.SeenTokens.Add(context.JwtToken);
+                }
+                return Task.FromResult(fixture.DashboardChecks[(context.UserId.Value, dashboardId)]());
+            }
 
             public async Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct)
             {
@@ -405,6 +540,22 @@ public sealed class HazardNotificationTests
     private sealed class RecordingSender : IHazardNotificationSender
     {
         public bool FailFirst { get; set; }
+        public List<(string ConnectionId, int DashboardId)> Dashboards { get; } = [];
+
+        public Task SendAsync(string connectionId, DashboardHazardsChanged notification, CancellationToken ct)
+        {
+            lock (Dashboards)
+            {
+                if (FailFirst)
+                {
+                    FailFirst = false;
+                    throw new IOException("Connection dropped.");
+                }
+                Dashboards.Add((connectionId, notification.DashboardId));
+            }
+            return Task.CompletedTask;
+        }
+
         public List<(string ConnectionId, Guid ScreenId, int Version)> Sent { get; } = [];
 
         public Task SendAsync(string connectionId, ScreenHazardsChanged notification, CancellationToken ct)
@@ -556,12 +707,17 @@ public sealed class HazardNotificationLoopTests
     private sealed class VersionCheck(int version) : IHazardSubscriptionCheck
     {
         public bool HasModuleAccess => true;
+        public Task<IReadOnlyCollection<int>> ReadDashboardAssetsAsync(int dashboardId, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task<int?> ActiveReadableVersionAsync(Guid screenId, CancellationToken ct) => Task.FromResult<int?>(version);
     }
 
     private sealed class CountingSender : IHazardNotificationSender
     {
+        public Task SendAsync(string connectionId, DashboardHazardsChanged notification, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public bool StallFirst { get; init; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<(string ConnectionId, Guid ScreenId, int Version)> Sent { get; } = [];

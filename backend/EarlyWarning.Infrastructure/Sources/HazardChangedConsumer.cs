@@ -5,6 +5,17 @@ using Platform.Shared.Events;
 
 namespace EarlyWarning.Infrastructure.Sources;
 
+/// <summary>The event conveys no asset rights. Resolve those separately for each viewer.</summary>
+public sealed class DashboardAssetScopeChangedConsumer(IDashboardScopeChangeNotifier notifier)
+    : IConsumer<DashboardAssetScopeChangedV1>
+{
+    public Task Consume(ConsumeContext<DashboardAssetScopeChangedV1> context)
+    {
+        if (context.Message?.DashboardId is > 0) notifier.DashboardChanged(context.Message.DashboardId);
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>
 /// Matches committed Float Assistant hazard changes against the live screen
 /// subscriptions. The message only times a re-read: nothing here changes hazard

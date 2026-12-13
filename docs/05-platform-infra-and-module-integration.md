@@ -23,3 +23,9 @@ IIS 目标 `early-warning-frontend` 同时发布 MF2 清单和独立单页应用
 平台默认使用[现场数据](06-data-source-inventory-and-platform-api-extension.md)。在浏览器所在电脑启动 `start-mock-server.bat` 后，可在“用户菜单 → 设置”选择“模拟数据”并应用。地址中的 `source=mock` 标识模拟模式。切换时页面重新加载，目录、点位、趋势和预警随来源切换。现场点缺绑、断线或质量异常时显示对应状态，不补入模拟值。
 
 独立演示用 `start-mock-demo.bat` 直达模拟驾驶舱，无需平台登录。启动前请检查[端口占用和离线依赖](manual/mock-data-user-guide.md)。
+
+## 独立调试与嵌入三维
+
+在 `frontend/` 运行 `npm run dev:standalone`，打开 [三维调试页](http://127.0.0.1:5199/early-warning/debug/twin)。此路由仅在独立演示构建中开放。页面直接传入模型键和模拟隐患，无需启动 Mock 服务、Dashboard 或 EW 后端。可选全厂、装置和六个单元，测试拾取、暂停、缩放、复位及重载。可用 `?unit=flash&equipment=V1303` 直达闪蒸罐。
+
+平台构建通过 `earlyWarning/TwinScene` 暴露同一个 [React 组件](../frontend/src/screens/coal-to-olefins/components/TwinScene.tsx)。[契约](../frontend/src/contracts/twin-embed.contract.ts)定义输入、事件和命令。[联邦入口](../frontend/src/entry/TwinScene.ts)在构建时核对平台契约。宿主配置容器宽高和背景，用 `active` 暂停或恢复。收到拾取事件后由宿主决定是否更新导航，再回传 `inputs`。命名设备视角适用于气化单元。场景只消费模型键，不读取 EW 屏配置或订阅业务数据。

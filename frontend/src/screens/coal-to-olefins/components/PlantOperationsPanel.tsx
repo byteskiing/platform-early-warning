@@ -3,7 +3,7 @@ import { Factory } from 'lucide-react';
 import type { GasificationUnitId } from '../../../contracts/scene-controller.contract';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
 import { RollingNumber } from './CockpitCharts';
-import { GASIFICATION_UNITS } from './PlantAndUnitPanels';
+import { GASIFICATION_UNITS } from '../units';
 import { useRuntimeReadings } from './runtimeReadings';
 
 // Preserve all four positions while some devices are still awaiting commissioning.

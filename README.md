@@ -2,6 +2,12 @@
 
 `platform-early-warning` 是独立仓库，在平台工作区位于 `Platform.Modules/early-warning/`。Shell 承载驾驶舱目录和数据配置：场景实例、参数与点位、质检发布、版本。全屏驾驶舱以 Three.js 展示工厂、装置和单元，按已发布的配置读取 OPC 数据和隐患。
 
+## Dashboard 多页驾驶舱
+
+平台工作区还提供[煤制烯烃 Dashboard 试点](../dashboard/docs/canvas-cockpit/README.md)。该入口的页面、导航、资产和测点由 Dashboard 维护。EW 提供 [TwinScene 独立调试与 MF2 入口](docs/05-platform-infra-and-module-integration.md#独立调试与嵌入三维)，以及[按看板查询隐患、历史和订阅变更](docs/06-data-source-inventory-and-platform-api-extension.md#dashboard-驾驶舱)的接口。只需调试模型时可直接打开独立调试页。
+
+Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW 屏继续按屏 ID 和生效版本运行，原列表、旧链接和跨屏隐患汇总仍可使用。下方独立演示适用于原 EW 屏。
+
 ## 快速启动
 
 在 Windows x64 上准备 Node.js 24、PowerShell 7 和支持 WebGL 的浏览器。只需克隆本仓库即可使用独立演示。

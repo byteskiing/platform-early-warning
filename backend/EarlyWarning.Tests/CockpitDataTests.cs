@@ -583,7 +583,7 @@ public sealed partial class CockpitDataTests
         public override CancellationToken ConnectionAborted => CancellationToken.None;
         public bool Aborted { get; private set; }
         public override void Abort() => Aborted = true;
-        public CurrentAuthorizationContext GetCurrent() => new() { UserId = 42 };
+        public CurrentAuthorizationContext GetCurrent() => new() { UserId = 42, JwtToken = "subscriber" };
     }
 
     [Fact]
