@@ -12,8 +12,8 @@ describe('platform build configuration', () => {
       expect(result.resolve.alias['@/providers/mockBridge']).toBeUndefined();
       expect(result.server.proxy).toBeUndefined();
       if (command === 'dev') {
-        expect(result.dev.assetPrefix).toBe('https://localhost:8041/early-warning/');
-        expect(result.source.define['import.meta.env.SHELL_ORIGIN']).toBe('"https://localhost:8041"');
+        expect(result.dev.assetPrefix).toBe('https://localhost/early-warning/');
+        expect(result.source.define['import.meta.env.SHELL_ORIGIN']).toBe('"https://localhost"');
         expect(result.source.define['import.meta.env.AUTH_CLIENT_ID']).toBe('"platform-early-warning-spa"');
       }
     } finally { vi.unstubAllEnvs(); }

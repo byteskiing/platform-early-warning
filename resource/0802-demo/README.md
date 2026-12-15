@@ -15,7 +15,7 @@
 
 ## 操作顺序
 
-1. 从本仓库根目录运行 PowerShell 7.2 以上版本。需使用匹配的 Equipment、EW API 和三份模板，默认网关为 `https://localhost:8041/`。将当前有权操作目标屏、资产及参数目录的访问令牌仅注入进程环境变量 `EARLY_WARNING_DEMO_TOKEN`。本机自签证书可加 `-SkipCertificateCheck`，远端必须使用可信 HTTPS。令牌不写入命令行和文件。
+1. 从本仓库根目录运行 PowerShell 7.2 以上版本。需使用匹配的 Equipment、EW API 和三份模板，默认网关为 `https://localhost/`。将当前有权操作目标屏、资产及参数目录的访问令牌仅注入进程环境变量 `EARLY_WARNING_DEMO_TOKEN`。本机自签证书可加 `-SkipCertificateCheck`，远端必须使用可信 HTTPS。令牌不写入命令行和文件。
 2. 先只读核对。检查目标屏、版本、草稿、资产根、源 Tag、缺失模板和单位。首次准备要求屏处于已核实的单设备通讯验证基线。现场结构不匹配时停止，另行编制该现场清单。
 3. 在任何写入前，备份并校验目标 EarlyWarningDb 和 EquipmentDb，保存对应的应用包及三份模板。约定操作窗口，防止同时改草稿和 Tag。以实际输出替换变量。
 

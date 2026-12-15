@@ -15,7 +15,7 @@ vi.mock('oidc-client-ts', () => ({
 }));
 vi.mock('@/providers/runtimeConfig', () => ({
   isStandaloneMock: false,
-  getAuthConfig: () => ({ authority: 'https://localhost:8041', clientId: 'platform-early-warning-spa' }),
+  getAuthConfig: () => ({ authority: 'https://localhost', clientId: 'platform-early-warning-spa' }),
 }));
 
 describe('Early Warning platform session', () => {

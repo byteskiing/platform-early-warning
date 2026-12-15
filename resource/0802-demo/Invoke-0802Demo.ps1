@@ -3,7 +3,7 @@
 param(
     [ValidateSet('Inspect','Prepare','Publish','Verify','Restore')]
     [string] $Action = 'Inspect',
-    [uri] $Gateway = 'https://localhost:8041/',
+    [uri] $Gateway = 'https://localhost/',
     [guid] $ExpectedDraftId,
     [int] $ExpectedVersion,
     [string] $ExpectedBindingRevision,
