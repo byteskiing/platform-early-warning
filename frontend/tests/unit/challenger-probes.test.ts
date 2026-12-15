@@ -33,8 +33,46 @@ import {
 } from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
 import { PlantHighlightManager } from '@/screens/coal-to-olefins/scene/core/plantHighlight';
 import { disposeObject3D } from '@/screens/coal-to-olefins/scene/core/geometryHelpers';
+import { createTwinSceneController } from '@/screens/coal-to-olefins/scene/TwinSceneController';
+import * as loop from '@/screens/coal-to-olefins/scene/core/sceneLoopAndCameras';
+import * as markers from '@/screens/coal-to-olefins/scene/core/sceneMarkers';
+import * as factory from '@/screens/coal-to-olefins/scene/plant/plantZoneRegistry';
+import * as gasification from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
 
 describe('Challenger Empirical Regression Probes', () => {
+  it.each(['factory', 'plant'] as const)('prepares both models on %s mount and reuses them across pages', (initial) => {
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: document.createElement }));
+    vi.stubGlobal('window', { requestAnimationFrame: () => 1, cancelAnimationFrame: vi.fn() });
+    vi.spyOn(loop, 'createSceneRenderer').mockReturnValue({
+      domElement: new EventTarget(), shadowMap: {}, info: { render: {}, memory: {} }, dispose: vi.fn(),
+    } as unknown as THREE.WebGLRenderer);
+    vi.spyOn(loop, 'createSceneCamerasAndControls').mockReturnValue({
+      controls: Object.assign(new EventTarget(), { dispose: vi.fn() }),
+    } as unknown as ReturnType<typeof loop.createSceneCamerasAndControls>);
+    const buildFactory = vi.spyOn(factory, 'buildPlantSubScene');
+    const buildPlant = vi.spyOn(gasification, 'buildUnitSubScene');
+    const anchors = vi.spyOn(markers, 'equipmentAnchors');
+    const controller = createTwinSceneController({ projectEquipment: true });
+    try {
+      controller.setFocus(initial);
+      controller.mount({ clientWidth: 640, clientHeight: 480 } as HTMLElement);
+      expect(buildFactory).toHaveBeenCalledOnce();
+      expect(buildPlant).toHaveBeenCalledOnce();
+      expect(anchors).not.toHaveBeenCalled();
+      controller.setFocus('unit', 'gas');
+      controller.setFocus('factory');
+      controller.setFocus('plant');
+      controller.setFocus('unit', 'flash');
+      expect(buildFactory).toHaveBeenCalledOnce();
+      expect(buildPlant).toHaveBeenCalledOnce();
+      expect(anchors).toHaveBeenCalledOnce();
+    } finally {
+      controller.dispose();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('StrictMode mount -> unmount-before-resolve -> remount must keep remounted OPC stream alive', async () => {
     const activeConnections = new Set<number>();
     let seq = 0;

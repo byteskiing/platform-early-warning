@@ -66,7 +66,6 @@ export function bindTwinViewport(
           onStatsUpdate: (stats) => current.onStatsUpdate?.(stats),
           onRenderError: fail,
         });
-        controller.mount(host);
       } else if (resize || paused) {
         controller.resize();
       }
@@ -76,6 +75,8 @@ export function bindTwinViewport(
       if (current.gasifierActive !== applied?.gasifierActive) {
         controller.setHazardActive(current.gasifierActive);
       }
+      // Apply initial inputs before mounting to avoid a second camera and visibility update.
+      if (!applied) controller.mount(host);
       if (paused) {
         paused = false;
         controller.setPaused(false);

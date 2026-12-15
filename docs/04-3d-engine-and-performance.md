@@ -2,6 +2,8 @@
 
 [CenterTwinStage](../frontend/src/screens/coal-to-olefins/components/CenterTwinStage.tsx) 挂载 [Three.js 控制器](../frontend/src/screens/coal-to-olefins/scene/TwinSceneController.ts)，通过 [ITwinSceneController](../frontend/src/contracts/scene-controller.contract.ts) 设置聚焦层级、悬停目标、预警高亮和图层。控制器向 React 回传分区选择、设备拾取、标牌坐标和渲染统计。
 
+挂载时一次准备两套场景，避免首次切页时同步构建模型。工厂总图独立，装置和单元共用一套几何体。首次进入单元且启用设备标牌时才计算设备锚点。同一控制器内切回已访问层级时复用场景，卸载时统一释放。
+
 ## 聚焦与拾取
 
 | 层级 | 画面 | 交互 |

@@ -1,14 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import {
-  EquipmentInspectionMode,
-  GasificationUnitId,
-  ITwinSceneController,
-  SceneLayerVisibility,
-  SceneTelemetryStats,
-  TwinFocusLevel,
-  TwinSceneCallbacks,
-} from '../../../contracts/scene-controller.contract';
+import type { EquipmentInspectionMode, GasificationUnitId, ITwinSceneController, SceneLayerVisibility,
+  SceneTelemetryStats, TwinFocusLevel, TwinSceneCallbacks } from '../../../contracts/scene-controller.contract';
 import { PlantHighlightManager } from './core/plantHighlight';
 import { UnitHighlightManager, applySceneEmphasis } from './core/sceneEmphasis';
 import {
@@ -294,27 +287,24 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       controls.addEventListener('start', onControlsStart);
       controls.addEventListener('end', onControlsEnd);
 
-      plant = buildPlantSubScene();
-      unit = buildUnitSubScene();
-      if (callbacks.projectEquipment) equipment = equipmentAnchors(unit.scene);
-
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
       renderer.domElement.addEventListener('pointermove', onPointerMove);
       renderer.domElement.addEventListener('pointerleave', onPointerLeave);
       renderer.domElement.addEventListener('pointerup', onPointerUp);
       document.addEventListener('visibilitychange', onVisibilityChange);
 
-      syncVisibility();
-      applyEmphasisForLevel();
-      lastInteractionAt = performance.now();
+      plant = buildPlantSubScene();
+      unit = buildUnitSubScene();
+      controller.setFocus(focusLevel, selectedUnit);
       ensureLoop();
-      emitStats();
     },
 
     setFocus(level: TwinFocusLevel, unitId?: GasificationUnitId) {
       if (disposed) return;
       focusLevel = level;
       if (unitId) selectedUnit = unitId;
+      if (!renderer) return;
+      if (level === 'unit' && callbacks.projectEquipment && unit) equipment ??= equipmentAnchors(unit.scene);
       hoveredTarget = null;
       anchorsDirty = true;
       lastInteractionAt = performance.now();
@@ -337,8 +327,9 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     },
 
     setHazardActive(active: boolean) {
-      if (disposed) return;
+      if (disposed || hazardActive === active) return;
       hazardActive = active;
+      if (!renderer) return;
       syncVisibility();
       lastInteractionAt = performance.now();
     },
@@ -376,8 +367,9 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     },
 
     focusCameraPreset(preset: UnitCameraPreset) {
-      if (disposed || !unit || !unitCamera || !controls) return;
+      if (disposed || !unitCamera || !controls) return;
       if (focusLevel !== 'unit') controller.setFocus('unit', selectedUnit);
+      if (!unit) return;
       applyUnitCameraPreset(preset, unit, unitCamera, controls, unitDetailLod, layers.equipment, layers.flow);
       anchorsDirty = true;
       lastInteractionAt = performance.now();

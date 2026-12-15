@@ -48,6 +48,8 @@ describe('TwinScene viewport', () => {
     host.clientWidth = 800;
     measure();
     measure();
+    expect(controller.setFocus).toHaveBeenCalledBefore(controller.mount);
+    expect(controller.setHazardActive).toHaveBeenCalledBefore(controller.mount);
     expect(controller.mount).toHaveBeenCalledOnce();
     expect(controller.resize).toHaveBeenCalledOnce();
     expect(options.onReady).toHaveBeenCalledOnce();
