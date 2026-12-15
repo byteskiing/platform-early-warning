@@ -15,6 +15,7 @@ import {
   nextIdleFrameDeadline,
   stepPlantSceneFrame,
   stepUnitSceneFrame,
+  warmUnitOverview,
 } from './core/sceneLoopAndCameras';
 import { computeProjectedMarkers, equipmentAnchors } from './core/sceneMarkers';
 import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
@@ -50,6 +51,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let userPaused = false;
   let disposed = false;
   let unitDetailLod = false;
+  let firstFrame = true;
 
   const layers: SceneLayerVisibility = {
     equipment: true,
@@ -146,6 +148,10 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       }
     }
 
+    if (firstFrame && renderer && unit && unitCamera) {
+      firstFrame = false;
+      if (focusLevel === 'factory') warmUnitOverview(renderer, unit.scene, unitCamera);
+    }
     if (focusLevel === 'factory' && plant && plantCamera && controls && renderer) {
       focusing = stepPlantSceneFrame(plant, plantCamera, controls, goalTarget, goalDist, focusing, layers.flow, elapsed);
       projectMarkers();
@@ -348,7 +354,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
     },
 
     setLayerVisibility(layer: keyof SceneLayerVisibility, visible: boolean) {
-      if (disposed) return;
+      if (disposed || layers[layer] === visible) return;
       layers[layer] = visible;
       syncVisibility();
       applyEmphasisForLevel();

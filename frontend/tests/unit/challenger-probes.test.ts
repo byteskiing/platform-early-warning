@@ -42,12 +42,24 @@ import * as gasification from '@/screens/coal-to-olefins/scene/units/gasificatio
 describe('Challenger Empirical Regression Probes', () => {
   it.each(['factory', 'plant'] as const)('prepares both models on %s mount and reuses them across pages', (initial) => {
     vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: document.createElement }));
-    vi.stubGlobal('window', { requestAnimationFrame: () => 1, cancelAnimationFrame: vi.fn() });
+    let frame!: FrameRequestCallback;
+    vi.stubGlobal('window', {
+      requestAnimationFrame(callback: FrameRequestCallback) { frame = callback; return 1; },
+      cancelAnimationFrame: vi.fn(),
+    });
+    const draws: [THREE.Camera, boolean][] = [];
+    let scissored = false;
     vi.spyOn(loop, 'createSceneRenderer').mockReturnValue({
       domElement: new EventTarget(), shadowMap: {}, info: { render: {}, memory: {} }, dispose: vi.fn(),
+      getScissor: () => new THREE.Vector4(0, 0, 640, 480), setScissor: vi.fn(),
+      getScissorTest: () => scissored, setScissorTest: (value: boolean) => { scissored = value; },
+      render: (_scene: THREE.Scene, camera: THREE.Camera) => draws.push([camera, scissored]),
     } as unknown as THREE.WebGLRenderer);
+    const plantCamera = new THREE.PerspectiveCamera();
+    const unitCamera = new THREE.OrthographicCamera();
     vi.spyOn(loop, 'createSceneCamerasAndControls').mockReturnValue({
-      controls: Object.assign(new EventTarget(), { dispose: vi.fn() }),
+      plantCamera, unitCamera,
+      controls: Object.assign(new EventTarget(), { target: new THREE.Vector3(), update: vi.fn(), dispose: vi.fn() }),
     } as unknown as ReturnType<typeof loop.createSceneCamerasAndControls>);
     const buildFactory = vi.spyOn(factory, 'buildPlantSubScene');
     const buildPlant = vi.spyOn(gasification, 'buildUnitSubScene');
@@ -59,6 +71,11 @@ describe('Challenger Empirical Regression Probes', () => {
       expect(buildFactory).toHaveBeenCalledOnce();
       expect(buildPlant).toHaveBeenCalledOnce();
       expect(anchors).not.toHaveBeenCalled();
+      frame(100);
+      frame(200);
+      expect(draws).toEqual(initial === 'factory'
+        ? [[unitCamera, true], [plantCamera, false], [plantCamera, false]]
+        : [[unitCamera, false], [unitCamera, false]]);
       controller.setFocus('unit', 'gas');
       controller.setFocus('factory');
       controller.setFocus('plant');

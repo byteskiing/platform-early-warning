@@ -75,7 +75,11 @@ export function createSceneCamerasAndControls(
     1,
     900,
   );
-  unitCamera.position.set(0, 9, 0).addScaledVector(UNIT_ISO_DIR, 190);
+  const overview = UNIT_CAMERA_PRESETS.overview;
+  unitCamera.position.set(...overview.target).addScaledVector(UNIT_ISO_DIR, overview.dist);
+  unitCamera.lookAt(...overview.target);
+  unitCamera.zoom = overview.zoom;
+  unitCamera.updateProjectionMatrix();
 
   const controls = new OrbitControls(plantCamera, domElement);
   controls.target.copy(HOME_TARGET);
@@ -86,6 +90,22 @@ export function createSceneCamerasAndControls(
   controls.maxPolarAngle = 1.5;
 
   return { plantCamera, unitCamera, controls };
+}
+
+// Use the real framebuffer so shader variants match the visible pass. A single pixel
+// also exercises buffer uploads and the shadow pass without shading the full viewport.
+export function warmUnitOverview(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.OrthographicCamera) {
+  const scissor = renderer.getScissor(new THREE.Vector4());
+  const enabled = renderer.getScissorTest();
+  try {
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    renderer.render(scene, camera);
+  } finally {
+    renderer.setScissor(scissor);
+    renderer.setScissorTest(enabled);
+    renderer.shadowMap.needsUpdate = true;
+  }
 }
 
 export function stepPlantSceneFrame(
