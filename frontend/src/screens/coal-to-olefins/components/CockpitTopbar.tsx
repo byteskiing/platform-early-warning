@@ -1,10 +1,13 @@
-import { ArrowLeft, Bell } from 'lucide-react';
+import { ArrowLeft, Bell, RefreshCw } from 'lucide-react';
 import { DataSourceUserMenu } from '../../../components/DataSourceUserMenu';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
 interface CockpitTopbarProps {
   activeWarningCount: number;
   warningIssue?: string;
+  onRefreshHazards?: () => void;
+  refreshing?: boolean;
+  updatedAt?: number;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
   onSwitchSource?: () => void;
@@ -15,6 +18,9 @@ interface CockpitTopbarProps {
 export function CockpitTopbar({
   activeWarningCount,
   warningIssue,
+  onRefreshHazards,
+  refreshing,
+  updatedAt,
   transportStatus,
   onBack,
   onToggleAlert,
@@ -35,7 +41,16 @@ export function CockpitTopbar({
             <i className={`live-dot ${transportStatus !== 'connected' ? 'is-offline' : ''}`} />
             {dataIssue ?? (transportStatus === 'connected' ? '系统运行中' : transportStatus === 'reconnecting' ? '重连中' : '链路断开')}
           </span>
+          {updatedAt != null && (
+            <span title="隐患最近更新时间">隐患更新 {new Date(updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}</span>
+          )}
         </div>
+        {onRefreshHazards && (
+          <button type="button" className="top-icon-btn" aria-label="刷新隐患" title="刷新隐患"
+            disabled={refreshing} aria-busy={refreshing} onClick={onRefreshHazards}>
+            <RefreshCw size={16} />
+          </button>
+        )}
 
         <button type="button" className="top-icon-btn" onClick={onBack} aria-label="返回驾驶舱列表">
           <ArrowLeft size={16} />

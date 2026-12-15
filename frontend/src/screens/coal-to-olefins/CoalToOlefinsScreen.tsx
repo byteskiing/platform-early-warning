@@ -63,7 +63,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   const keyPoints = useMemo(() => runtimePointRows(runtime?.runtime ?? null), [runtime?.runtime]);
   const version = runtime?.runtime?.activeVersion;
-  const { warnings: sourceWarnings, issue: warningIssue } = useScreenWarnings(screenId, version);
+  const { warnings: sourceWarnings, issue: warningIssue, refresh, refreshing, updatedAt } = useScreenWarnings(screenId, version);
   const models = runtime?.runtime?.modelScenes;
   const names = runtime?.runtime?.sceneNames;
   const warnings = useMemo(() => projectModelWarnings(sourceWarnings, models, names), [sourceWarnings, models, names]);
@@ -201,6 +201,9 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
           activeWarningCount={activeWarnings.length}
           warningIssue={warningIssue}
           transportStatus={transportStatus}
+          onRefreshHazards={refresh}
+          refreshing={refreshing}
+          updatedAt={updatedAt}
           onBack={onBack}
           onSwitchSource={onSwitchSource}
           dataIssue={runtime?.error}

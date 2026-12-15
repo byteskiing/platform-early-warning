@@ -5,7 +5,7 @@ import type { WarningEventDto } from '@/contracts/data-source.contract';
 import { UnitDiagnosisPanel } from '@/screens/coal-to-olefins/components/PlantAndUnitPanels';
 import { Process2DMap } from '@/screens/coal-to-olefins/components/Process2DMap';
 import { activeHazardsByUnit, unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
-import { ScreensClient } from '@/providers/generated/early-warning-api-client';
+import { ScreensClient, SwaggerException } from '@/providers/generated/early-warning-api-client';
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { screenWarningsQuery, useScreenWarnings } from '@/providers/useScreenWarnings';
 
@@ -18,6 +18,40 @@ const warning: WarningEventDto = {
 };
 
 describe('Real hazard analysis record', () => {
+  it('retains stale authorized data on temporary outages, clears after denial and supports manual reload', async () => {
+    const read = vi.spyOn(ScreensClient.prototype, 'hazards')
+      .mockResolvedValueOnce({ items: [{ id: 'h1', name: '洗气塔报警', sceneKey: 'T1301', status: 'active' }], issues: [] })
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockRejectedValueOnce(new SwaggerException('denied', 403, '', {}, null))
+      .mockRejectedValueOnce(new TypeError('offline'));
+    const client = new QueryClient();
+    const watcher = new QueryObserver(client, screenWarningsQuery('screen1', 4));
+    const unsubscribe = watcher.subscribe(() => undefined);
+    let refresh: (() => void) | undefined;
+    function WarningState() {
+      const result = useScreenWarnings('screen1', 4);
+      refresh = result.refresh;
+      return <>{result.warnings[0]?.title} {result.issue} {result.updatedAt}</>;
+    }
+    const view = () => renderToStaticMarkup(<QueryClientProvider client={client}><WarningState /></QueryClientProvider>);
+    try {
+      await vi.waitFor(() => expect(watcher.getCurrentResult().isSuccess).toBe(true));
+      expect(view()).toContain('洗气塔报警');
+      refresh!();
+      await vi.waitFor(() => expect(watcher.getCurrentResult().isError).toBe(true));
+      expect(view()).toContain('数据已过期');
+      expect(view()).toContain('洗气塔报警');
+      await watcher.refetch();
+      expect(view()).not.toContain('洗气塔报警');
+      await watcher.refetch();
+      expect(view()).not.toContain('洗气塔报警');
+    } finally {
+      unsubscribe();
+      client.clear();
+      read.mockRestore();
+    }
+  });
+
   it('polls visible screens, keeps healthy scene records after partial failure, and refreshes when visible again', async () => {
     const serverEnvironment = environmentManager.isServer();
     environmentManager.setIsServer(() => false);
