@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WarningEventDto } from '../../src/contracts/data-source.contract';
 import { AgentAvatar } from '../../src/screens/coal-to-olefins/components/AgentAvatar';
-import { UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
+import { FactoryRiskPanel, UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from '../../src/screens/coal-to-olefins/components/RightAnalysisPanel';
 import { StageConsoleOverlay } from '../../src/screens/coal-to-olefins/components/StageConsoleOverlay';
 
@@ -124,6 +124,14 @@ describe('cockpit controls', () => {
       expect(markup).not.toContain('聚焦');
     },
   );
+
+  it('shows the platform monitored-point total instead of the bound-point count', () => {
+    const markup = renderToStaticMarkup(<FactoryRiskPanel activeAlerts={0} points={[]} />);
+
+    expect(markup).toContain('当前隐患');
+    expect(markup).toContain('预警平台监控点数');
+    expect(markup).not.toContain('监测点位');
+  });
 });
 
 describe('single-cause diagnosis', () => {

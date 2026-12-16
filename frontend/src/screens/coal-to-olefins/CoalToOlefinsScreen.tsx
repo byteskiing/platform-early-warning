@@ -248,6 +248,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               activeWarning={activeWarning}
               activeWarningCount={visibleWarnings.length}
               warningIssue={warningIssue}
+              points={keyPoints}
               diagnosisWarning={diagnosisWarning}
               hazardEventContext={!demoWarning && screenId && version != null ? { screenId, version } : undefined}
               agentRun={effectiveAgentRun}

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from 'lucide-react';
 import earlyWarningAgent from '../../../../assets/early-warning-agent.webp';
-import type { AgentRunDto, WarningEventDto } from '../../../contracts/data-source.contract';
+import type { AgentRunDto, KeyPointConfig, WarningEventDto } from '../../../contracts/data-source.contract';
 import type { TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { HazardEventContext } from './HazardEventRecords';
 import { AgentAvatar, AgentStatusPanel, AgentThinking, StatusPill } from './AgentAvatar';
@@ -12,6 +12,7 @@ interface RightAnalysisPanelProps {
   activeWarning: WarningEventDto | null;
   activeWarningCount: number;
   warningIssue?: string;
+  points: KeyPointConfig[];
   diagnosisWarning: WarningEventDto | null;
   hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
@@ -81,6 +82,7 @@ export function RightAnalysisPanel({
   activeWarning,
   activeWarningCount,
   warningIssue,
+  points,
   diagnosisWarning,
   hazardEventContext,
   agentRun,
@@ -145,7 +147,7 @@ export function RightAnalysisPanel({
       )}
 
       {level === 'factory' ? (
-        <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} />
+        <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} points={points} />
       ) : level === 'plant' ? (
         <>
           {warningIssue && <p role="status">{warningIssue}</p>}

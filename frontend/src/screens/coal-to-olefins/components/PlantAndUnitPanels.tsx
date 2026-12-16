@@ -1,9 +1,10 @@
-import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
-import type { WarningEventDto } from '../../../contracts/data-source.contract';
+import type { KeyPointConfig, WarningEventDto } from '../../../contracts/data-source.contract';
 import { HazardEventRecords, type HazardEventContext } from './HazardEventRecords';
+import { useRuntimeReadings } from './runtimeReadings';
 
-export function FactoryRiskPanel({ activeAlerts, warningIssue }: { activeAlerts: number; warningIssue?: string }) {
-  const monitoredPoints = useEarlyWarningStore((state) => state.runtimeConfig?.points.length ?? 0);
+export function FactoryRiskPanel({ activeAlerts, warningIssue, points }: { activeAlerts: number; warningIssue?: string; points: KeyPointConfig[] }) {
+  const { read, pointForCard } = useRuntimeReadings(points);
+  const witness = read(pointForCard('factory-witness-total'));
   const count = warningIssue ? (activeAlerts ? `≥${activeAlerts}` : '—') : activeAlerts;
   return (
     <div className="factory-risks">
@@ -12,8 +13,8 @@ export function FactoryRiskPanel({ activeAlerts, warningIssue }: { activeAlerts:
         <div className="safety-duration-value"><strong>{count}</strong><span>条</span></div>
       </div>
       <div className="ew-panel monitor-points-panel">
-        <div className="safety-duration-head"><span>监测点位</span></div>
-        <div className="safety-duration-value"><strong>{monitoredPoints}</strong><span>点</span></div>
+        <div className="safety-duration-head"><span>预警平台监控点数 {witness.mock && '· 演示'}</span></div>
+        <div className="safety-duration-value"><strong>{witness.display}</strong><span>个</span></div>
       </div>
     </div>
   );
