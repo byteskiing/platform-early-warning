@@ -35,7 +35,7 @@ import {
   zoneOfObject,
 } from '@/screens/coal-to-olefins/scene/core/sceneEmphasis';
 import { resolveUnitPickInfo } from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
-import { resolveSceneHover } from '@/screens/coal-to-olefins/scene/core/scenePicking';
+import { resolveSceneClick, resolveSceneHover } from '@/screens/coal-to-olefins/scene/core/scenePicking';
 import type { UnitSubScene } from '@/screens/coal-to-olefins/scene/units/gasification/gasificationPipesAndParticles';
 import { disposeObject3D } from '@/screens/coal-to-olefins/scene/core/geometryHelpers';
 import type { SceneLayerVisibility } from '@/contracts/scene-controller.contract';
@@ -399,5 +399,56 @@ describe('Hover hit-rate (穿透扫描与分区回退)', () => {
     );
     expect(res.hoveredTarget).toBe('T1301');
     disposeObject3D(scene);
+  });
+});
+
+describe('装置层级点击下钻（参数抽屉只在单元层级打开）', () => {
+  function orthoCamera(): THREE.OrthographicCamera {
+    const cam = new THREE.OrthographicCamera(-6, 6, 6, -6, 0.1, 100);
+    cam.position.set(0, 0, 10);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld(true);
+    return cam;
+  }
+
+  function gasifierScene(): THREE.Scene {
+    const scene = new THREE.Scene();
+    const top = new THREE.Group();
+    top.name = 'R1201气化炉';
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+    shell.name = 'R1201气化炉-SHELL-MERGED';
+    top.add(shell);
+    scene.add(top);
+    scene.updateMatrixWorld(true);
+    return scene;
+  }
+
+  it('装置层级点击气化炉 R1201 下钻进入气化单元，不返回设备拾取', () => {
+    const scene = gasifierScene();
+    try {
+      const action = resolveSceneClick(
+        0, 0, 'plant', new THREE.Vector2(0, 0), new THREE.Raycaster(),
+        null, { scene } as unknown as UnitSubScene, null, orthoCamera(),
+      );
+      expect(action.kind).toBe('enter-unit');
+      expect(action.unitId).toBe('gas');
+      expect(action.equipment).toBeUndefined();
+    } finally {
+      disposeObject3D(scene);
+    }
+  });
+
+  it('单元层级点击气化炉 R1201 返回设备拾取以打开参数抽屉', () => {
+    const scene = gasifierScene();
+    try {
+      const action = resolveSceneClick(
+        0, 0, 'unit', new THREE.Vector2(0, 0), new THREE.Raycaster(),
+        null, { scene } as unknown as UnitSubScene, null, orthoCamera(),
+      );
+      expect(action.kind).toBe('pick-equipment');
+      expect(action.equipment?.equipCode).toBe('R1201');
+    } finally {
+      disposeObject3D(scene);
+    }
   });
 });

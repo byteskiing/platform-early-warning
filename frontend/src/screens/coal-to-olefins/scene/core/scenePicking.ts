@@ -144,8 +144,9 @@ export function resolveSceneClick(
     // 点击与 hover 使用同一穿透扫描：命中合并网格时继续找其后第一个可解析设备
     const { info } = scanUnitHits(hits, unit.scene);
     if (!info) return { kind: isPlantLevel ? 'reset' : 'none' };
-    if (isPlantLevel && info.equipCode !== 'R1201' && info.equipCode !== 'T1301' && info.equipCode !== 'X1301') {
-      // 装置层级点击其他分区设备 → 进入对应单元
+    if (isPlantLevel) {
+      // 装置层级点击任意设备（含气化炉 R1201/洗涤塔 T1301/文丘里 X1301）统一下钻进入对应单元；
+      // 参数抽屉只在单元层级打开（已无更深层级可下钻）
       return { kind: 'enter-unit', unitId: info.unitId };
     }
     if (info.valveRoot) {

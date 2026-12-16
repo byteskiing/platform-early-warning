@@ -11,7 +11,7 @@
 | 层级 | 画面 | 交互 |
 | --- | --- | --- |
 | `factory` 工厂 | 透视相机展示全厂总图 | 射线命中[分区代理盒](../frontend/src/screens/coal-to-olefins/scene/plant/plantZoneRegistry.ts)。选择 `P3-气化装置` 进入装置，其余分区在总图中聚焦 |
-| `plant` 装置 | 正交相机展示制浆、磨煤、气化、闪蒸、变换和灰水六个单元 | 悬停高亮分区，选择单元进入局部视图。气化炉 `R1201`、合成气洗涤塔 `T1301` 和五级文丘里洗涤器 `X1301` 可直接拾取 |
+| `plant` 装置 | 正交相机展示制浆、磨煤、气化、闪蒸、变换和灰水六个单元 | 悬停高亮分区，点击任意设备下钻进入该单元局部视图；参数抽屉只在单元层级打开 |
 | `unit` 单元 | 按 `selectedUnit` 切换相机并隔离分区 | 悬停高亮单台设备，点击后打开[设备参数抽屉](../frontend/src/screens/coal-to-olefins/components/EquipmentOpcDrawer.tsx) |
 
 - [分区隔离](../frontend/src/screens/coal-to-olefins/scene/units/gasification/unitZoneIsolation.ts)按包围盒标记 `eoZone`。合并网格时保留分区信息。进入单元后保留道路、地坪等公共设施，跨区管线和流向标记按当前分区裁剪。[高亮材质](../frontend/src/screens/coal-to-olefins/scene/core/sceneEmphasis.ts)继承裁剪面。
