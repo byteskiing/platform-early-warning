@@ -617,9 +617,17 @@
 .ew-cockpit-root .factory-hazard-list {
   min-height: 0;
   flex: 1;
-  display: grid;
-  grid-template-rows: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.ew-cockpit-root .factory-hazard-list > p {
+  margin: 0;
+  padding: 6px 4px;
+  color: var(--ew-muted);
+  font-size: 11px;
 }
 
 .ew-cockpit-root .factory-hazard-row {
