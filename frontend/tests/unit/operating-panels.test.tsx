@@ -112,7 +112,7 @@ describe('Instance-scoped equipment display', () => {
       expect(unit).not.toContain('1,337');
       expect(unit).not.toContain('偏高');
       const plant = render('plant');
-      expect(plant).toContain('data-testid="mill-load-current"');
+      expect(plant).toContain('data-testid="plant-gsf-state"');
       expect(plant).toContain('data-testid="plant-carbon-conversion"');
       expect(plant).not.toContain('1,337');
     } finally {

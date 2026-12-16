@@ -5,14 +5,21 @@
       "typeNumber": 1, "sceneTypeKey": "factory", "name": "全厂", "kind": "factory", "parentTypes": [],
       "parameters": [
         { "parameterKey": "FACTORY_TOTAL_LOAD", "name": "全厂综合负荷", "unit": "%", "required": false },
-        { "parameterKey": "FACTORY_HEALTH_INDEX", "name": "全厂健康指数", "unit": "%", "required": false }
+        { "parameterKey": "FACTORY_HEALTH_INDEX", "name": "全厂健康指数", "unit": "%", "required": false },
+        { "parameterKey": "WITNESS_TOTAL", "name": "预警平台监控点数", "unit": "个", "required": false }
       ]
     },
     {
       "typeNumber": 10, "sceneTypeKey": "gasification-plant", "name": "气化装置", "kind": "plant", "parentTypes": ["factory"],
       "parameters": [
         { "parameterKey": "PLANT_TOTAL_LOAD", "name": "装置负荷", "unit": "%", "required": false },
-        { "parameterKey": "PLANT_HEALTH_INDEX", "name": "装置健康指数", "unit": "%", "required": false }
+        { "parameterKey": "PLANT_HEALTH_INDEX", "name": "装置健康指数", "unit": "%", "required": false },
+        { "parameterKey": "PLANT_GSF_STATE", "name": "装置运行状态", "unit": "状态码", "required": false },
+        { "parameterKey": "PLANT_GSF_GAS_T", "name": "有效气产量", "unit": "Nm³/h", "required": false },
+        { "parameterKey": "PLANT_GSF_OXG_T", "name": "氧气消耗量", "unit": "Nm³/h", "required": false },
+        { "parameterKey": "PLANT_GSF_SLY_T", "name": "煤浆处理量", "unit": "m³/h", "required": false },
+        { "parameterKey": "PLANT_GSF_CCVTR", "name": "碳转化率", "unit": "%", "required": false },
+        { "parameterKey": "RAW_COAL_CONSUMPTION", "name": "装置耗煤量", "unit": "t/h", "required": false }
       ]
     },
     {
@@ -57,7 +64,11 @@
         { "parameterKey": "GASIFIER_TEMP", "name": "气化炉温度", "unit": "°C", "required": true },
         { "parameterKey": "OXYGEN_COAL_RATIO", "name": "氧煤比", "unit": "Nm³/m³", "required": false },
         { "parameterKey": "OXYGEN_COAL_RATIO_FORECAST", "name": "氧煤比预测", "unit": "Nm³/m³", "required": false },
-        { "parameterKey": "CARBON_CONVERSION", "name": "碳转化率", "unit": "%", "required": false }
+        { "parameterKey": "CARBON_CONVERSION", "name": "碳转化率", "unit": "%", "required": false },
+        { "parameterKey": "SLURRY_CONC", "name": "煤浆浓度", "unit": "%", "required": true },
+        { "parameterKey": "GASIFIER_PRESSURE", "name": "气化炉压力", "unit": "MPa", "required": true },
+        { "parameterKey": "QUENCH_CHAMBER_LEVEL", "name": "激冷室液位", "unit": "%", "required": true },
+        { "parameterKey": "BURNER_COOLING_FLOW", "name": "烧嘴冷却水流量", "unit": "m³/h", "required": true }
       ]
     },
     {
@@ -76,9 +87,7 @@
     { "typeNumber": 105, "sceneTypeKey": "oxygen-buffer-tank", "name": "氧气缓冲罐", "kind": "equipment", "parentTypes": ["gasification-unit"], "parameters": [] },
     {
       "typeNumber": 106, "sceneTypeKey": "slurry-tank", "name": "煤浆搅拌储槽", "kind": "equipment", "parentTypes": ["slurry-preparation-unit"],
-      "parameters": [
-        { "parameterKey": "SLURRY_CONC", "name": "煤浆浓度", "unit": "%", "required": true }
-      ]
+      "parameters": []
     },
     {
       "typeNumber": 107, "sceneTypeKey": "high-pressure-flash-tank", "name": "高压闪蒸罐", "kind": "equipment", "parentTypes": ["flash-unit"],

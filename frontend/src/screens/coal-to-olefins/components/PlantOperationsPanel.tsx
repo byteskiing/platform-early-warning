@@ -8,10 +8,12 @@ import { useRuntimeReadings } from './runtimeReadings';
 
 // Preserve all four positions while some devices are still awaiting commissioning.
 const operationRows = [
-  ['mill-load-current', '磨机电流'],
-  ['plant-gasifier-temperature', '气化炉温度'],
-  ['plant-syngas-output', '有效气产量'],
+  ['plant-gsf-state', '装置运行状态'],
+  ['plant-gsf-sly', '煤浆处理量'],
+  ['plant-gsf-oxg', '氧气消耗量'],
+  ['plant-gsf-gas', '有效气产量'],
   ['plant-carbon-conversion', '碳转化率'],
+  ['plant-raw-coal-consumption', '装置耗煤量'],
 ] as const;
 
 export function PlantOperationsPanel({

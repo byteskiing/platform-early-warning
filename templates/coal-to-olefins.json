@@ -35,6 +35,13 @@
       "source": { "sceneKey": "factory", "parameterKey": "FACTORY_HEALTH_INDEX" }
     },
     {
+      "id": "factory-witness-total",
+      "region": "factory-overview",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "factory", "parameterKey": "WITNESS_TOTAL" }
+    },
+    {
       "id": "gasifier-oxygen-coal-ratio",
       "region": "unit-parameters",
       "kind": "number",
@@ -80,7 +87,7 @@
       "region": "unit-parameters",
       "kind": "number",
       "fractionDigits": 1,
-      "source": { "sceneKey": "slurry-tank", "parameterKey": "SLURRY_CONC" }
+      "source": { "sceneKey": "gasifier", "parameterKey": "SLURRY_CONC" }
     },
     {
       "id": "mill-load-current",
@@ -88,6 +95,13 @@
       "kind": "number",
       "fractionDigits": 1,
       "source": { "sceneKey": "mill", "parameterKey": "MILL_LOAD_CURRENT" }
+    },
+    {
+      "id": "plant-gsf-state",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "PLANT_GSF_STATE" }
     },
     {
       "id": "venturi-pressure-drop",
@@ -132,18 +146,60 @@
       "source": { "sceneKey": "gasifier", "parameterKey": "GASIFIER_TEMP" }
     },
     {
-      "id": "plant-syngas-output",
+      "id": "plant-gsf-gas",
       "region": "plant-operations",
       "kind": "number",
       "fractionDigits": 0,
-      "source": { "sceneKey": "syngas-scrubber", "parameterKey": "SYNGAS_OUTPUT" }
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "PLANT_GSF_GAS_T" }
+    },
+    {
+      "id": "plant-gsf-oxg",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 0,
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "PLANT_GSF_OXG_T" }
+    },
+    {
+      "id": "plant-gsf-sly",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "PLANT_GSF_SLY_T" }
+    },
+    {
+      "id": "plant-raw-coal-consumption",
+      "region": "plant-operations",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "RAW_COAL_CONSUMPTION" }
+    },
+    {
+      "id": "gasifier-pressure",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 2,
+      "source": { "sceneKey": "gasifier", "parameterKey": "GASIFIER_PRESSURE" }
+    },
+    {
+      "id": "quench-chamber-level",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasifier", "parameterKey": "QUENCH_CHAMBER_LEVEL" }
+    },
+    {
+      "id": "burner-cooling-flow",
+      "region": "equipment-details",
+      "kind": "number",
+      "fractionDigits": 1,
+      "source": { "sceneKey": "gasifier", "parameterKey": "BURNER_COOLING_FLOW" }
     },
     {
       "id": "plant-carbon-conversion",
       "region": "plant-operations",
       "kind": "number",
       "fractionDigits": 1,
-      "source": { "sceneKey": "gasifier", "parameterKey": "CARBON_CONVERSION" }
+      "source": { "sceneKey": "gasification-plant", "parameterKey": "PLANT_GSF_CCVTR" }
     },
     {
       "id": "plant-total-load",

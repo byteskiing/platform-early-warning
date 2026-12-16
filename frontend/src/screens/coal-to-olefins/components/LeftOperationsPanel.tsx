@@ -49,6 +49,7 @@ export function LeftOperationsPanel({
   const { read, pointForCard, cards } = useRuntimeReadings(points);
   const load = read(pointForCard('factory-total-load'));
   const health = read(pointForCard('factory-health-index'));
+  const witness = read(pointForCard('factory-witness-total'));
   const history = usePointHistory(level === 'factory' ? pointForCard('factory-total-load-trend') : undefined, '24h');
   const hazards = warnings.slice(0, 5);
   // Unit-level hooks stay unconditional: early returns below must not change hook counts.
@@ -92,6 +93,7 @@ export function LeftOperationsPanel({
             </NeedleGauge>
             <div className="factory-health-summary-copy"><b>{health.status}</b></div>
           </div>
+          <div className="factory-section-title"><span>预警平台监控点数 {witness.mock && '· 演示'}</span><small>{witness.display || '--'} 个</small></div>
           <div className="factory-history-heading"><span>历史隐患预警 {demoWarning && '· 演示'}</span><small>最近 {hazards.length} 条</small></div>
           <div className="factory-hazard-list">
             {warningIssue && <p role="status">{warningIssue}</p>}
