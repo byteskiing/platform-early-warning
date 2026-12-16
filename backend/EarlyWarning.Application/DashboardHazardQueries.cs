@@ -10,7 +10,9 @@ public interface IDashboardAssetSource
 
 public sealed record DashboardHazardStatus(Guid Id, string AssetNodeId, string? ModelKey, int AssetId, string Name,
     string? Code, string? Description, string Status, DateTimeOffset? LastTriggeredAt, Guid? PlanId, string? PlanName,
-    bool? LastTriggerUnstarted, string? LastTriggerSkipReason);
+    bool? LastTriggerUnstarted, string? LastTriggerSkipReason,
+    string? PotentialRisk = null, string? MatchedCause = null,
+    IReadOnlyList<HazardConsequence>? Consequences = null, IReadOnlyList<string>? Actions = null);
 public sealed record DashboardHazardStatusResult(int DashboardId, IReadOnlyList<DashboardHazardStatus> Items,
     IReadOnlyList<SourceIssue> Issues);
 
@@ -39,7 +41,8 @@ public sealed class DashboardHazardQueries(IDashboardAssetSource dashboards, IEq
                 var status = HazardStatus.From(node.Id, source);
                 items.Add(new(status.Id, node.Id, node.ModelKey, id, status.Name, status.Code, status.Description,
                     status.Status, status.LastTriggeredAt, status.PlanId, status.PlanName,
-                    status.LastTriggerUnstarted, status.LastTriggerSkipReason));
+                    status.LastTriggerUnstarted, status.LastTriggerSkipReason,
+                    status.PotentialRisk, status.MatchedCause, status.Consequences, status.Actions));
             }
         }
         if (scope.Assets.Count > 0)

@@ -14,9 +14,13 @@ public sealed record EquipmentParameterTemplate(int Id, string Name, bool IsEnab
 public sealed record EquipmentTag(int Id, int AssetId, int? OpcServerId, string Name, string? Address,
     string DataType, string AccessMode, string? EngineeringUnits, bool IsActive, string CollectionMode);
 
+public sealed record HazardConsequence(string Text, string? Severity = null, string? Likelihood = null);
+
 public sealed record SourceHazard(Guid Id, int AssetId, string Name, string? Code, string? Description,
     bool IsEnabled, bool IsConditionActive, DateTimeOffset? LastTriggeredAt, Guid? PlanId, string? PlanName,
-    bool? LastTriggerUnstarted = null, string? LastTriggerSkipReason = null);
+    bool? LastTriggerUnstarted = null, string? LastTriggerSkipReason = null,
+    string? PotentialRisk = null, string? MatchedCause = null,
+    IReadOnlyList<HazardConsequence>? Consequences = null, IReadOnlyList<string>? Actions = null);
 
 public sealed record HazardEvent(Guid EventId, int EquipmentEventId, string? EquipmentEventName, string Phase,
     bool? IsActive, DateTimeOffset ReceivedAt, Guid? ExecutionId, string? TriggerValue, string? TriggerQuality,
@@ -25,12 +29,15 @@ public sealed record HazardEventPage(IReadOnlyList<HazardEvent> Items, string? N
 
 public sealed record HazardStatus(Guid Id, string SceneKey, int AssetId, string Name, string? Code, string? Description,
     string Status, DateTimeOffset? LastTriggeredAt, Guid? PlanId, string? PlanName,
-    bool? LastTriggerUnstarted, string? LastTriggerSkipReason)
+    bool? LastTriggerUnstarted, string? LastTriggerSkipReason,
+    string? PotentialRisk = null, string? MatchedCause = null,
+    IReadOnlyList<HazardConsequence>? Consequences = null, IReadOnlyList<string>? Actions = null)
 {
     public static HazardStatus From(string sceneKey, SourceHazard source) => new(
         source.Id, sceneKey, source.AssetId, source.Name, source.Code, source.Description,
         !source.IsEnabled ? "disabled" : source.IsConditionActive ? "active" : "inactive",
-        source.LastTriggeredAt, source.PlanId, source.PlanName, source.LastTriggerUnstarted, source.LastTriggerSkipReason);
+        source.LastTriggeredAt, source.PlanId, source.PlanName, source.LastTriggerUnstarted, source.LastTriggerSkipReason,
+        source.PotentialRisk, source.MatchedCause, source.Consequences ?? [], source.Actions ?? []);
 }
 
 public sealed record SourceIssue(string Key, string Code);

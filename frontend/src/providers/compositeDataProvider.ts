@@ -8,6 +8,7 @@ import type {
   ScreenSummaryDto,
   UnifiedTelemetryQueryRequestDto,
   UnifiedTelemetryQueryResponseDto,
+  WarningConsequenceDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { realOpcProvider } from '@/providers/realOpcProvider';
@@ -26,6 +27,46 @@ const PRESET_MS: Record<HistoryRangePreset, number> = {
 /** Logical identity used across the runtime point index and the point table. */
 export function pointKeyIdentity(point: Pick<KeyPointConfig, 'equipCode' | 'pointKey'>): string {
   return pointIdentity(point.equipCode, point.pointKey);
+}
+
+function severityRank(severity?: string): number {
+  switch (severity?.trim()) {
+    case '严重':
+      return 3;
+    case '较重':
+      return 2;
+    case '一般':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+function likelihoodRank(likelihood?: string): number {
+  switch (likelihood?.trim()) {
+    case '高':
+    case '可能性高':
+      return 3;
+    case '中':
+    case '可能性中':
+      return 2;
+    case '低':
+    case '可能性低':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+export function sortWarningConsequences(items: WarningConsequenceDto[]): WarningConsequenceDto[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) =>
+      severityRank(b.item.severity) - severityRank(a.item.severity) ||
+      likelihoodRank(b.item.likelihood) - likelihoodRank(a.item.likelihood) ||
+      a.index - b.index,
+    )
+    .map(({ item }) => item);
 }
 
 /** History rows show the same short 24-hour clock time as the mock rows, without a date prefix. */
@@ -206,8 +247,22 @@ export class CompositeDataProvider {
       equipCode: item.sceneKey ?? undefined,
       lastTriggeredAt: item.lastTriggeredAt,
       time: item.lastTriggeredAt ? hazardClockTime(item.lastTriggeredAt) : '',
-      durationSec: 0, summary: item.description ?? '', riskStatement: item.description ?? '',
-      causes: [], consequences: [], actions: [],
+      durationSec: item.status === 'active' && item.lastTriggeredAt
+        ? Math.max(0, Math.floor((Date.now() - Date.parse(item.lastTriggeredAt)) / 1000))
+        : 0,
+      summary: item.description || item.potentialRisk || '',
+      riskStatement: item.potentialRisk || item.description || '',
+      causes: item.matchedCause ? [item.matchedCause] : [],
+      consequences: sortWarningConsequences(
+        (item.consequences ?? [])
+          .filter((consequence) => Boolean(consequence.text?.trim()))
+          .map((consequence) => ({
+            text: consequence.text!.trim(),
+            severity: consequence.severity?.trim() || undefined,
+            likelihood: consequence.likelihood?.trim() || undefined,
+          })),
+      ),
+      actions: (item.actions ?? []).map((action) => action?.trim() ?? '').filter(Boolean),
     }));
     const unavailableScenes = [...new Set((result.issues ?? []).map((issue) => issue.key || '未知场景'))];
     return { warnings, unavailableScenes };

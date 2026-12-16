@@ -3064,6 +3064,79 @@
   color: var(--ew-amber);
 }
 
+.ew-cockpit-root .csq-tag.sev-较重 {
+  color: #f39c4b;
+}
+
+.ew-cockpit-root .csq-tag.sev-一般 {
+  color: #7ea3b8;
+}
+
+.ew-cockpit-root .csq-tag.sev-neutral {
+  color: var(--ew-muted);
+}
+
+.ew-cockpit-root .warning-head {
+  flex: none;
+}
+
+.ew-cockpit-root .warning-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ew-cockpit-root .warning-code {
+  color: var(--ew-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ew-cockpit-root .warning-head-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ew-cockpit-root .warning-head-main b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ew-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ew-cockpit-root .warning-head-main b i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ew-amber);
+  box-shadow: 0 0 8px var(--ew-amber);
+  flex: none;
+}
+
+.ew-cockpit-root .warning-head-unit-meta {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+
+.ew-cockpit-root .warning-head-unit-meta span {
+  color: var(--ew-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ew-cockpit-root .warning-head-unit-meta small {
+  color: var(--ew-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .ew-cockpit-root .analysis-record-button {
   margin-top: 4px;
   padding: 2px 8px;

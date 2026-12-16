@@ -1,5 +1,5 @@
 import type { WarningEventDto } from '@/contracts/data-source.contract';
-import type { GasificationUnitId } from '@/contracts/scene-controller.contract';
+import type { GasificationUnitId, TwinFocusLevel } from '@/contracts/scene-controller.contract';
 import { EQUIPMENT_PRESENTATION } from './points';
 import { GASIFICATION_UNITS } from './units';
 
@@ -18,7 +18,7 @@ export function projectModelWarnings(
   });
 }
 
-function unitOf(warning: WarningEventDto): GasificationUnitId | undefined {
+export function unitOfWarning(warning: WarningEventDto): GasificationUnitId | undefined {
   const scene = warning.equipCode;
   if (!scene) return undefined;
   return GASIFICATION_UNITS.find((unit) => unit.id === scene)?.id ?? EQUIPMENT_PRESENTATION[scene]?.unitId;
@@ -30,7 +30,7 @@ export function activeHazardsByUnit(warnings: WarningEventDto[]): ActiveByUnit {
   const units = new Map<GasificationUnitId, WarningEventDto[]>();
   for (const warning of warnings) {
     if (warning.status !== 'active') continue;
-    const unit = unitOf(warning);
+    const unit = unitOfWarning(warning);
     if (!unit) continue;
     const group = units.get(unit);
     if (group) group.push(warning);
@@ -39,12 +39,36 @@ export function activeHazardsByUnit(warnings: WarningEventDto[]): ActiveByUnit {
   return units;
 }
 
+export function selectActiveWarning(
+  warnings: WarningEventDto[],
+  focusLevel: TwinFocusLevel,
+  selectedUnit: GasificationUnitId,
+  selectedEquipCode: string | null,
+): { activeWarning: WarningEventDto | null; visibleActiveCount: number } {
+  const active = warnings
+    .filter((warning) => warning.status === 'active')
+    .sort((a, b) => (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0));
+
+  if (active.length === 0) {
+    return { activeWarning: null, visibleActiveCount: 0 };
+  }
+
+  if (focusLevel === 'unit') {
+    const matched = (selectedEquipCode && active.find((w) => w.equipCode === selectedEquipCode))
+      ?? active.find((w) => unitOfWarning(w) === selectedUnit)
+      ?? active[0];
+    return { activeWarning: matched, visibleActiveCount: active.length };
+  }
+
+  return { activeWarning: active[0], visibleActiveCount: active.length };
+}
+
 export function unitHazard(
   warnings: WarningEventDto[],
   unitId: GasificationUnitId,
   selectedEquipment: string | null,
 ): WarningEventDto | null {
-  const records = warnings.filter((warning) => warning.id && unitOf(warning) === unitId &&
+  const records = warnings.filter((warning) => warning.id && unitOfWarning(warning) === unitId &&
     (warning.status === 'active' || warning.lastTriggeredAt));
   records.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') ||
     (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0));

@@ -4,6 +4,7 @@ import type { AgentRunDto, KeyPointConfig, WarningEventDto } from '../../../cont
 import type { TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { HazardEventContext } from './HazardEventRecords';
 import { AgentAvatar, AgentStatusPanel, AgentThinking, StatusPill } from './AgentAvatar';
+import { HazardAnalysisCard } from './HazardAnalysisCard';
 import { FactoryRiskPanel, PlantOverviewPanel, UnitDiagnosisPanel } from './PlantAndUnitPanels';
 
 interface RightAnalysisPanelProps {
@@ -116,7 +117,12 @@ export function RightAnalysisPanel({
 
         <div className="agent-copy" aria-live="polite">
           <span>预警协同智能体 {demoAgent && '· 演示'}</span>
-          <h3>{alertActive && activeWarning ? `${activeWarning.title}${onReportHazard ? ' · 演示' : ''}` : agentRun.label} {agentActive && <AgentThinking />}</h3>
+          <h3>
+            {alertActive && activeWarning
+              ? `隐患播报：${activeWarning.unitName || ''}${activeWarning.title}${onReportHazard ? ' · 演示' : ''}`
+              : agentRun.label}{' '}
+            {agentActive && <AgentThinking />}
+          </h3>
           {agentRun.detail && <p>{agentRun.detail}</p>}
         </div>
 
@@ -132,7 +138,7 @@ export function RightAnalysisPanel({
 
       {!(level === 'unit' && diagnosisActive) && <HybridModelPanel />}
 
-      {(level !== 'unit' || diagnosisActive) && (
+      {((level !== 'unit' && (!alertActive || demoAgent)) || diagnosisActive) && (
         <div className="ew-panel tuff-status-wrap">
           <div className="tuff-label">
             <span>智能体协同状态</span>
@@ -146,7 +152,17 @@ export function RightAnalysisPanel({
         </div>
       )}
 
-      {level === 'factory' ? (
+      {alertActive && activeWarning ? (
+        <HazardAnalysisCard
+          alertActive
+          activeWarning={activeWarning}
+          warningIssue={warningIssue}
+          hazardEventContext={hazardEventContext}
+          visibleStep={visibleAnalysisStep}
+          showRecovered={false}
+          onToggleRecovered={onToggleRecovered}
+        />
+      ) : level === 'factory' ? (
         <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} points={points} />
       ) : level === 'plant' ? (
         <>

@@ -142,8 +142,8 @@ export interface KeyPointConfig {
 
 export interface WarningConsequenceDto {
   text: string;
-  severity: '严重' | '较重' | '一般';
-  likelihood: '高' | '中' | '低';
+  severity?: '严重' | '较重' | '一般' | string;
+  likelihood?: '高' | '中' | '低' | string;
 }
 
 export interface WarningEventDto {

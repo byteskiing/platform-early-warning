@@ -178,4 +178,51 @@ describe('single-cause diagnosis', () => {
     expect(markup).not.toContain('cause-row');
     expect(markup).not.toContain('Primary cause');
   });
+
+  it.each(['factory', 'plant', 'unit'] as const)(
+    'renders the full active hazard card across %s level when a real hazard is active and omits empty consequence tags',
+    (level) => {
+      const realWarning: WarningEventDto = {
+        ...warning,
+        title: '氧煤比偏高',
+        unitName: '气化单元',
+        riskStatement: '气化炉氧化气氛过强，炉温超限，耐火材料损伤风险增加',
+        causes: ['氧气流量控制阀卡涩偏开'],
+        consequences: [
+          { text: '严重时引发联锁停车', severity: '严重', likelihood: '低' },
+          { text: '纯文本后果' },
+        ],
+        actions: ['核查氧气流量、煤浆流量及煤浆浓度数据', '校验氧气流量计和煤浆流量计'],
+      };
+
+      const markup = renderToStaticMarkup(
+        <RightAnalysisPanel
+          level={level}
+          alertActive
+          activeWarning={realWarning}
+          activeWarningCount={1}
+          diagnosisWarning={realWarning}
+          agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
+          diagnosisActive={false}
+          visibleAnalysisStep={4}
+          showRecoveredAnalysis={false}
+          demoAgent={false}
+          onStartDiagnosis={() => {}}
+          onToggleRecovered={() => {}}
+        />,
+      );
+
+      expect(markup).toContain('隐患播报：气化单元氧煤比偏高');
+      expect(markup).toContain('启动诊断');
+      expect(markup).not.toContain('tuff-status-wrap');
+      expect(markup).toContain('工艺预警');
+      expect(markup).toContain('潜在风险');
+      expect(markup).toContain('氧气流量控制阀卡涩偏开');
+      expect(markup).toContain('严重 · 可能性低');
+      expect(markup).toContain('纯文本后果');
+      expect(markup.match(/class="csq-tag/g)).toHaveLength(1);
+      expect(markup).toContain('核查氧气流量、煤浆流量及煤浆浓度数据');
+      expect(markup).toContain('校验氧气流量计和煤浆流量计');
+    },
+  );
 });

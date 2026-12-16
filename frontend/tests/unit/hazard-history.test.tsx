@@ -163,4 +163,44 @@ describe('Real hazard analysis record', () => {
     expect(render(5)).not.toContain('洗气塔联锁状态');
     expect(render(4, false)).not.toContain('洗气塔联锁状态');
   });
+
+  it('maps potential risk, matched cause, sorted consequences, and actions from real hazards', async () => {
+    const read = vi.spyOn(ScreensClient.prototype, 'hazards').mockResolvedValue({
+      items: [{
+        id: 'h-ox',
+        name: '氧煤比偏高',
+        code: 'IW-003',
+        sceneKey: 'R1201',
+        status: 'active',
+        lastTriggeredAt: receivedAt,
+        potentialRisk: '气化炉氧化气氛过强，炉温超限',
+        matchedCause: '氧气流量控制阀卡涩偏开',
+        consequences: [
+          { text: '未标注后果1', severity: null, likelihood: null },
+          { text: '一般低后果', severity: '一般', likelihood: '低' },
+          { text: '严重中后果', severity: '严重', likelihood: '中' },
+          { text: '未标注后果2', severity: null, likelihood: null },
+          { text: '较重高后果', severity: '较重', likelihood: '高' },
+        ],
+        actions: ['核查氧气流量', '校验流量计'],
+      }],
+      issues: [],
+    });
+    try {
+      const { warnings } = await compositeDataProvider.readScreenWarnings('screen1', 4, new AbortController().signal);
+      const mapped = warnings[0];
+      expect(mapped.riskStatement).toBe('气化炉氧化气氛过强，炉温超限');
+      expect(mapped.causes).toEqual(['氧气流量控制阀卡涩偏开']);
+      expect(mapped.consequences.map((c) => c.text)).toEqual([
+        '严重中后果',
+        '较重高后果',
+        '一般低后果',
+        '未标注后果1',
+        '未标注后果2',
+      ]);
+      expect(mapped.actions).toEqual(['核查氧气流量', '校验流量计']);
+    } finally {
+      read.mockRestore();
+    }
+  });
 });

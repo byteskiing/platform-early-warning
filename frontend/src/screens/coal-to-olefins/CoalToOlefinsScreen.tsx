@@ -15,7 +15,7 @@ import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
 import { GASIFICATION_UNITS } from './units';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { activeHazardsByUnit, projectModelWarnings, unitHazard } from './hazardSelection';
+import { activeHazardsByUnit, projectModelWarnings, selectActiveWarning, unitHazard, unitOfWarning } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
@@ -69,10 +69,10 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const warnings = useMemo(() => projectModelWarnings(sourceWarnings, models, names), [sourceWarnings, models, names]);
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
   const activeByUnit = useMemo(() => activeHazardsByUnit(warnings), [warnings]);
-  const visibleWarnings = isMockMode || focusLevel === 'factory'
-    ? activeWarnings
-    : activeByUnit.get(selectedUnit) ?? [];
-  const activeWarning = visibleWarnings[0] ?? null;
+  const { activeWarning, visibleActiveCount } = useMemo(
+    () => selectActiveWarning(warnings, focusLevel, selectedUnit, selectedEquipCode),
+    [warnings, focusLevel, selectedUnit, selectedEquipCode],
+  );
   const alertActive = activeWarning !== null;
   const demoWarning = isMockMode;
   const demoAgent = isMockMode;
@@ -114,15 +114,18 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const handleStartDiagnosis = useCallback(() => {
     diagnosisTimers.current.forEach(clearTimeout);
     diagnosisTimers.current = [];
-    setDiagnosisStartedAt(Date.now());
-    setDiagnosisStep(0);
-    setSelectedUnit('gas');
+    const targetUnit = (activeWarning ? unitOfWarning(activeWarning) : undefined) ?? 'gas';
+    setSelectedUnit(targetUnit);
     setFocusLevel('unit');
     setViewMode('3d');
-    [700, 1400, 2100, 2800].forEach((delay, idx) => {
-      diagnosisTimers.current.push(setTimeout(() => setDiagnosisStep(idx + 1), delay));
-    });
-  }, [setFocusLevel, setSelectedUnit, setViewMode]);
+    if (demoWarning) {
+      setDiagnosisStartedAt(Date.now());
+      setDiagnosisStep(0);
+      [700, 1400, 2100, 2800].forEach((delay, idx) => {
+        diagnosisTimers.current.push(setTimeout(() => setDiagnosisStep(idx + 1), delay));
+      });
+    }
+  }, [activeWarning, demoWarning, setFocusLevel, setSelectedUnit, setViewMode]);
 
   const handleSelectPlant = useCallback(() => {
     setSelectedUnit('gas');
@@ -246,7 +249,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               level={focusLevel}
               alertActive={alertActive}
               activeWarning={activeWarning}
-              activeWarningCount={visibleWarnings.length}
+              activeWarningCount={visibleActiveCount}
               warningIssue={warningIssue}
               points={keyPoints}
               diagnosisWarning={diagnosisWarning}
@@ -257,8 +260,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               showRecoveredAnalysis={showRecoveredAnalysis}
               onReportHazard={demoWarning ? handleReportHazard : undefined}
               demoAgent={demoAgent}
-              // The field cockpit shows Float Assistant's records; only the demo starts a simulated diagnosis.
-              onStartDiagnosis={demoWarning ? handleStartDiagnosis : undefined}
+              onStartDiagnosis={handleStartDiagnosis}
               onToggleRecovered={() => setExpandedRecordKey((key) => key === recordKey ? null : recordKey)}
             />
           </aside>

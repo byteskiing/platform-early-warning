@@ -55,6 +55,45 @@ public sealed class FloatAssistantHazardClientTests
         Assert.Equal("not_found", error.Code);
     }
 
+    [Fact]
+    public async Task Deserializes_and_maps_hazard_analysis_associations()
+    {
+        var handler = new RecordingHandler
+        {
+            Respond = () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    [{
+                      "id":"11111111-2222-3333-4444-555555555555",
+                      "assetId":7,
+                      "name":"氧煤比偏高",
+                      "code":"IW-003",
+                      "description":"描述",
+                      "isEnabled":true,
+                      "isConditionActive":true,
+                      "lastTriggeredAt":"2026-12-16T09:00:00Z",
+                      "planId":null,
+                      "planName":null,
+                      "potentialRisk":"气化炉氧化气氛过强，炉温超限",
+                      "matchedCause":"氧气流量控制阀卡涩偏开",
+                      "consequences":[{"text":"严重时引发联锁停车","severity":"严重","likelihood":"低"}],
+                      "actions":["核查氧气流量、煤浆流量及煤浆浓度数据"]
+                    }]
+                    """, Encoding.UTF8, "application/json"),
+            },
+        };
+        var client = new FloatAssistantHazardClient(new HttpClient(handler) { BaseAddress = new Uri("https://float-assistant/") });
+        var items = await client.ListAsync(7, TestContext.Current.CancellationToken);
+        var source = Assert.Single(items);
+        var status = HazardStatus.From("R1201", source);
+
+        Assert.Equal("active", status.Status);
+        Assert.Equal("气化炉氧化气氛过强，炉温超限", status.PotentialRisk);
+        Assert.Equal("氧气流量控制阀卡涩偏开", status.MatchedCause);
+        Assert.Equal([new HazardConsequence("严重时引发联锁停车", "严重", "低")], status.Consequences);
+        Assert.Equal(["核查氧气流量、煤浆流量及煤浆浓度数据"], status.Actions);
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         private const string Summary = """
