@@ -20,6 +20,7 @@ import {
   POINT_STATUS_FILTERS, resolvePointScope, sceneScope, type PointScope, type PointStatusFilter,
 } from './configurationModel';
 import { downloadPointTemplate, pointBindings } from './pointScope';
+import { rememberScene } from './sceneMemory';
 import { BindingBatchCard } from './BindingBatchCard';
 import { BindingRequirementsTable } from './BindingTables';
 import { PointBindingDialog } from './PointBindingDialog';
@@ -147,6 +148,7 @@ export function PointsTab() {
     });
   }
   function clearFilters() {
+    rememberScene(screenId, null);
     updateParams((next) => {
       for (const key of ['scene', 'section', 'status', 'pq', 'page']) next.delete(key);
     }, { replace: true });
@@ -244,7 +246,10 @@ export function PointsTab() {
             <SceneTreePane
               tree={scopeTree}
               selectedKey={scene}
-              onSelect={(key) => changeParam('scene', key || null)}
+              onSelect={(key) => {
+                changeParam('scene', key || null);
+                if (!key) rememberScene(screenId, null);
+              }}
               search={treeSearch}
               includeAll
               allLabel={planMode ? '全部实例' : '全部场景'}

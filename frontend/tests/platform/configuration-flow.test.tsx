@@ -2,7 +2,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BindingDraft, BindingVersion, ImportRequirement, SceneInput, SceneInstance, ScreenBindings,
 } from '@/providers/generated/early-warning-api-client';
@@ -19,6 +19,8 @@ beforeAll(() => {
   Element.prototype.scrollTo = () => {};
 });
 afterEach(cleanup);
+// The scene selection memory outlives a test when the fixtures share a screen id.
+beforeEach(() => { sessionStorage.clear(); });
 
 interface Call {
   method: string;
@@ -759,5 +761,55 @@ describe('configuration loop on a published screen', () => {
     expect(location).toContain('scene=S0021');
     expect(screen.getByText('洗涤器差压')).toBeTruthy();
     expect(screen.queryByText('气化炉温度')).toBeNull();
+  }, 30000);
+});
+
+describe('scene selection across configuration tabs', () => {
+  it('keeps the middle selection when switching between the instance and point tabs', async () => {
+    const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
+    open(server, '?tab=scenes&scene=S0021');
+    await screen.findByRole('heading', { name: 'S0021 文丘里洗涤器 A' });
+    fireEvent.click(taskLink('参数与点位'));
+    await waitFor(() => expect(location).toBe('?tab=points&scene=S0021'));
+    expect(await screen.findByText('洗涤器差压')).toBeTruthy();
+    expect(screen.queryByText('气化炉温度')).toBeNull();
+    fireEvent.click(taskLink('场景实例'));
+    await waitFor(() => expect(location).toBe('?tab=scenes&scene=S0021'));
+    expect(await screen.findByRole('heading', { name: 'S0021 文丘里洗涤器 A' })).toBeTruthy();
+  }, 30000);
+
+  it('restores the selection after the versions tab drops it from the address bar', async () => {
+    const server = startServer();
+    open(server, '?tab=scenes&scene=S0021');
+    await screen.findByRole('heading', { name: 'S0021 文丘里洗涤器 A' });
+    fireEvent.click(taskLink('版本'));
+    await screen.findByRole('table', { name: '已发布版本' });
+    expect(location).toBe('?tab=versions');
+    fireEvent.click(taskLink('场景实例'));
+    await waitFor(() => expect(location).toBe('?tab=scenes&scene=S0021'));
+    expect(await screen.findByRole('heading', { name: 'S0021 文丘里洗涤器 A' })).toBeTruthy();
+  }, 30000);
+
+  it('reads a scene that left the tree as an empty selection', async () => {
+    const server = startServer();
+    open(server, '?tab=scenes&scene=S0099');
+    expect(await screen.findByText('未找到所选场景')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /S0019|S0021/ })).toBeNull();
+  }, 30000);
+
+  it('drops the remembered selection when the point list resets to all scenes', async () => {
+    const server = startServer({ draft: { draftId: 'draft-9', bindings: withService(planDraft.bindings!, 'S0021', true) } });
+    open(server, '?tab=points&scene=S0021');
+    expect(await screen.findByText('洗涤器差压')).toBeTruthy();
+    expect(screen.queryByText('气化炉温度')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+    await waitFor(() => expect(location).toBe('?tab=points'));
+    expect(await screen.findByText('气化炉温度')).toBeTruthy();
+    fireEvent.click(taskLink('场景实例'));
+    await screen.findByRole('tree');
+    expect(location).toBe('?tab=scenes');
+    fireEvent.click(taskLink('参数与点位'));
+    await screen.findByText('气化炉温度');
+    expect(location).toBe('?tab=points');
   }, 30000);
 });

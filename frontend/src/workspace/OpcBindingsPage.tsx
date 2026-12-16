@@ -10,6 +10,7 @@ import { screenPath } from '../workspace/screenNavigation';
 import { ConfigurationProvider, useConfiguration } from './configuration/ConfigurationContext';
 import { cockpitConfigurationLabels } from '@designer-common/federation/earlyWarningNavigation';
 import { defaultConfigTab, parseConfigTab } from './configuration/configurationModel';
+import { rememberedScene, rememberScene } from './configuration/sceneMemory';
 import { DiscardDialog } from './configuration/SceneInstanceDrawer';
 import { ScenesTab } from './configuration/ScenesTab';
 import { PointsTab } from './configuration/PointsTab';
@@ -89,6 +90,17 @@ function ConfigurationPage({ screenId, screenName, cockpitHref, onBack }: Screen
   useEffect(() => {
     if (!requested && status !== 'loading') updateParams((next) => next.set('tab', tab), { replace: true });
   }, [requested, status, tab, updateParams]);
+
+  // The workspace navigation clears page state between tabs. The last explicit
+  // scene selection bridges the two tabs that own a middle scene tree, the way
+  // the Equipment asset tree remembers its selection across its views.
+  const sceneParam = params.get('scene');
+  useEffect(() => {
+    if (sceneParam) { rememberScene(screenId, sceneParam); return; }
+    if (tab !== 'scenes' && tab !== 'points') return;
+    const remembered = rememberedScene(screenId);
+    if (remembered) updateParams((next) => next.set('scene', remembered), { replace: true });
+  }, [screenId, tab, sceneParam, updateParams]);
 
   function leave() {
     if (onBack) {

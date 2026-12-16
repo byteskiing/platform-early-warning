@@ -16,6 +16,7 @@ import { AddInstanceDrawer } from './SceneInstanceDrawer';
 import { SceneInstanceDetail, SceneInstanceHeader, sceneRows, sceneStateDisplay, type SceneRow } from './SceneInstanceDetail';
 import { SceneTreePane } from './SceneTreePane';
 import { PlanScopeDialog } from './PlanScopeDialog';
+import { rememberScene } from './sceneMemory';
 
 export function ScenesTab({ onDirtyChange, requestAction }: {
   onDirtyChange: (dirty: boolean) => void;
@@ -23,7 +24,7 @@ export function ScenesTab({ onDirtyChange, requestAction }: {
 }) {
   const theme = useTheme();
   const configuration = useConfiguration();
-  const { planMode, bindings, types, sceneTypesQuery, tree, updateParams } = configuration;
+  const { screenId, planMode, bindings, types, sceneTypesQuery, tree, updateParams } = configuration;
   const [params] = useSearchParams();
   const points = usePointRequirements('draft');
   const [removing, setRemoving] = useState<{ row: SceneRow; draftId: string | undefined; parentKey?: string | null } | null>(null);
@@ -37,7 +38,9 @@ export function ScenesTab({ onDirtyChange, requestAction }: {
     : undefined), [planMode, tree, bindings, types]);
 
   const requested = params.get('scene') || undefined;
-  const selectedKey = (requested && tree.byKey.has(requested) ? requested : tree.nodes[0]?.entry.sceneKey) ?? '';
+  // A requested scene that left the tree stays selected and reads as empty; only
+  // a missing selection falls back to the first instance.
+  const selectedKey = requested ?? tree.nodes[0]?.entry.sceneKey ?? '';
   const selectedRow = selectedKey ? rowsByKey.get(selectedKey) : undefined;
   const adding = planMode && params.get('add') === '1';
   const planning = planMode && params.get('plan') === '1';
@@ -185,7 +188,7 @@ export function ScenesTab({ onDirtyChange, requestAction }: {
               onSelectChild={selectScene}
             />
           ) : (
-            <ConfigurationEmpty>当前驾驶舱暂无场景</ConfigurationEmpty>
+            <ConfigurationEmpty>{rows.length ? '未找到所选场景' : '当前驾驶舱暂无场景'}</ConfigurationEmpty>
           )}
         </PlatformWorkspacePanels>
       </Box>
@@ -208,6 +211,7 @@ export function ScenesTab({ onDirtyChange, requestAction }: {
           const removedKey = removing?.row.key;
           setRemoving(null);
           if (removedKey && removedKey === selectedKey) {
+            if (!parentKey) rememberScene(screenId, null);
             updateParams((next) => {
               if (parentKey) next.set('scene', parentKey);
               else next.delete('scene');
