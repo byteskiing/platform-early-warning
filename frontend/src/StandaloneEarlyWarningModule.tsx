@@ -19,7 +19,7 @@ const cockpitTheme = createTheme({
   },
   shape: { borderRadius: 10 },
   typography: {
-    fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
+    fontFamily: 'Inter, "Noto Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif',
     button: { textTransform: 'none' },
   },
 });

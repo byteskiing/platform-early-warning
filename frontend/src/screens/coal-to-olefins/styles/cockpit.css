@@ -26,7 +26,8 @@
   overflow: hidden;
   background: var(--ew-bg);
   color: var(--ew-text);
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--ew-font-sans);
+  font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
   line-height: 1.5;
   box-sizing: border-box;
@@ -141,7 +142,9 @@
   align-items: center;
   color: #7d99a7;
   font-size: 12px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .top-summary span {
@@ -198,7 +201,8 @@
   place-items: center;
   background: var(--ew-amber);
   color: #ffffff;
-  font: normal 11px sans-serif;
+  font: 600 11px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .ew-cockpit-root .operator {
@@ -691,7 +695,9 @@
 
 .ew-cockpit-root .factory-hazard-row > strong {
   color: var(--ew-muted);
-  font: 500 12px ui-monospace, monospace;
+  font: 500 12px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .factory-hazard-row > span {
@@ -721,7 +727,9 @@
 
 .ew-cockpit-root .factory-hazard-row > time {
   color: var(--ew-muted);
-  font: 9px ui-monospace, monospace;
+  font: 9px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .risk-dot {
@@ -975,12 +983,16 @@
   display: flex;
   align-items: baseline;
   gap: 4px;
-  font: 500 28px/1 ui-monospace, monospace;
+  font: 600 28px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
+  letter-spacing: -0.01em;
 }
 
 .ew-cockpit-root .process-primary-value strong small {
   color: var(--ew-muted);
-  font-size: 12px;
+  font: 400 12px/1 var(--ew-font-sans);
+  letter-spacing: normal;
 }
 
 .ew-cockpit-root .process-primary-value > em {
@@ -1000,7 +1012,9 @@
 }
 
 .ew-cockpit-root .process-primary-foot b {
-  font-family: ui-monospace, monospace;
+  font-family: var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   color: var(--ew-cyan);
 }
 
@@ -1131,14 +1145,18 @@
 }
 
 .ew-cockpit-root .unit-parameter-row > strong {
+  display: inline-flex;
+  align-items: baseline;
   color: var(--ew-text);
-  font: 500 16px ui-monospace, monospace;
+  font: 500 16px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .unit-parameter-row > strong small {
-  margin-left: 3px;
+  margin-left: 4px;
   color: var(--ew-muted);
-  font: 11px sans-serif;
+  font: 400 11px/1 var(--ew-font-sans);
 }
 
 .ew-cockpit-root .unit-parameter-row > em {
@@ -1279,7 +1297,9 @@
   justify-content: space-between;
   margin-top: 6px;
   color: var(--ew-muted);
-  font: 10px ui-monospace, monospace;
+  font: 10px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .ring-progress {
@@ -1334,10 +1354,17 @@
 .ew-cockpit-root .ring-progress-center strong {
   display: flex;
   align-items: baseline;
-  font: 500 20px/1.1 ui-monospace, monospace;
+  font: 600 20px/1.1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
-.ew-cockpit-root .ring-progress-center strong small,
+.ew-cockpit-root .ring-progress-center strong small {
+  margin-left: 2px;
+  color: var(--ew-muted);
+  font: 400 11px/1 var(--ew-font-sans);
+}
+
 .ew-cockpit-root .ring-progress-center span {
   color: var(--ew-muted);
   font-size: 11px;
@@ -1405,12 +1432,15 @@
 .ew-cockpit-root .needle-gauge-center strong {
   display: flex;
   align-items: baseline;
-  font: 500 15px/1 ui-monospace, monospace;
+  font: 600 15px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .needle-gauge-center strong small {
+  margin-left: 2px;
   color: var(--ew-muted);
-  font-size: 11px;
+  font: 400 11px/1 var(--ew-font-sans);
 }
 
 /* Center Twin Stage (opaque dark overlays over WebGL) */
@@ -1477,7 +1507,9 @@
   inset-block-end: 10px;
   color: var(--ew-text);
   opacity: 0.75;
-  font: 11px/1 ui-monospace, monospace;
+  font: 11px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   text-shadow: 0 1px 2px var(--ew-surface-inset);
   pointer-events: none;
 }
@@ -1504,7 +1536,7 @@
 
 .ew-cockpit-root .layer-heading span {
   color: var(--ew-text);
-  font: 600 12px ui-monospace, monospace;
+  font: 600 12px var(--ew-font-sans);
 }
 
 .ew-cockpit-root .layer-back {
@@ -1594,7 +1626,9 @@
 
 .ew-cockpit-root .layer-section-toggle em {
   font-style: normal;
-  font: 600 11px ui-monospace, monospace;
+  font: 600 11px var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   letter-spacing: 0.08em;
 }
 
@@ -1735,7 +1769,9 @@
 }
 
 .ew-cockpit-root .unit-name b {
-  font: 500 13px ui-monospace, monospace;
+  font: 500 13px var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   color: var(--ew-amber);
 }
 
@@ -1878,7 +1914,7 @@
   top: 5px;
   right: 7px;
   color: var(--ew-green);
-  font: normal 10px sans-serif;
+  font: 400 10px var(--ew-font-sans);
 }
 
 .ew-cockpit-root .map-node.warning em,
@@ -2185,7 +2221,9 @@
   display: flex;
   gap: 4px;
   align-items: baseline;
-  font-family: ui-monospace, monospace;
+  font-family: var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .equip-tag-val strong {
@@ -2194,7 +2232,7 @@
 }
 
 .ew-cockpit-root .equip-tag-val small {
-  font-size: 11px;
+  font: 400 11px/1 var(--ew-font-sans);
   color: var(--ew-muted);
 }
 
@@ -2474,7 +2512,8 @@
   border-radius: 50%;
   color: var(--ew-cyan);
   background: rgba(50, 200, 237, 0.08);
-  font: normal 9px ui-monospace, monospace;
+  font: 500 9px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums;
   animation: ew-step-pulse 3.2s ease-in-out infinite;
 }
 
@@ -2543,7 +2582,8 @@
   display: flex;
   justify-content: space-between;
   padding: 1px 4px 7px;
-  font: 10px ui-monospace, monospace;
+  font: 10px var(--ew-font-sans);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.12em;
   color: var(--ew-muted);
 }
@@ -2640,7 +2680,9 @@
 }
 
 .ew-cockpit-root .ew-agent-elapsed {
-  font: 12px ui-monospace, monospace;
+  font: 12px var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   color: var(--ew-muted);
 }
 
@@ -2765,7 +2807,9 @@
 
 .ew-cockpit-root .safety-duration-value strong {
   color: var(--ew-green);
-  font: 500 30px/1 ui-monospace, monospace;
+  font: 600 30px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
   text-shadow: 0 0 12px rgba(22, 199, 165, 0.32);
 }
 

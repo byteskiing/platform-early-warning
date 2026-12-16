@@ -82,7 +82,7 @@ export function LeftOperationsPanel({
         </div>
         <div className="ew-panel factory-load-primary">
           <RingProgress value={load.value} className="factory-load-ring">
-            <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
+            <strong><RollingNumber value={load.display} />{load.unit && <small>{load.unit}</small>}</strong>
             <span>实时负荷</span>
           </RingProgress>
           {load.value === null && <p role="status" className="factory-load-status">{load.status}</p>}
@@ -104,7 +104,7 @@ export function LeftOperationsPanel({
           </div>
           <div className="ew-inset factory-health-summary">
             <NeedleGauge value={health.value} threshold={FACTORY_HEALTH_NORMAL_THRESHOLD} className="factory-health-gauge">
-              <strong><RollingNumber value={health.display} /><small>{health.unit}</small></strong>
+              <strong><RollingNumber value={health.display} />{health.unit && <small>{health.unit}</small>}</strong>
             </NeedleGauge>
             <div className={`factory-health-summary-copy ${isHealthLow ? 'is-warning' : health.value === null ? 'is-fault' : ''}`}>
               <b>{healthStatusText}</b>
@@ -165,7 +165,7 @@ export function LeftOperationsPanel({
           </StatusPill>
         </div>
         <div className="process-primary-value">
-          <strong><RollingNumber value={primary.display} /><small>{primary.unit}</small></strong>
+          <strong><RollingNumber value={primary.display} />{primary.unit && <small>{primary.unit}</small>}</strong>
         </div>
         <div className="process-primary-foot">
           <span>预测 <b>{forecast.value !== null ? forecast.display : '—'}{forecast.unit ?? ''}</b></span>
@@ -204,7 +204,7 @@ export function LeftOperationsPanel({
             return (
               <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={cardId} data-testid={cardId}>
                 <span>{title}{reading.mock && ' · 演示'}</span>
-                <strong>{reading.display}<small>{reading.unit}</small></strong>
+                <strong>{reading.display}{reading.unit && <small>{reading.unit}</small>}</strong>
                 <em>{reading.value === null ? reading.status : band ?? reading.status}</em>
                 {band && reading.value !== null && (
                   <div className="unit-parameter-bar">
