@@ -127,12 +127,14 @@ export function disposeTwinResources(
   plantHighlight: PlantHighlightManager,
   plant: PlantSubScene | null,
   unit: UnitSubScene | null,
+  envTarget?: THREE.WebGLRenderTarget | null,
 ): void {
   if (renderer) {
     renderer.domElement.parentNode?.removeChild(renderer.domElement);
   }
   controls?.dispose();
   plantHighlight.dispose();
+  envTarget?.dispose();
   if (plant) {
     disposeObject3D(plant.scene);
     plant.dispose();

@@ -37,14 +37,14 @@ export function PlantOperationsPanel({
       <div className="ew-panel plant-operation-summary">
         <div>
           <span>当前装置负荷 {load.mock && '· 演示'}</span>
-          <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
+          <strong><RollingNumber value={load.display} />{load.unit && <small>{load.unit}</small>}</strong>
         </div>
         <span>{load.status}</span>
         {load.value !== null && <div className="plant-load-track"><i style={{ width: `${Math.min(100, load.value)}%` }} /></div>}
       </div>
       <div className="ew-panel plant-health-panel">
         <div><span>当前装置健康指数 {health.mock && '· 演示'}</span><span>{health.status}</span></div>
-        <strong><RollingNumber value={health.display} /><small>{health.unit}</small></strong>
+        <strong><RollingNumber value={health.display} />{health.unit && <small>{health.unit}</small>}</strong>
         {health.value !== null && <div className="plant-health-track"><i style={{ width: `${Math.min(100, health.value)}%` }} /></div>}
       </div>
       <div className="ew-panel plant-unit-health-panel">
@@ -71,7 +71,7 @@ export function PlantOperationsPanel({
           return (
             <div className={`plant-operation-row ${reading.value === null ? 'is-fault' : ''}`} key={id} data-testid={id} title={reading.status}>
               <span>{reading.label ?? label}{reading.mock && ' · 演示'}</span>
-              <strong>{reading.display}<small>{reading.unit}</small></strong>
+              <strong>{reading.display}{reading.unit && <small>{reading.unit}</small>}</strong>
             </div>
           );
         })}

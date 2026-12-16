@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GasificationUnitId } from '../../../../contracts/scene-controller.contract';
 import { grp } from '../core/geometryHelpers';
+import { applyStudioLighting } from '../core/sceneLighting';
 import {
   MaterialVariantCache,
   PlantFlowMaterials,
@@ -135,25 +136,13 @@ export function resolvePlantEquipFromAncestors(names: string[]): 'R1201' | 'T130
 
 export function buildPlantSubScene(): PlantSubScene {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x29323d, 650, 1500);
-  scene.add(new THREE.HemisphereLight(0xe4e9ef, 0x777b81, 1.05));
-  // The reference uses 1.5 on Three.js r128, which scaled directional lights by PI.
-  const sun = new THREE.DirectionalLight(0xf0f4fa, 4.6);
-  sun.position.set(-180, 260, 60);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 40;
-  sun.shadow.camera.far = 720;
-  sun.shadow.camera.left = -240;
-  sun.shadow.camera.right = 240;
-  sun.shadow.camera.top = 190;
-  sun.shadow.camera.bottom = -190;
-  sun.shadow.bias = -0.0006;
-  scene.add(sun);
-
-  const fill = new THREE.DirectionalLight(0xaab3bf, 0.55);
-  fill.position.set(200, 120, -160);
-  scene.add(fill);
+  applyStudioLighting(scene, {
+    fogNear: 1100,
+    fogFar: 2400,
+    sunPos: [-180, 260, 60],
+    sunShadowBounds: { near: 40, far: 720, left: -240, right: 240, top: 190, bottom: -190 },
+    fillPos: [200, 140, -160],
+  });
 
   const { mat, flow, allMaterials } = createPlantMaterials();
   const { padsGrp, groundGrp, railGrp } = buildPlantGroundAndPads(scene, mat);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GasificationUnitId } from '../../../../../contracts/scene-controller.contract';
 import { V, grp } from '../../core/geometryHelpers';
+import { applyStudioLighting } from '../../core/sceneLighting';
 import { MergeStats, mergeUnitStaticMeshes } from '../../core/mergeOptimizer';
 import { buildCoalFlashShiftWater } from './coalFlashShiftWater';
 import { buildGasificationAuxSystems } from './gasificationAuxSystems';
@@ -165,25 +166,13 @@ export function resolveUnitPickInfo(
 
 export function buildUnitSubScene(): UnitSubScene {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x29323d, 260, 560);
-
-  scene.add(new THREE.HemisphereLight(0xe4e9ef, 0x777b81, 1.05));
-  const sun = new THREE.DirectionalLight(0xf0f4fa, 4);
-  sun.position.set(-52, 80, 48);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 260;
-  sun.shadow.camera.left = -85;
-  sun.shadow.camera.right = 85;
-  sun.shadow.camera.top = 85;
-  sun.shadow.camera.bottom = -75;
-  sun.shadow.bias = -0.0006;
-  scene.add(sun);
-
-  const fill = new THREE.DirectionalLight(0xaab3bf, 0.6);
-  fill.position.set(60, 40, -50);
-  scene.add(fill);
+  applyStudioLighting(scene, {
+    fogNear: 420,
+    fogFar: 950,
+    sunPos: [-52, 80, 48],
+    sunShadowBounds: { near: 10, far: 260, left: -85, right: 85, top: 85, bottom: -75 },
+    fillPos: [60, 48, -50],
+  });
 
   const { mat, flow, textures, allMaterials } = createUnitMaterials();
   const dotTex = createDotTexture();

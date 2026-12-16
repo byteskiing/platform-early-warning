@@ -4,31 +4,17 @@ import type { EquipmentInspectionMode, GasificationUnitId, ITwinSceneController,
   SceneTelemetryStats, TwinFocusLevel, TwinSceneCallbacks } from '../../../contracts/scene-controller.contract';
 import { PlantHighlightManager } from './core/plantHighlight';
 import { UnitHighlightManager, applySceneEmphasis } from './core/sceneEmphasis';
+import { applySceneEnvironment } from './core/sceneLighting';
 import {
-  HOME_DIST,
-  HOME_TARGET,
-  UNIT_FRUSTUM,
-  applyCameraForFocus,
-  applyUnitCameraPreset,
-  createSceneCamerasAndControls,
-  createSceneRenderer,
-  nextIdleFrameDeadline,
-  stepPlantSceneFrame,
-  stepUnitSceneFrame,
-  warmUnitOverview,
+  HOME_DIST, HOME_TARGET, UNIT_FRUSTUM, applyCameraForFocus, applyUnitCameraPreset,
+  createSceneCamerasAndControls, createSceneRenderer, nextIdleFrameDeadline,
+  stepPlantSceneFrame, stepUnitSceneFrame, warmUnitOverview,
 } from './core/sceneLoopAndCameras';
 import { computeProjectedMarkers, equipmentAnchors } from './core/sceneMarkers';
 import { resolveSceneClick, resolveSceneHover } from './core/scenePicking';
-import {
-  applySubSceneVisibility, disposeTwinResources, readSceneStats, syncCamerasViewport,
-} from './core/sceneStateSync';
+import { applySubSceneVisibility, disposeTwinResources, readSceneStats, syncCamerasViewport } from './core/sceneStateSync';
 import { PlantSubScene, buildPlantSubScene } from './plant/plantZoneRegistry';
-import {
-  UNIT_CAMERA_PRESETS,
-  UnitCameraPreset,
-  UnitSubScene,
-  buildUnitSubScene,
-} from './units/gasification/gasificationPipesAndParticles';
+import { UNIT_CAMERA_PRESETS, UnitCameraPreset, UnitSubScene, buildUnitSubScene } from './units/gasification/gasificationPipesAndParticles';
 import { UNIT_ZONE_CAMERAS } from './units/gasification/unitZoneIsolation';
 
 export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinSceneController {
@@ -39,6 +25,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let unitCamera: THREE.OrthographicCamera | null = null;
   let plant: PlantSubScene | null = null;
   let unit: UnitSubScene | null = null;
+  let envTarget: THREE.WebGLRenderTarget | null = null;
   const plantHighlight = new PlantHighlightManager();
   const unitHighlight = new UnitHighlightManager();
 
@@ -301,6 +288,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
       plant = buildPlantSubScene();
       unit = buildUnitSubScene();
+      envTarget = applySceneEnvironment(renderer, plant.scene, unit.scene);
       controller.setFocus(focusLevel, selectedUnit);
       ensureLoop();
     },
@@ -430,7 +418,8 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       controls?.removeEventListener('start', onControlsStart);
       controls?.removeEventListener('end', onControlsEnd);
       unitHighlight.dispose();
-      disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
+      disposeTwinResources(renderer, controls, plantHighlight, plant, unit, envTarget);
+      envTarget = null;
       controls = null;
       plant = null;
       unit = null;

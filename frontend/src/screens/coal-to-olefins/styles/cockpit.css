@@ -15,6 +15,8 @@
   --ew-amber: #ff7a32;
   --ew-red: #e84c57;
   --ew-attention: #f1cf5a;
+  --ew-font-sans: Inter, "Noto Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --ew-font-mono: "Cascadia Mono", Consolas, "SF Mono", SFMono-Regular, Menlo, "Liberation Mono", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
 
   width: 100%;
   height: 100%;
@@ -426,6 +428,11 @@
 
 .ew-cockpit-root .ew-rolling-track {
   display: inline-flex;
+  align-items: baseline;
+}
+
+.ew-cockpit-root .ew-rolling-track > span {
+  line-height: 1.15em;
 }
 
 .ew-cockpit-root .ew-rolling-digit {
@@ -514,6 +521,7 @@
 .ew-cockpit-root .plant-operations {
   height: 100%;
   align-content: start;
+  font-family: var(--ew-font-sans);
 }
 
 .ew-cockpit-root .process-live {
@@ -754,14 +762,24 @@
 }
 
 .ew-cockpit-root .plant-operation-summary strong {
+  display: inline-flex;
+  align-items: baseline;
   color: var(--ew-text);
-  font: 500 28px/1 ui-monospace, monospace;
+  font: 600 28px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
+  letter-spacing: -0.01em;
 }
 
 .ew-cockpit-root .plant-operation-summary strong small {
-  margin-left: 3px;
+  margin-left: 4px;
   color: var(--ew-muted);
-  font: 12px sans-serif;
+  font: 400 12px/1 var(--ew-font-sans);
+  letter-spacing: normal;
+}
+
+.ew-cockpit-root .plant-operation-summary > span {
+  font-variant-numeric: tabular-nums;
 }
 
 .ew-cockpit-root .plant-load-track {
@@ -796,13 +814,17 @@
   display: flex;
   align-items: baseline;
   color: var(--ew-cyan);
-  font: 500 26px/1 ui-monospace, monospace;
+  font: 600 26px/1 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
+  letter-spacing: -0.01em;
 }
 
 .ew-cockpit-root .plant-health-panel > strong small {
-  margin-left: 3px;
+  margin-left: 4px;
   color: var(--ew-muted);
-  font: 11px sans-serif;
+  font: 400 11px/1 var(--ew-font-sans);
+  letter-spacing: normal;
 }
 
 .ew-cockpit-root .plant-health-track {
@@ -870,14 +892,18 @@
 }
 
 .ew-cockpit-root .plant-operation-row > strong {
+  display: inline-flex;
+  align-items: baseline;
   color: var(--ew-text);
-  font: 500 15px ui-monospace, monospace;
+  font: 500 15px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .plant-operation-row > strong small {
-  margin-left: 3px;
+  margin-left: 4px;
   color: var(--ew-muted);
-  font: 11px sans-serif;
+  font: 400 11px/1 var(--ew-font-sans);
 }
 
 .ew-cockpit-root .plant-operation-row.is-attention > strong {
@@ -1408,8 +1434,8 @@
   overflow: hidden;
   border-radius: 14px;
   background:
-    radial-gradient(ellipse at 50% 65% var(--stage-gradient-space), #3f4856 0%, #303945 36%, transparent 78%),
-    linear-gradient(180deg var(--stage-gradient-space), #07121d 4%, #18212c 42%, #27303b 100%);
+    radial-gradient(ellipse at 50% 60% var(--stage-gradient-space), #3c4d61 0%, #273444 45%, transparent 82%),
+    linear-gradient(180deg var(--stage-gradient-space), #0c1927 4%, #182534 48%, #222f3e 100%);
 }
 
 @supports (background: linear-gradient(in oklab, white, black)) {
@@ -1423,7 +1449,7 @@
   inset: 0;
   content: "";
   pointer-events: none;
-  box-shadow: inset 0 0 56px 14px rgb(5 13 22 / 55%);
+  box-shadow: inset 0 0 42px 8px rgb(5 13 22 / 26%);
 }
 
 .ew-cockpit-root .twin-webgl-host {
@@ -2626,7 +2652,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  font-family: var(--ew-font-sans);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ew-cockpit-root .plant-ov-tabs {
@@ -2677,7 +2705,9 @@
 
 .ew-cockpit-root .plant-ov-tab small {
   color: var(--tone);
-  font: 500 12px ui-monospace, monospace;
+  font: 500 12px/1.2 var(--ew-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
 }
 
 .ew-cockpit-root .plant-ov-active-hazards {
@@ -2819,6 +2849,7 @@
 .ew-cockpit-root .warning-head small {
   color: var(--ew-muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ew-cockpit-root .plant-ov-hazard p {

@@ -41,9 +41,9 @@ export function buildPlantGroundAndPads(
     return m;
   };
 
-  const baseTopMat = new THREE.MeshStandardMaterial({ color: 0x46515c, roughness: 0.95, metalness: 0.05 });
-  const baseSkirtMat = new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.95, metalness: 0.05 });
-  const baseRimMat = new THREE.MeshStandardMaterial({ color: 0x10161e, roughness: 0.95, metalness: 0.05 });
+  const baseTopMat = new THREE.MeshStandardMaterial({ color: 0x687482, roughness: 0.94, metalness: 0.02 });
+  const baseSkirtMat = new THREE.MeshStandardMaterial({ color: 0x323d4a, roughness: 0.94, metalness: 0.03 });
+  const baseRimMat = new THREE.MeshStandardMaterial({ color: 0x1e2630, roughness: 0.95, metalness: 0.03 });
   const outerMat = new THREE.ShadowMaterial({ opacity: 0.28, depthWrite: false, fog: false });
 
   const top = bmesh(new THREE.BoxGeometry(448, 2.5, 322), baseTopMat, 'GROUND-台座顶板');
