@@ -47,8 +47,8 @@ export function LeftOperationsPanel({
   points: KeyPointConfig[];
 }) {
   const { read, pointForCard, cards } = useRuntimeReadings(points);
-  const load = read(pointForCard('factory-total-load'));
-  const health = read(pointForCard('factory-health-index'));
+  const load = read(pointForCard('factory-total-load'), undefined, { showTime: false });
+  const health = read(pointForCard('factory-health-index'), undefined, { showTime: false });
   const witness = read(pointForCard('factory-witness-total'));
   const history = usePointHistory(level === 'factory' ? pointForCard('factory-total-load-trend') : undefined, '24h');
   const hazards = warnings.slice(0, 5);
@@ -69,16 +69,6 @@ export function LeftOperationsPanel({
           <div className="ew-icon-tile"><Factory size={16} /></div>
           <div className="ew-shell-header-text"><h3>工厂运行总览</h3></div>
         </div>
-        <div className="ew-panel factory-load-primary">
-          <RingProgress value={load.value} className="factory-load-ring">
-            <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
-            <span>实时负荷</span>
-          </RingProgress>
-          <div className="factory-load-primary-copy">
-            <span>工厂实时负荷 {load.mock && '· 演示'}</span>
-            <strong>{load.status}</strong>
-          </div>
-        </div>
         <div className="ew-panel chart-panel">
           <div className="factory-section-title"><span>工厂负荷趋势</span><small>近 24 h {history.source}</small></div>
           {history.values.length > 1
@@ -86,6 +76,13 @@ export function LeftOperationsPanel({
             : <p role="status">{history.status}</p>}
         </div>
         <div className="ew-panel factory-units-panel">
+          <div className="factory-section-title"><span>工厂实时负荷 {load.mock && '· 演示'}</span></div>
+          <div className="factory-health-summary">
+            <RingProgress value={load.value} className="factory-load-ring">
+              <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
+            </RingProgress>
+            <div className="factory-health-summary-copy"><b>{load.status}</b></div>
+          </div>
           <div className="factory-section-title"><span>工厂健康指数 {health.mock && '· 演示'}</span></div>
           <div className="factory-health-summary">
             <NeedleGauge value={health.value} className="factory-health-gauge">

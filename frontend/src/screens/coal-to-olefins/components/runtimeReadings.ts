@@ -26,7 +26,7 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
     return points.find((point) => pointIdentity(point.equipCode, point.pointKey) === key);
   }
 
-  function read(point?: KeyPointConfig, fractionDigits = point?.fractionDigits ?? 1) {
+  function read(point?: KeyPointConfig, fractionDigits = point?.fractionDigits ?? 1, options?: { showTime?: boolean }) {
     const health = point && point.bindingStatus === 'bound'
       ? resolve(point.tagId, point.serverId, point.source)
       : undefined;
@@ -34,7 +34,10 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
     const value = health?.isHealthy && typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
     const time = health?.tag?.sourceTimestamp;
     const status = health
-      ? [health.reason ?? (value === null ? '数值不可用' : ''), time ? new Date(time).toLocaleTimeString() : ''].filter(Boolean).join(' · ')
+      ? [
+          health.reason ?? (value === null ? '数值不可用' : ''),
+          options?.showTime !== false && time ? new Date(time).toLocaleTimeString() : '',
+        ].filter(Boolean).join(' · ')
       : bindingLabels[point?.bindingStatus ?? 'unavailable'] ?? '暂不可用';
     return {
       value,
