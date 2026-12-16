@@ -11,7 +11,6 @@ import type {
 import { useTwinViewport } from './useTwinViewport';
 import { EquipmentOpcDrawer } from './EquipmentOpcDrawer';
 import { ModelAgentMarkers, type MarkerProjectorFn } from './ModelAgentMarkers';
-import { GASIFICATION_UNITS } from '../units';
 import { Process2DMap } from './Process2DMap';
 import { QaFloatingPanel } from './QaFloatingPanel';
 import { StageConsoleOverlay } from './StageConsoleOverlay';
@@ -85,8 +84,6 @@ export function CenterTwinStage({
     projectorRef.current = fn;
   }, []);
 
-  const activeUnitName = GASIFICATION_UNITS.find((u) => u.id === selectedUnit)?.name ?? '气化';
-
   return (
     <section className="twin-panel">
       <div className="twin-stage" ref={stageRef}>
@@ -122,7 +119,6 @@ export function CenterTwinStage({
 
         <StageConsoleOverlay
           focusLevel={focusLevel}
-          activeUnitName={activeUnitName}
           onChangeLevel={onChangeLevel}
         />
 

@@ -100,7 +100,6 @@ describe('cockpit controls', () => {
       const markup = renderToStaticMarkup(
         <StageConsoleOverlay
           focusLevel={focusLevel}
-          activeUnitName="Gasification"
           onChangeLevel={() => {}}
         />,
       );
@@ -119,8 +118,10 @@ describe('cockpit controls', () => {
       expect(markup).not.toContain('装置地坪');
       expect(markup).not.toContain('流向粒子');
       expect(markup).not.toContain('预警环');
-      expect(markup.includes('>装置聚焦<')).toBe(focusLevel === 'factory');
-      expect(markup.includes('>气化装置<')).toBe(focusLevel !== 'factory');
+      expect(markup).toContain('>工厂总览<');
+      expect(markup).toContain('>气化装置<');
+      expect(markup).toContain('>气化单元<');
+      expect(markup).not.toContain('聚焦');
     },
   );
 });

@@ -2,13 +2,11 @@ import type { TwinFocusLevel } from '../../../contracts/scene-controller.contrac
 
 interface StageConsoleOverlayProps {
   focusLevel: TwinFocusLevel;
-  activeUnitName: string;
   onChangeLevel: (level: TwinFocusLevel) => void;
 }
 
 export function StageConsoleOverlay({
   focusLevel,
-  activeUnitName,
   onChangeLevel,
 }: StageConsoleOverlayProps) {
   return (
@@ -20,7 +18,7 @@ export function StageConsoleOverlay({
           className="layer-back"
           disabled={focusLevel === 'factory'}
           onClick={() => onChangeLevel(focusLevel === 'unit' ? 'plant' : 'factory')}
-          aria-label={focusLevel === 'unit' ? '返回装置总览' : '返回工厂总览'}
+          aria-label={focusLevel === 'unit' ? '返回气化装置' : '返回工厂总览'}
         >
           ← 返回
         </button>
@@ -42,7 +40,7 @@ export function StageConsoleOverlay({
           onClick={() => onChangeLevel('plant')}
         >
           <i />
-          {focusLevel === 'factory' ? '装置聚焦' : '气化装置'}
+          气化装置
         </button>
         <button
           type="button"
@@ -51,7 +49,7 @@ export function StageConsoleOverlay({
           onClick={() => onChangeLevel('unit')}
         >
           <i />
-          {focusLevel === 'unit' ? `${activeUnitName}单元` : '单元聚焦'}
+          气化单元
         </button>
       </div>
     </div>

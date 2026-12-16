@@ -43,7 +43,8 @@ test('all levels omit view buttons and each diagnosis shows one cause', async ({
     await expect(page.locator('.model-controls')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '复位当前视角' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '聚焦气化炉' })).toHaveCount(0);
-    await expect(page.getByTestId('level-plant')).toHaveText(level === 'factory' ? '装置聚焦' : '气化装置');
+    await expect(page.getByTestId('level-plant')).toHaveText('气化装置');
+    await expect(page.getByTestId('level-unit')).toHaveText('气化单元');
   }
   for (let attempt = 0; attempt < 2; attempt++) {
     await page.getByRole('button', { name: '启动诊断' }).click();
