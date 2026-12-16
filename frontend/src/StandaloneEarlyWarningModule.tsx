@@ -4,7 +4,7 @@ import { CircularProgress, ThemeProvider, createTheme } from '@mui/material';
 import './early-warning.css';
 
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
-const TwinSceneDebugPage = import.meta.env.EW_STANDALONE === 'true'
+const TwinSceneDebugPage = import.meta.env.DEV
   ? lazy(() => import('./pages/TwinSceneDebugPage'))
   : null;
 

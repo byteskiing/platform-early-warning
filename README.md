@@ -6,13 +6,11 @@
 
 平台工作区还提供[煤制烯烃 Dashboard 试点](../dashboard/docs/canvas-cockpit/README.md)。该入口的页面、导航、资产和测点由 Dashboard 维护。EW 提供 [TwinScene 独立调试与 MF2 入口](docs/05-platform-infra-and-module-integration.md#独立调试与嵌入三维)，以及[按看板查询隐患、历史和订阅变更](docs/06-data-source-inventory-and-platform-api-extension.md#dashboard-驾驶舱)的接口。只需调试模型时可直接打开独立调试页。
 
-Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW 屏继续按屏 ID 和生效版本运行，原列表、旧链接和跨屏隐患汇总仍可使用。下方独立演示适用于原 EW 屏。
+Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW 屏继续按屏 ID 和生效版本运行，原列表、旧链接和跨屏隐患汇总仍可使用。
 
-## 快速启动
+## 模拟数据服务
 
-在 Windows x64 上准备 Node.js 24、PowerShell 7 和支持 WebGL 的浏览器。只需克隆本仓库即可使用独立演示。
-
-**启动和停止脚本都会尝试结束占用 5199 和 8299 端口的进程树。** 确认两个端口空闲后，双击 `start-mock-demo.bat`。浏览器会打开[煤制烯烃驾驶舱](http://127.0.0.1:5199/early-warning/screens/coal-to-olefins)。结束时双击 `stop-mock-demo.bat`。离线依赖、平台内模拟和故障注入见 [Mock 使用手册](docs/manual/mock-data-user-guide.md)。
+在 IIS 部署或本地平台开发模式下，双击 `start-mock-server.bat` 启动本机 Mock Server（端口 `8299`），然后在平台页面“用户菜单 → 设置”切换到“模拟数据”（`?source=mock`）。结束时双击 `stop-mock-server.bat`。详见 [Mock 使用手册](docs/manual/mock-data-user-guide.md)。
 
 ## 文档导航
 
@@ -31,9 +29,7 @@ Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW �
 | 用途 | 命令 |
 | --- | --- |
 | 平台工作区类型检查 | `npm run typecheck` |
-| 独立克隆类型检查 | `npm run typecheck:standalone` |
 | 前端单元测试与 Mock Server 测试 | `npm test` |
-| [独立克隆回归测试](docs/manual/mock-data-user-guide.md#独立克隆回归测试) | `npm run test:standalone` |
 | 平台页面与集成测试 | `npm run test:platform` |
 | 平台工作区 Playwright 调试 | `npm run test:e2e` |
 | 构建 MF2 目录及独立 SPA | `npm run build` |

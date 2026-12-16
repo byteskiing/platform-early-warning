@@ -9,13 +9,10 @@
   },
   "scripts": {
     "dev": "rsbuild dev",
-    "dev:standalone": "rsbuild dev --config rsbuild.standalone.config.mjs",
     "build": "rsbuild build",
     "preview": "rsbuild preview",
     "typecheck": "tsc --noEmit",
-    "typecheck:standalone": "tsc --noEmit -p tsconfig.standalone.json",
     "test": "vitest run && npm --prefix ../mock-server test",
-    "test:standalone": "pwsh -NoProfile -ExecutionPolicy Bypass -File ../tests/standalone-mock-demo.tests.ps1",
     "test:platform": "vitest run --config vitest.platform.config.mts",
     "test:e2e": "playwright test"
   },

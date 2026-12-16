@@ -1,71 +1,71 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const manager = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  signinSilent: vi.fn(),
-  signinRedirect: vi.fn(),
-  signinRedirectCallback: vi.fn(),
-  signoutRedirect: vi.fn(),
-  removeUser: vi.fn(),
-}));
+type Listener = (state: typeof storeState) => void;
 
-vi.mock('oidc-client-ts', () => ({
-  UserManager: class { constructor() { return manager; } },
-  WebStorageStateStore: class {},
-}));
-vi.mock('@/providers/runtimeConfig', () => ({
-  isStandaloneMock: false,
-  getAuthConfig: () => ({ authority: 'https://localhost', clientId: 'platform-early-warning-spa' }),
+const listeners = new Set<Listener>();
+const storeState = {
+  accessToken: null as string | null,
+  user: null as { displayName?: string; username?: string; id?: string } | null,
+  initialize: vi.fn(),
+  startLogin: vi.fn(),
+  logout: vi.fn(),
+  handleUnauthorized: vi.fn(),
+};
+
+vi.mock('@shell-shared/stores/auth.store', () => ({
+  useAuthStore: {
+    getState: () => storeState,
+    subscribe: (listener: Listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  },
 }));
 
 describe('Early Warning platform session', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
+    listeners.clear();
+    storeState.accessToken = null;
+    storeState.user = null;
     vi.stubGlobal('window', {
-      location: new URL('http://localhost:5199/early-warning/?view=list'),
-      sessionStorage: {},
-      localStorage: {},
+      location: new URL('https://localhost/early-warning/screens/screen-1?list=view%3Dlist'),
     });
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('reports a recoverable session error when silent sign-in fails', async () => {
+  it('reports a recoverable session error when shared auth initialization leaves no token', async () => {
     const cause = new Error('login_required');
-    manager.getUser.mockResolvedValue(null);
-    manager.signinSilent.mockRejectedValue(cause);
+    storeState.initialize.mockRejectedValue(cause);
     const { requirePlatformAccessToken, PlatformSessionRequiredError } = await import('@/providers/platformSession');
+
     const attempt = requirePlatformAccessToken();
     await expect(attempt).rejects.toBeInstanceOf(PlatformSessionRequiredError);
     await expect(attempt).rejects.toHaveProperty('cause', cause);
-    expect(manager.signinRedirect).not.toHaveBeenCalled();
+    expect(storeState.startLogin).not.toHaveBeenCalled();
   });
 
-  it('restores the standalone detail path and directory return state after processing the callback once', async () => {
-    const destination = '/early-warning/screens/screen-1/opc-bindings?view=scenes&list=view%3Dlist';
-    vi.stubGlobal('window', { ...window, location: new URL(destination, window.location.origin) });
-    manager.signinRedirect.mockResolvedValue(undefined);
-    manager.signinRedirectCallback.mockResolvedValue({ state: { destination } });
-    const { startPlatformSignIn, finishPlatformSignIn } = await import('@/providers/platformSession');
+  it('delegates sign-in and sign-out to the shared platform auth store', async () => {
+    storeState.startLogin.mockResolvedValue(undefined);
+    storeState.logout.mockResolvedValue(undefined);
+    const { startPlatformSignIn, signOutPlatformSession } = await import('@/providers/platformSession');
+
     await startPlatformSignIn();
-    expect(manager.signinRedirect).toHaveBeenCalledWith({ state: { destination } });
-    await expect(Promise.all([finishPlatformSignIn(), finishPlatformSignIn()]))
-      .resolves.toEqual([destination, destination]);
-    expect(manager.signinRedirectCallback).toHaveBeenCalledOnce();
+    expect(storeState.startLogin).toHaveBeenCalledWith('/early-warning/screens/screen-1?list=view%3Dlist');
+
+    await signOutPlatformSession();
+    expect(storeState.logout).toHaveBeenCalledOnce();
   });
 
-  it('extracts profile info for active sessions and calls signoutRedirect on sign-out', async () => {
-    manager.getUser.mockResolvedValue({
-      access_token: 'tok-123',
-      expired: false,
-      profile: { name: '张三', preferred_username: 'zhangsan' },
-    });
-    manager.signoutRedirect.mockResolvedValue(undefined);
+  it('reads user identity and access token from the shared auth store and notifies subscribers', async () => {
+    storeState.accessToken = 'tok-123';
+    storeState.user = { displayName: '张三', username: 'zhangsan' };
     const {
       getCachedPlatformAccessToken,
       getPlatformSessionUser,
-      signOutPlatformSession,
+      subscribePlatformSession,
     } = await import('@/providers/platformSession');
 
     const user = await getPlatformSessionUser();
@@ -76,10 +76,27 @@ describe('Early Warning platform session', () => {
     });
     expect(getCachedPlatformAccessToken()).toBe('tok-123');
 
-    await signOutPlatformSession();
-    expect(getCachedPlatformAccessToken()).toBeNull();
-    expect(manager.signoutRedirect).toHaveBeenCalledWith({
-      post_logout_redirect_uri: 'http://localhost:5199/early-warning/',
-    });
+    const onChange = vi.fn();
+    const unsubscribe = subscribePlatformSession(onChange);
+    storeState.accessToken = null;
+    storeState.user = null;
+    listeners.forEach((listener) => listener(storeState));
+
+    expect(onChange).toHaveBeenCalledWith(null);
+    unsubscribe();
+  });
+
+  it('attaches bearer token in platformFetch and triggers shared unauthorized recovery on 401', async () => {
+    storeState.accessToken = 'tok-401';
+    storeState.handleUnauthorized.mockResolvedValue(undefined);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { platformFetch } = await import('@/providers/platformSession');
+
+    const response = await platformFetch('https://localhost/api/v1/early-warning/screens');
+    expect(response.status).toBe(401);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer tok-401');
+    expect(storeState.handleUnauthorized).toHaveBeenCalledOnce();
   });
 });

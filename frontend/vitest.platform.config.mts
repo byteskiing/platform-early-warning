@@ -38,6 +38,7 @@ export default defineConfig({
       { find: /^@mui\/icons-material\/(.*)$/, replacement: `${path.resolve(rootNodeModules, '@mui/icons-material')}/$1` },
       { find: /^@mui\/system$/, replacement: path.resolve(rootNodeModules, '@mui/system') },
       { find: /^@designer-common\//, replacement: `${path.resolve(import.meta.dirname, '../../designer-common/src').replace(/\\/g, '/')}/` },
+      { find: /^@shell-shared\//, replacement: `${path.resolve(import.meta.dirname, '../../shell/src/shared').replace(/\\/g, '/')}/` },
       { find: /^@\//, replacement: `${path.resolve(import.meta.dirname, 'src').replace(/\\/g, '/')}/` },
     ],
   },

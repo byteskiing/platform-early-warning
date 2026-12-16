@@ -22,6 +22,7 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
     resolveCliPort: true,
     prodAssetPrefix: 'auto',
     htmlProdPublicPath: './',
+    replaceShellSharedAlias: true,
     federation: {
       name: 'earlyWarning',
       exposes: {
@@ -34,9 +35,9 @@ export default createPlatformRsbuildConfig(({ isDev, gatewayUrl }) => {
       ...createWorkspaceSingletonAliases(WORKSPACE_ROOT),
       '@': path.resolve(__dirname, 'src'),
       '@designer-common': path.resolve(__dirname, '../../designer-common/src'),
+      '@shell-shared': path.resolve(__dirname, '../../shell/src/shared'),
     },
     defineEnv: {
-      EW_STANDALONE: 'false',
       API_GATEWAY_URL: isDev ? '' : (process.env.API_GATEWAY_URL || ''),
       AUTH_AUTHORITY: process.env.AUTH_AUTHORITY || (isDev ? gatewayUrl : ''),
       SHELL_ORIGIN: process.env.SHELL_ORIGIN || (isDev ? gatewayUrl : ''),

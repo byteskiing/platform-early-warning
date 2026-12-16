@@ -13,7 +13,8 @@
     "isolatedModules": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@designer-common/*": ["../../designer-common/src/*"]
+      "@designer-common/*": ["../../designer-common/src/*"],
+      "@shell-shared/*": ["../../shell/src/shared/*"]
     }
   },
   "include": ["src"]

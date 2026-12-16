@@ -6,7 +6,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'mock-dependency-check.ps1')
 . (Join-Path $PSScriptRoot 'mock-port.ps1')
 $stateDir = Join-Path $PSScriptRoot 'logs\mock-server'
 $stateFile = Join-Path $stateDir 'process.json'
@@ -64,7 +63,15 @@ try {
 
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     $serverDir = Join-Path $PSScriptRoot 'mock-server'
-    Install-MissingMockDependencies -Root $PSScriptRoot -Projects @('mock-server')
+    if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'node_modules\ws'))) {
+        Push-Location $serverDir
+        try {
+            & npm.cmd ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install mock-server dependencies (exit code $LASTEXITCODE)." }
+        } finally {
+            Pop-Location
+        }
+    }
 
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     $env:EARLY_WARNING_MOCK_PORT = "$Port"

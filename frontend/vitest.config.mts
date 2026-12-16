@@ -12,6 +12,8 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      { find: /^@designer-common\//, replacement: `${path.resolve(import.meta.dirname, '../../designer-common/src').replace(/\\/g, '/')}/` },
+      { find: /^@shell-shared\//, replacement: `${path.resolve(import.meta.dirname, '../../shell/src/shared').replace(/\\/g, '/')}/` },
       { find: /^@\//, replacement: `${path.resolve(import.meta.dirname, 'src')}/` },
     ],
   },

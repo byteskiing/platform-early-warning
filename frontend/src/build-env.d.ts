@@ -2,7 +2,6 @@ interface ImportMetaEnv {
   readonly DEV: boolean;
   readonly PROD: boolean;
   readonly MODE: string;
-  readonly EW_STANDALONE?: 'true' | 'false';
   readonly AUTH_AUTHORITY?: string;
   readonly API_GATEWAY_URL?: string;
   readonly SHELL_ORIGIN?: string;

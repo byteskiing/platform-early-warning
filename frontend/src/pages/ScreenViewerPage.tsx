@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Box, Button, CircularProgress } from '@mui/material';
 import { ArrowBackOutlined } from '@mui/icons-material';
 import { DataSourceUserMenu } from '../components/DataSourceUserMenu';
@@ -7,7 +7,7 @@ import { compositeDataProvider } from '../providers/compositeDataProvider';
 import { useScreenRuntime } from '../providers/screenRuntime';
 import { useEarlyWarningStore } from '../stores/earlyWarningStore';
 import { listScreenTemplates } from '../screens/registry';
-import { isMockMode, isStandaloneMock } from '../providers/runtimeConfig';
+import { isMockMode } from '../providers/runtimeConfig';
 import { startPlatformSignIn } from '../providers/platformSession';
 import { shellScreenListUrl, resolveScreenRoute, switchedScreenUrl } from '../workspace/screenNavigation';
 
@@ -21,7 +21,6 @@ const CockpitScreen = lazy(() => import('../screens/coal-to-olefins/CoalToOlefin
  */
 export default function ScreenViewerPage() {
   const { screenId = 'coal-to-olefins' } = useParams<{ screenId: string }>();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const listSearch = params.get('list') ?? '';
   const switchSource = (templateKey: string) => {
@@ -34,9 +33,8 @@ export default function ScreenViewerPage() {
     }
   };
   const handleBack = useCallback(() => {
-    if (isStandaloneMock) navigate('/early-warning');
-    else window.location.replace(shellScreenListUrl(new URLSearchParams(listSearch)));
-  }, [listSearch, navigate]);
+    window.location.replace(shellScreenListUrl(new URLSearchParams(listSearch)));
+  }, [listSearch]);
   const [signInFailed, setSignInFailed] = useState(false);
 
   const screens = useEarlyWarningStore((state) => state.screens);
@@ -67,12 +65,16 @@ export default function ScreenViewerPage() {
   const runtime = useScreenRuntime(pendingScreen ? null : screen);
 
   if (pendingScreen || runtime.status === 'loading') {
-    return <div className="ew-route-state ew-cockpit-host"><CircularProgress size={28} aria-label="正在加载驾驶舱配置" /></div>;
+    return (
+      <div className="ew-route-state ew-cockpit-host">
+        <CircularProgress size={28} aria-label="正在加载驾驶舱配置" />
+      </div>
+    );
   }
   if (runtime.status === 'unavailable') {
     return (
       <div className="ew-route-state ew-cockpit-host" role="status">
-        {!isStandaloneMock && <DataSourceUserMenu onSwitchSource={() => switchSource('coal-to-olefins')} />}
+        <DataSourceUserMenu onSwitchSource={() => switchSource('coal-to-olefins')} />
         <h1>{runtime.error ?? '无法读取驾驶舱运行配置'}</h1>
         {runtime.signInRequired && (
           <Button onClick={() => void startPlatformSignIn().catch(() => setSignInFailed(true))}>
@@ -119,7 +121,7 @@ export default function ScreenViewerPage() {
           screenName={'name' in screen ? screen.name : undefined}
           runtime={runtime}
           onBack={handleBack}
-          onSwitchSource={isStandaloneMock ? undefined : () => switchSource(screen.templateKey ?? 'coal-to-olefins')}
+          onSwitchSource={() => switchSource(screen.templateKey ?? 'coal-to-olefins')}
         />
       </Suspense>
     </Box>
