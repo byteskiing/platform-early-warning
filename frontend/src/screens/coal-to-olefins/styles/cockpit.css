@@ -284,13 +284,24 @@
 .ew-cockpit-root .ew-shell {
   width: 100%;
   border-radius: 22px;
-  background: var(--ew-surface);
+  border: 1px solid rgba(104, 180, 224, 0.2);
+  background: linear-gradient(180deg, rgba(16, 40, 60, 0.92) 0%, rgba(10, 28, 44, 0.96) 100%);
+  box-shadow:
+    0 12px 32px rgba(2, 10, 18, 0.55),
+    0 0 24px rgba(38, 128, 184, 0.14),
+    inset 0 1px 0 rgba(168, 224, 255, 0.12),
+    inset 0 0 22px rgba(28, 96, 146, 0.14);
   padding: 6px;
 }
 
 .ew-cockpit-root .ew-panel {
   border-radius: 16px;
-  background: var(--ew-surface-inset);
+  border: 1px solid rgba(112, 184, 224, 0.12);
+  background: linear-gradient(180deg, rgba(12, 31, 48, 0.92) 0%, rgba(8, 23, 36, 0.96) 100%);
+  box-shadow:
+    0 6px 18px rgba(2, 9, 17, 0.32),
+    inset 0 1px 0 rgba(160, 218, 255, 0.08),
+    inset 0 0 18px rgba(22, 76, 118, 0.14);
 }
 
 .ew-cockpit-root .ew-inset {
@@ -1449,7 +1460,13 @@
   min-height: 0;
   padding: 6px;
   border-radius: 18px;
-  background: var(--ew-surface);
+  border: 1px solid rgba(104, 180, 224, 0.2);
+  background: linear-gradient(180deg, rgba(16, 40, 60, 0.92) 0%, rgba(10, 28, 44, 0.96) 100%);
+  box-shadow:
+    0 12px 34px rgba(2, 10, 18, 0.58),
+    0 0 26px rgba(38, 128, 184, 0.15),
+    inset 0 1px 0 rgba(168, 224, 255, 0.12),
+    inset 0 0 22px rgba(28, 96, 146, 0.14);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1463,9 +1480,10 @@
   min-height: 0;
   overflow: hidden;
   border-radius: 14px;
+  border: 1px solid rgba(105, 180, 224, 0.14);
   background:
-    radial-gradient(ellipse at 50% 60% var(--stage-gradient-space), #3c4d61 0%, #273444 45%, transparent 82%),
-    linear-gradient(180deg var(--stage-gradient-space), #0c1927 4%, #182534 48%, #222f3e 100%);
+    radial-gradient(ellipse at 50% 62% var(--stage-gradient-space), #3b4654 0%, #27323e 42%, transparent 80%),
+    linear-gradient(180deg var(--stage-gradient-space), #08131f 4%, #17222e 45%, #25303c 100%);
 }
 
 @supports (background: linear-gradient(in oklab, white, black)) {
@@ -1479,7 +1497,10 @@
   inset: 0;
   content: "";
   pointer-events: none;
-  box-shadow: inset 0 0 42px 8px rgb(5 13 22 / 26%);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 72px 22px rgb(4 12 20 / 68%),
+    inset 0 0 18px 2px rgb(5 15 26 / 44%);
 }
 
 .ew-cockpit-root .twin-webgl-host {
@@ -1521,10 +1542,13 @@
   left: 12px;
   width: 140px;
   padding: 8px;
-  border: 1px solid var(--ew-line);
+  border: 1px solid rgba(110, 190, 235, 0.22);
   border-radius: 12px;
-  background: rgba(13, 35, 53, 0.94);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+  background: rgba(10, 28, 44, 0.78);
+  box-shadow:
+    0 10px 28px rgba(2, 10, 20, 0.48),
+    0 0 18px rgba(50, 165, 220, 0.14),
+    inset 0 1px 0 rgba(170, 228, 255, 0.14);
 }
 
 .ew-cockpit-root .layer-heading {

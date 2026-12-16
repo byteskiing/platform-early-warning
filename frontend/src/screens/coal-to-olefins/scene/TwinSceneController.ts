@@ -4,7 +4,6 @@ import type { EquipmentInspectionMode, GasificationUnitId, ITwinSceneController,
   SceneTelemetryStats, TwinFocusLevel, TwinSceneCallbacks } from '../../../contracts/scene-controller.contract';
 import { PlantHighlightManager } from './core/plantHighlight';
 import { UnitHighlightManager, applySceneEmphasis } from './core/sceneEmphasis';
-import { applySceneEnvironment } from './core/sceneLighting';
 import {
   HOME_DIST, HOME_TARGET, UNIT_FRUSTUM, applyCameraForFocus, applyUnitCameraPreset,
   createSceneCamerasAndControls, createSceneRenderer, nextIdleFrameDeadline,
@@ -25,7 +24,6 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let unitCamera: THREE.OrthographicCamera | null = null;
   let plant: PlantSubScene | null = null;
   let unit: UnitSubScene | null = null;
-  let envTarget: THREE.WebGLRenderTarget | null = null;
   const plantHighlight = new PlantHighlightManager();
   const unitHighlight = new UnitHighlightManager();
 
@@ -288,7 +286,6 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
       plant = buildPlantSubScene();
       unit = buildUnitSubScene();
-      envTarget = applySceneEnvironment(renderer, plant.scene, unit.scene);
       controller.setFocus(focusLevel, selectedUnit);
       ensureLoop();
     },
@@ -418,8 +415,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       controls?.removeEventListener('start', onControlsStart);
       controls?.removeEventListener('end', onControlsEnd);
       unitHighlight.dispose();
-      disposeTwinResources(renderer, controls, plantHighlight, plant, unit, envTarget);
-      envTarget = null;
+      disposeTwinResources(renderer, controls, plantHighlight, plant, unit);
       controls = null;
       plant = null;
       unit = null;

@@ -137,8 +137,8 @@ export function resolvePlantEquipFromAncestors(names: string[]): 'R1201' | 'T130
 export function buildPlantSubScene(): PlantSubScene {
   const scene = new THREE.Scene();
   applyStudioLighting(scene, {
-    fogNear: 1100,
-    fogFar: 2400,
+    fogNear: 850,
+    fogFar: 1900,
     sunPos: [-180, 260, 60],
     sunShadowBounds: { near: 40, far: 720, left: -240, right: 240, top: 190, bottom: -190 },
     fillPos: [200, 140, -160],

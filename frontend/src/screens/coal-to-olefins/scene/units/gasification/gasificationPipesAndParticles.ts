@@ -167,8 +167,8 @@ export function resolveUnitPickInfo(
 export function buildUnitSubScene(): UnitSubScene {
   const scene = new THREE.Scene();
   applyStudioLighting(scene, {
-    fogNear: 420,
-    fogFar: 950,
+    fogNear: 340,
+    fogFar: 760,
     sunPos: [-52, 80, 48],
     sunShadowBounds: { near: 10, far: 260, left: -85, right: 85, top: 85, bottom: -75 },
     fillPos: [60, 48, -50],
