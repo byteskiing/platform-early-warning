@@ -101,24 +101,29 @@ export function NeedleGauge({
   value,
   min = 0,
   max = 100,
+  threshold = 60,
   className = '',
   children,
 }: {
   value: number | null;
   min?: number;
   max?: number;
+  threshold?: number;
   className?: string;
   children?: ReactNode;
 }) {
-  const ratio = value === null ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min)));
+  const span = max - min || 1;
+  const clampRatio = (v: number) => Math.min(1, Math.max(0, (v - min) / span));
+  const ratio = value === null ? 0 : clampRatio(value);
+  const split = clampRatio(threshold);
   const [nx, ny] = polar(60, 62, 32, ratio);
 
   return (
     <div className={`needle-gauge ${className}`.trim()}>
       <svg viewBox="0 0 120 78" aria-hidden="true">
         <path className="needle-gauge-track" d={arc(46, 0, 1)} />
-        <path className="needle-gauge-zone is-low" d={arc(46, 0, 0.6)} />
-        <path className="needle-gauge-zone is-good" d={arc(46, 0.6, 1)} />
+        <path className="needle-gauge-zone is-low" d={arc(46, 0, split)} />
+        <path className="needle-gauge-zone is-good" d={arc(46, split, 1)} />
         {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
           const [x1, y1] = polar(60, 62, 39, tick);
           const [x2, y2] = polar(60, 62, 43, tick);

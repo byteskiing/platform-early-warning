@@ -188,3 +188,70 @@ describe('Original gasifier temperature panel', () => {
     expect(offline).not.toContain('1,375');
   });
 });
+
+describe('Factory overview panel', () => {
+  const client = new QueryClient();
+
+  function renderFactory(healthValue: number, loadValue = 78.6): string {
+    const runtime: ScreenRuntimeState = {
+      screenId: 'site-screen', name: '全厂总览', activeVersion: 1, templateRevision: 'template',
+      cards: [
+        { id: 'factory-total-load', region: 'factory-overview', kind: 'number', fractionDigits: 1, sceneKey: 'FACTORY', parameterKey: 'FACTORY_TOTAL_LOAD' },
+        { id: 'factory-health-index', region: 'factory-overview', kind: 'number', fractionDigits: 1, sceneKey: 'FACTORY', parameterKey: 'FACTORY_HEALTH_INDEX' },
+      ],
+      points: [
+        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_TOTAL_LOAD', label: '全厂综合负荷', unit: '%', tagId: 3001, serverId: 11, bindingStatus: 'bound', referenceRevision: 'load', source: 'real' },
+        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_HEALTH_INDEX', label: '全厂健康指数', unit: '%', tagId: 3002, serverId: 11, bindingStatus: 'bound', referenceRevision: 'health', source: 'real' },
+      ],
+      issues: [],
+    };
+    const timestamp = new Date().toISOString();
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(runtime);
+    store.applyOpcBatch({
+      tags: [
+        { tagId: 3001, address: 'load', value: loadValue, telemetrySequence: 1, statusCode: 0, quality: 'Good', sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 300 },
+        { tagId: 3002, address: 'health', value: healthValue, telemetrySequence: 1, statusCode: 0, quality: 'Good', sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 300 },
+      ],
+      connectionStates: [{ serverId: 11, serverName: 'Factory OPC', isConnected: true, timestamp }],
+      receivedAt: Date.now(),
+    });
+    try {
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LeftOperationsPanel
+            level="factory" unitTitle="工厂运行总览" selectedUnit="gas" onSelectUnit={() => undefined}
+            activeByUnit={new Map()} warnings={[]} demoWarning={false} points={runtimePointRows(runtime)}
+          />
+        </QueryClientProvider>,
+      );
+    } finally {
+      store.setRuntimeConfig(null);
+    }
+  }
+
+  it('renders the three-card layout with centered load pie, trend card, live badge, and 95% health threshold', () => {
+    const normal = renderFactory(97.2);
+    expect(normal).toContain('工厂运行总览');
+    expect(normal).toContain('class="process-live"');
+    expect(normal).toContain('实时');
+    expect(normal).toContain('class="ew-panel factory-load-primary"');
+    expect(normal).toContain('实时负荷');
+    expect(normal).not.toContain('工厂实时负荷');
+    expect(normal).not.toContain('稳态运行');
+    expect(normal).toContain('class="ew-panel chart-panel"');
+    expect(normal).toContain('工厂负荷趋势');
+    expect(normal).toContain('近 24 h');
+    expect(normal).toContain('<span>00:00</span><span>12:00</span><span>现在</span>');
+    expect(normal).toContain('工厂健康指数');
+    expect(normal).toContain('健康线 ≥ 95%');
+    expect(normal).toContain('总体运行正常');
+    expect(normal).toContain('5 套装置稳定在线');
+
+    const belowThreshold = renderFactory(94.9);
+    expect(belowThreshold).toContain('factory-health-summary-copy is-warning');
+    expect(belowThreshold).toContain('低于健康线');
+    expect(belowThreshold).toContain('5 套装置稳定在线');
+    expect(belowThreshold).not.toContain('总体运行正常');
+  });
+});

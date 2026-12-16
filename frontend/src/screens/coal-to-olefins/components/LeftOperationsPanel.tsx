@@ -5,7 +5,10 @@ import type { KeyPointConfig, WarningEventDto } from '../../../contracts/data-so
 import { NeedleGauge, RingProgress, RollingNumber, TrendChart } from './CockpitCharts';
 import { StatusPill } from './AgentAvatar';
 import { PlantOperationsPanel } from './PlantOperationsPanel';
+import { FACTORY_PLANTS } from '../units';
 import { usePointHistory, useRuntimeReadings } from './runtimeReadings';
+
+const FACTORY_HEALTH_NORMAL_THRESHOLD = 95;
 
 const hazardStates: Record<WarningEventDto['status'], string> = {
   active: '处理中', acknowledged: '已确认', recovered: '已恢复', inactive: '未触发', disabled: '停用',
@@ -62,29 +65,51 @@ export function LeftOperationsPanel({
   const forecastHistory = usePointHistory(forecastPoint, '2h');
 
   if (level === 'factory') {
+    const isHealthNormal = health.value !== null && health.value >= FACTORY_HEALTH_NORMAL_THRESHOLD;
+    const isHealthLow = health.value !== null && health.value < FACTORY_HEALTH_NORMAL_THRESHOLD;
+    const healthStatusText = health.value === null
+      ? health.status
+      : isHealthNormal
+        ? '总体运行正常'
+        : '低于健康线';
+
     return (
       <section className="ew-shell factory-dashboard">
         <div className="ew-shell-header">
           <div className="ew-icon-tile"><Factory size={16} /></div>
           <div className="ew-shell-header-text"><h3>工厂运行总览</h3></div>
+          <div className="ew-shell-header-aside"><span className="process-live"><i />实时</span></div>
+        </div>
+        <div className="ew-panel factory-load-primary">
+          <RingProgress value={load.value} className="factory-load-ring">
+            <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
+            <span>实时负荷</span>
+          </RingProgress>
+          {load.value === null && <p role="status" className="factory-load-status">{load.status}</p>}
+        </div>
+        <div className="ew-panel chart-panel">
+          <div className="factory-section-title">
+            <span>工厂负荷趋势</span>
+            <small>近 24 h{history.source ? ` ${history.source}` : ''}</small>
+          </div>
+          {history.values.length > 1
+            ? <TrendChart data={history.values} grid className="load-trend text-brand" />
+            : <p role="status" className="factory-trend-status">{history.status}</p>}
+          <div className="chart-axis"><span>00:00</span><span>12:00</span><span>现在</span></div>
         </div>
         <div className="ew-panel factory-units-panel">
-          <div className="factory-section-title"><span>工厂实时负荷 {load.mock && '· 演示'}</span><small>近 24 h {history.source}</small></div>
-          <div className="factory-health-summary">
-            <RingProgress value={load.value} className="factory-load-ring">
-              <strong><RollingNumber value={load.display} /><small>{load.unit}</small></strong>
-            </RingProgress>
-            {history.values.length > 1
-              ? <TrendChart data={history.values} grid className="load-trend text-brand" />
-              : <p role="status" className="factory-trend-status">{history.status}</p>}
-            <div className="factory-health-summary-copy"><b>{load.status}</b></div>
+          <div className="factory-section-title">
+            <span>工厂健康指数 {health.mock && '· 演示'}</span>
+            <small>健康线 ≥ {FACTORY_HEALTH_NORMAL_THRESHOLD}%</small>
           </div>
-          <div className="factory-section-title"><span>工厂健康指数 {health.mock && '· 演示'}</span></div>
-          <div className="factory-health-summary">
-            <NeedleGauge value={health.value} className="factory-health-gauge">
+          <div className="ew-inset factory-health-summary">
+            <NeedleGauge value={health.value} threshold={FACTORY_HEALTH_NORMAL_THRESHOLD} className="factory-health-gauge">
               <strong><RollingNumber value={health.display} /><small>{health.unit}</small></strong>
             </NeedleGauge>
-            <div className="factory-health-summary-copy"><b>{health.status}</b></div>
+            <div className={`factory-health-summary-copy ${isHealthLow ? 'is-warning' : health.value === null ? 'is-fault' : ''}`}>
+              <b>{healthStatusText}</b>
+              <span>{FACTORY_PLANTS.length} 套装置稳定在线</span>
+            </div>
           </div>
           <div className="factory-history-heading"><span>历史隐患预警 {demoWarning && '· 演示'}</span><small>最近 {hazards.length} 条</small></div>
           <div className="factory-hazard-list">

@@ -507,7 +507,8 @@
 .ew-cockpit-root .factory-dashboard {
   height: 100%;
   min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
 .ew-cockpit-root .plant-operations {
@@ -531,10 +532,30 @@
   box-shadow: 0 0 8px rgba(22, 199, 165, 0.5);
 }
 
+.ew-cockpit-root .factory-load-primary {
+  min-height: 118px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(50, 200, 237, 0.08), transparent 46%),
+    var(--ew-surface-inset);
+}
+
+.ew-cockpit-root .factory-load-status {
+  margin: 0;
+  color: var(--ew-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
 .ew-cockpit-root .factory-load-ring {
   flex: 0 0 auto;
-  width: 100px;
-  height: 100px;
+  width: 104px;
+  height: 104px;
   color: var(--ew-cyan);
 }
 
@@ -543,10 +564,19 @@
   filter: drop-shadow(0 0 6px rgba(50, 200, 237, 0.55));
 }
 
+.ew-cockpit-root .chart-panel {
+  padding: 10px 12px 12px;
+}
+
+.ew-cockpit-root .chart-panel .factory-section-title {
+  padding: 0 0 8px;
+}
+
 .ew-cockpit-root .factory-section-title {
   display: flex;
   justify-content: space-between;
-  padding: 2px 4px 8px;
+  align-items: center;
+  padding: 0 0 8px;
   font-size: 12px;
 }
 
@@ -560,25 +590,26 @@
 }
 
 .ew-cockpit-root .factory-units-panel {
-  padding: 8px;
+  padding: 10px 12px 8px;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 .ew-cockpit-root .factory-health-summary {
-  min-height: 86px;
-  margin: 0 2px 6px;
-  padding: 0 6px 6px;
+  min-height: 92px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
   display: flex;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid rgba(50, 200, 237, 0.14);
+  background: rgba(5, 16, 27, 0.65);
+  border: 1px solid rgba(135, 180, 210, 0.08);
 }
 
 .ew-cockpit-root .factory-health-gauge {
-  width: 142px;
-  height: 88px;
+  width: 132px;
+  height: 84px;
   color: var(--ew-cyan);
 }
 
@@ -586,12 +617,21 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .ew-cockpit-root .factory-health-summary-copy b {
   color: var(--ew-cyan);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.ew-cockpit-root .factory-health-summary-copy.is-warning b {
+  color: var(--ew-amber);
+}
+
+.ew-cockpit-root .factory-health-summary-copy.is-fault b {
+  color: var(--ew-muted);
 }
 
 .ew-cockpit-root .factory-health-summary-copy span {
@@ -603,7 +643,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 4px 6px;
+  padding: 6px 0;
   font-size: 12px;
   font-weight: 500;
 }
@@ -1133,13 +1173,19 @@
 
 .ew-cockpit-root .load-trend {
   height: 84px;
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+}
+
+.ew-cockpit-root .load-trend .trend-line {
+  filter: drop-shadow(0 0 5px rgba(50, 200, 237, 0.35));
+}
+
+.ew-cockpit-root .load-trend .trend-dot {
+  box-shadow: 0 0 8px currentColor, 0 0 0 3px rgba(50, 200, 237, 0.22);
 }
 
 .ew-cockpit-root .factory-trend-status {
-  flex: 1;
-  min-width: 0;
+  margin: 0;
   color: var(--ew-muted);
   font-size: 11px;
 }
@@ -1218,8 +1264,8 @@
 }
 
 .ew-cockpit-root .ring-progress.factory-load-ring {
-  width: 100px;
-  height: 100px;
+  width: 104px;
+  height: 104px;
 }
 
 .ew-cockpit-root .ring-progress svg {
@@ -1281,7 +1327,7 @@
 .ew-cockpit-root .needle-gauge svg {
   display: block;
   width: 100%;
-  height: 76px;
+  height: 68px;
   overflow: visible;
 }
 
@@ -1297,11 +1343,12 @@
 }
 
 .ew-cockpit-root .needle-gauge-zone.is-low {
-  stroke: rgba(50, 200, 237, 0.45);
+  stroke: rgba(232, 125, 56, 0.78);
 }
 
 .ew-cockpit-root .needle-gauge-zone.is-good {
   stroke: var(--ew-cyan);
+  filter: drop-shadow(0 0 5px rgba(50, 200, 237, 0.45));
 }
 
 .ew-cockpit-root .needle-gauge-tick {
@@ -1316,9 +1363,9 @@
 }
 
 .ew-cockpit-root .needle-gauge-hub {
-  fill: var(--ew-cyan);
-  stroke: #dffaff;
-  stroke-width: 1.5;
+  fill: var(--ew-surface-inset);
+  stroke: var(--ew-cyan);
+  stroke-width: 2;
 }
 
 .ew-cockpit-root .needle-gauge-center {
@@ -1332,12 +1379,12 @@
 .ew-cockpit-root .needle-gauge-center strong {
   display: flex;
   align-items: baseline;
-  font: 500 22px/1 ui-monospace, monospace;
+  font: 500 15px/1 ui-monospace, monospace;
 }
 
 .ew-cockpit-root .needle-gauge-center strong small {
-  color: var(--ew-cyan);
-  font-size: 12px;
+  color: var(--ew-muted);
+  font-size: 11px;
 }
 
 /* Center Twin Stage (opaque dark overlays over WebGL) */
