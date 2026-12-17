@@ -18,8 +18,7 @@ test('standalone twin changes scope, equipment, size and activity without reload
   await expect(events).toContainText('"plantSelected"');
   await page.getByRole('button', { name: '闪蒸', exact: true }).click();
   await expect(page).toHaveURL(/unit=flash/);
-  await page.getByLabel('模拟隐患').check();
-  await page.getByRole('button', { name: 'V1303，有隐患' }).click();
+  await page.getByRole('button', { name: 'V1303', exact: true }).click();
   await expect(events).toContainText('"equipmentPicked"');
   await expect(page).toHaveURL(/equipment=V1303/);
   await page.getByRole('button', { name: '暂停' }).click();
@@ -27,7 +26,7 @@ test('standalone twin changes scope, equipment, size and activity without reload
   await page.getByRole('button', { name: '缩小' }).click();
   await page.getByRole('button', { name: '继续' }).click();
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(width);
-  await expect(page.getByRole('button', { name: 'V1303，有隐患' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'V1303', exact: true })).toBeVisible();
   await expect(events.getByText('"ready"')).toHaveCount(1);
   expect(await original!.evaluate((node) => node.isConnected)).toBe(true);
   await page.getByRole('button', { name: '重载' }).click();

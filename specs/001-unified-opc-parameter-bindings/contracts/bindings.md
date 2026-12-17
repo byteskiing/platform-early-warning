@@ -29,7 +29,7 @@
 }
 ```
 
-画面文件里的 `sceneKey` 指向[类型目录](../../../templates/coal-to-olefins.scenes.json)中的语义键。运行时 `sceneKey` 使用该屏的实例短号。独立 Demo 由本地同源模板和 Fixture 提供逻辑点映射。现场及联调中的真实数据使用发布后的实际场景及参数模板。
+画面文件里的 `sceneKey` 指向[类型目录](../../../templates/coal-to-olefins.scenes.json)中的语义键。运行时 `sceneKey` 使用该屏的实例短号。驾驶舱使用发布后的实际场景及参数模板。
 
 ## 运行和历史
 
@@ -101,6 +101,5 @@ Equipment 路径前缀为 `/api/v1/equipment/parameter-catalog`。
 
 ## 前端来源契约
 
-- 演示构建包含 Mock Server 客户端，正式构建剔除客户端及演示入口。独立启动固定从 Mock Server 读取 Demo 数据。
-- `CompositeDataProvider` 保存 `screens`、`opc`、`warning`、`agent` 的域配置和页面上下文。真实 OPC 与真实隐患使用真实驾驶舱及其版本。OPC 同一逻辑点的实时值和趋势只解析一个来源。
-- Demo 全部提供模拟能力。Hybrid 给演示域和显式未绑定占位标明来源。Real 显示真实及未接入状态。订阅、服务器状态和历史缓存按来源和画面会话隔离。
+- 目录和运行配置使用平台接口。隐患按画面和生效版本读取。
+- OPC 实时值和趋势使用同一个绑定。未绑定点不发起订阅，断线和质量异常按实际状态展示。

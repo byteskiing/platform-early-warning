@@ -97,7 +97,7 @@ describe('Real hazard analysis record', () => {
     }
   });
 
-  it('maps real hazard timestamps to the short local clock time the mock rows show', async () => {
+  it('formats hazard timestamps as short local clock times', async () => {
     const read = vi.spyOn(ScreensClient.prototype, 'hazards').mockResolvedValue({
       items: [{ id: 'h1', name: '洗气塔报警', sceneKey: 'T1301', status: 'recovered', lastTriggeredAt: receivedAt }],
       issues: [],

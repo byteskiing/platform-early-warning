@@ -37,7 +37,7 @@ const unitBandRows: readonly UnitRow[] = [
 ] as const;
 
 export function LeftOperationsPanel({
-  level, unitTitle, selectedUnit, onSelectUnit, activeByUnit, warnings, warningIssue, demoWarning, points,
+  level, unitTitle, selectedUnit, onSelectUnit, activeByUnit, warnings, warningIssue, points,
 }: {
   level: TwinFocusLevel;
   unitTitle: string;
@@ -46,7 +46,6 @@ export function LeftOperationsPanel({
   activeByUnit: ActiveByUnit;
   warnings: WarningEventDto[];
   warningIssue?: string;
-  demoWarning: boolean;
   points: KeyPointConfig[];
 }) {
   const { read, pointForCard, cards } = useRuntimeReadings(points);
@@ -99,7 +98,7 @@ export function LeftOperationsPanel({
         </div>
         <div className="ew-panel factory-units-panel">
           <div className="factory-section-title">
-            <span>工厂健康指数 {health.mock && '· 演示'}</span>
+            <span>工厂健康指数</span>
             <small>健康线 ≥ {FACTORY_HEALTH_NORMAL_THRESHOLD}%</small>
           </div>
           <div className="ew-inset factory-health-summary">
@@ -111,7 +110,7 @@ export function LeftOperationsPanel({
               <span>{FACTORY_PLANTS.length} 套装置稳定在线</span>
             </div>
           </div>
-          <div className="factory-history-heading"><span>历史隐患预警 {demoWarning && '· 演示'}</span><small>最近 {hazards.length} 条</small></div>
+          <div className="factory-history-heading"><span>历史隐患预警</span><small>最近 {hazards.length} 条</small></div>
           <div className="factory-hazard-list">
             {warningIssue && <p role="status">{warningIssue}</p>}
             {!warningIssue && hazards.length === 0 && <p role="status">暂无预警记录</p>}
@@ -140,7 +139,7 @@ export function LeftOperationsPanel({
 
   const rows: readonly UnitRow[] = gasification ? unitBandRows
     : [{ cardId: `plant-${selectedUnit}-health-index`, title: '单元健康指数' }];
-  const isOxyHigh = gasification && ((demoWarning && activeByUnit.has('gas')) || (primary.value !== null && primary.value > 412));
+  const isOxyHigh = gasification && primary.value !== null && primary.value > 412;
   const deviation = primary.value !== null && forecast.value !== null
     ? `${forecast.value >= primary.value ? '↗' : '↘'}${Math.abs(forecast.value - primary.value).toFixed(1)}`
     : '—';
@@ -158,7 +157,7 @@ export function LeftOperationsPanel({
         <div className="process-primary-head">
           <div>
             <div className="ew-icon-tile" data-tone={isOxyHigh ? 'amber' : undefined}><Scale size={15} /></div>
-            <b>{primaryLabel} {primary.mock && '· 演示'}</b>
+            <b>{primaryLabel}</b>
           </div>
           <StatusPill tone={primary.value === null ? 'negative' : isOxyHigh ? 'warning' : 'positive'}>
             {primary.value === null ? primary.status : !gasification ? '实时' : isOxyHigh ? '偏高' : '正常'}
@@ -203,7 +202,7 @@ export function LeftOperationsPanel({
             const reading = read(pointForCard(cardId), card?.fractionDigits ?? undefined);
             return (
               <div className={`ew-inset unit-parameter-row ${reading.value === null ? 'is-fault' : ''}`} key={cardId} data-testid={cardId}>
-                <span>{title}{reading.mock && ' · 演示'}</span>
+                <span>{title}</span>
                 <strong>{reading.display}{reading.unit && <small>{reading.unit}</small>}</strong>
                 <em>{reading.value === null ? reading.status : band ?? reading.status}</em>
                 {band && reading.value !== null && (

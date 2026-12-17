@@ -1,7 +1,5 @@
 import { create } from 'zustand';
 import type {
-  AgentRunDto,
-  DomainSourceMode,
   OpcBatchUpdate,
   OpcConnectionStateDto,
   RuntimeCardView,
@@ -9,7 +7,6 @@ import type {
   ScreenSummaryDto,
   SourceIssueView,
   TagValueDto,
-  WarningEventDto,
 } from '@/contracts/data-source.contract';
 import type {
   GasificationUnitId,
@@ -54,14 +51,9 @@ export interface EarlyWarningState {
   pointIndex: Map<string, RuntimePointView>;
   tagsById: Record<number, CachedTag>;
   serverStatesById: Record<number, OpcConnectionStateDto>;
-  mockTagsById: Record<number, CachedTag>;
-  mockServersById: Record<number, OpcConnectionStateDto>;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   /** Live hazard channel only; a degraded channel leaves the OPC transport and the reads untouched. */
   hazardNotifyStatus: HazardNotifyStatus;
-  warnings: WarningEventDto[];
-  activeWarning: WarningEventDto | null;
-  agentRun: AgentRunDto | null;
   selectedUnit: GasificationUnitId;
   focusLevel: TwinFocusLevel;
   viewMode: TwinViewMode;
@@ -71,17 +63,13 @@ export interface EarlyWarningState {
   setSelectedUnit: (unitId: GasificationUnitId) => void;
   setViewMode: (mode: TwinViewMode) => void;
   setSelectedEquipCode: (code: string | null) => void;
-  applyOpcBatch: (batch: OpcBatchUpdate, source?: DomainSourceMode) => void;
-  invalidateOpcSource: (source: DomainSourceMode) => void;
+  applyOpcBatch: (batch: OpcBatchUpdate) => void;
+  invalidateOpcSource: () => void;
   setTransportStatus: (status: 'connected' | 'reconnecting' | 'disconnected') => void;
   setHazardNotifyStatus: (status: HazardNotifyStatus) => void;
-  setWarnings: (warnings: WarningEventDto[]) => void;
-  setAgentRun: (run: AgentRunDto | null) => void;
   setScreens: (screens: ScreenSummaryDto[]) => void;
   setRuntimeConfig: (runtime: ScreenRuntimeState | null) => void;
-  upsertScreen: (screen: ScreenSummaryDto) => void;
-  removeScreen: (id: string) => void;
-  resolveTagHealth: (tagId: number, configuredServerId?: number, source?: DomainSourceMode) => TagHealthResolution;
+  resolveTagHealth: (tagId: number, configuredServerId?: number) => TagHealthResolution;
 }
 
 export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
@@ -90,13 +78,8 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
   pointIndex: new Map<string, RuntimePointView>(),
   tagsById: {},
   serverStatesById: {},
-  mockTagsById: {},
-  mockServersById: {},
   transportStatus: 'disconnected',
   hazardNotifyStatus: 'unavailable',
-  warnings: [],
-  activeWarning: null,
-  agentRun: null,
   selectedUnit: 'gas',
   focusLevel: 'factory',
   viewMode: '3d',
@@ -112,11 +95,9 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
 
   setSelectedEquipCode: (selectedEquipCode) => set({ selectedEquipCode }),
 
-  applyOpcBatch: (batch, source = 'real') =>
+  applyOpcBatch: (batch) =>
     set((state) => {
-      const tagsKey = source === 'mock' ? 'mockTagsById' : 'tagsById';
-      const serversKey = source === 'mock' ? 'mockServersById' : 'serverStatesById';
-      const tags = { ...state[tagsKey] };
+      const tags = { ...state.tagsById };
       for (const tag of batch.tags) {
         const prior = tags[tag.tagId];
         if (isOlderObservation(prior, tag)) continue;
@@ -124,7 +105,7 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
             prior.source?.generation === tag.source?.generation && prior.telemetrySequence === tag.telemetrySequence) continue;
         tags[tag.tagId] = tag;
       }
-      const servers = { ...state[serversKey] };
+      const servers = { ...state.serverStatesById };
       for (const server of batch.connectionStates) servers[server.serverId] = server;
       // A connection becoming healthy cannot revive values read before its loss.
       // Keep this distinct from a browser reconnect, which may legitimately
@@ -137,25 +118,16 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
           }
         }
       }
-      return { [tagsKey]: tags, [serversKey]: servers };
+      return { tagsById: tags, serverStatesById: servers };
     }),
 
-  invalidateOpcSource: (source) => set((state) => {
-    const key = source === 'mock' ? 'mockTagsById' : 'tagsById';
-    return { [key]: Object.fromEntries(Object.entries(state[key]).map(([id, tag]) => [id, { ...tag, sourceInvalidated: true }])) };
+  invalidateOpcSource: () => set((state) => {
+    return { tagsById: Object.fromEntries(Object.entries(state.tagsById).map(([id, tag]) => [id, { ...tag, sourceInvalidated: true }])) };
   }),
 
   setTransportStatus: (transportStatus) => set({ transportStatus }),
 
   setHazardNotifyStatus: (hazardNotifyStatus) => set({ hazardNotifyStatus }),
-
-  setWarnings: (warnings) =>
-    set({
-      warnings,
-      activeWarning: warnings.find((w) => w.status === 'active') ?? null,
-    }),
-
-  setAgentRun: (agentRun) => set({ agentRun }),
 
   setScreens: (screens) => set({ screens }),
 
@@ -164,14 +136,13 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
       const pointIndex = new Map((runtime?.points ?? []).map((point) => [
         pointIdentity(point.sceneKey, point.parameterKey), point,
       ]));
-      const keepReal = new Set<number>();
-      const keepMock = new Set<number>();
+      const retainedTagIds = new Set<number>();
       if (runtime?.screenId === state.runtimeConfig?.screenId) {
         for (const [key, next] of pointIndex) {
           const prior = state.pointIndex.get(key);
-          if (next.tagId != null && prior?.tagId === next.tagId && prior.source === next.source &&
+          if (next.tagId != null && prior?.tagId === next.tagId &&
               prior.referenceRevision === next.referenceRevision) {
-            (next.source === 'mock' ? keepMock : keepReal).add(next.tagId);
+            retainedTagIds.add(next.tagId);
           }
         }
       }
@@ -182,29 +153,12 @@ export const useEarlyWarningStore = create<EarlyWarningState>((set, get) => ({
         runtime.modelScenes?.[selected] === state.runtimeConfig.modelScenes?.[selected];
       return {
         runtimeConfig: runtime, pointIndex, selectedEquipCode: keepSelection ? selected : null,
-        tagsById: keep(state.tagsById, keepReal), mockTagsById: keep(state.mockTagsById, keepMock),
+        tagsById: keep(state.tagsById, retainedTagIds),
       };
     }),
 
-  upsertScreen: (screen) =>
-    set((state) => {
-      const exists = state.screens.some((item) => item.id === screen.id);
-      return {
-        screens: exists
-          ? state.screens.map((item) => (item.id === screen.id ? screen : item))
-          : [screen, ...state.screens],
-      };
-    }),
-
-  removeScreen: (id) =>
-    set((state) => ({
-      screens: state.screens.filter((item) => item.id !== id),
-    })),
-
-  resolveTagHealth: (tagId, configuredServerId, source = 'real') => {
-    const state = get();
-    const tagsById = source === 'mock' ? state.mockTagsById : state.tagsById;
-    const serverStatesById = source === 'mock' ? state.mockServersById : state.serverStatesById;
+  resolveTagHealth: (tagId, configuredServerId) => {
+    const { tagsById, serverStatesById } = get();
     const tag = tagsById[tagId];
     if (tag?.source && configuredServerId != null && tag.source.serverId !== configuredServerId) {
       return { isHealthy: false, reason: '点位来源已变更' };

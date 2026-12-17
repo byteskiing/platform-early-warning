@@ -64,7 +64,7 @@ async function clickUnitEquipment(
     await page.mouse.click(coords.x, coords.y);
     try {
       await expect(drawer).toBeVisible({ timeout: 2500 });
-      const heading = await drawer.locator('h4').textContent();
+      const heading = await drawer.getAttribute('aria-label');
       if (heading && heading.includes(expectedCode)) {
         return;
       }
@@ -72,7 +72,7 @@ async function clickUnitEquipment(
       // Try next sample point on the equipment geometry
     }
   }
-  await expect(drawer.locator('h4')).toContainText(expectedCode);
+  await expect(drawer).toHaveAttribute('aria-label', '设备点位详情 ' + expectedCode);
 }
 
 async function expect3dOnlyControls(page: Page) {
@@ -82,48 +82,9 @@ async function expect3dOnlyControls(page: Page) {
   await expect(page.getByTestId('process-2d-map')).toHaveCount(0);
 }
 
-test('standalone cockpit opens directly with live Mock data', { tag: '@standalone-mock' }, async ({ page, baseURL }) => {
-  const path = '/early-warning/screens/coal-to-olefins';
-  const externalRequests: string[] = [];
-  const sockets: string[] = [];
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (/^https?:$/.test(url.protocol) && url.origin !== baseURL) externalRequests.push(url.href);
-  });
-  page.on('websocket', (socket) => sockets.push(socket.url().split('?')[0]));
-
-  const [runtime, navigation] = await Promise.all([
-    page.waitForResponse(`/api/v1${path}/runtime-config`),
-    page.goto(path),
-  ]);
-  expect(navigation?.ok()).toBe(true);
-  expect(runtime.ok()).toBe(true);
-  expect((await runtime.json()).screen.templateKey).toBe('coal-to-olefins');
-  await expect(page).toHaveURL(path);
-  await expect(page.locator('[data-source-mode=mock]')).toBeVisible();
-  await expect(page.getByText('系统运行中', { exact: true })).toBeVisible();
-  await expect(page.locator('.factory-dashboard .load-trend .trend-line')).toBeVisible();
-  await expect(page.locator('.factory-hazard-row').first()).toBeVisible();
-
-  // The ring is absent until a healthy numeric sample arrives from the Mock hub.
-  const load = page.locator('.factory-load-ring .ring-value');
-  await expect(load).toHaveAttribute('stroke-dasharray', /^\d/);
-  const firstReading = await load.getAttribute('stroke-dasharray');
-  await expect.poll(async () => {
-    const nextReading = await load.getAttribute('stroke-dasharray');
-    return Boolean(nextReading && nextReading !== firstReading);
-  }).toBe(true);
-  expect(sockets).toContain(`${baseURL!.replace('http:', 'ws:')}/hubs/opc`);
-  expect(externalRequests).toEqual([]);
-  expect(pageErrors).toEqual([]);
-});
-
 test.describe('Early Warning Gate 1 E2E Smoke', () => {
-  test('full dashboard lifecycle, 3D scene, equipment picking, fault isolation & disposal', async ({
+  test('platform cockpit, 3D scene and equipment picking', async ({
     page,
-    request,
   }) => {
     const pageErrors: string[] = [];
     const webglErrors: string[] = [];
@@ -140,25 +101,7 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       }
     });
 
-    const initialReset = await request.post('/api/v1/early-warning/faults/reset');
-    expect(initialReset.ok()).toBe(true);
-
-    // The standalone entry opens the cockpit. Directory UI scenarios live in
-    // tests/platform/screen-list-lifecycle.test.tsx under the actual Shell component.
-    const screens = '/api/v1/early-warning/screens';
-    const seeded = await (await request.get(screens)).json();
-    expect(seeded).toContainEqual(expect.objectContaining({
-      id: 'coal-to-olefins', name: '煤制烯烃全厂工艺智能预警驾驶舱',
-    }));
-    const temporary = await (await request.post(screens, { data: { name: 'E2E临时驾驶舱' } })).json();
-    expect(temporary.name).toBe('E2E临时驾驶舱');
-    const path = `${screens}/${temporary.id}`;
-    const renamed = await request.patch(path, { data: { name: 'E2E已重命名驾驶舱' } });
-    expect((await renamed.json()).name).toBe('E2E已重命名驾驶舱');
-    expect((await request.delete(path)).ok()).toBe(true);
-    expect(await (await request.get(screens)).json()).not.toContainEqual(expect.objectContaining({ id: temporary.id }));
-
-    await page.goto('/');
+    await page.goto('/early-warning/screens/coal-to-olefins');
     await expect(page).toHaveURL('/early-warning/screens/coal-to-olefins');
     const cockpitRoot = page.locator('.ew-cockpit-root');
     await expect(cockpitRoot).toBeVisible();
@@ -272,14 +215,12 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
     if (!canvasBox) throw new Error('Canvas bounding box missing');
 
     // 6. Click equipment and verify the simplified realtime parameter card
-    await expect(page.locator('.top-summary')).toContainText('系统运行中');
 
     await clickUnitEquipment(page, canvasBox, 'X1301', [
       [9.5, 1.8, -7.8],
       [9.5, 3.2, -7.8],
       [9.5, 4.7, -7.8],
     ]);
-    await expect(page.getByTestId('equip-tag-1010')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
 
     await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'T1301', [
@@ -289,7 +230,6 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       [13.5, 6.3, -12],
       [13.5, 10.2, -12],
     ]);
-    await expect(page.getByTestId('equip-tag-1008')).toBeVisible();
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
 
     await clickUnitEquipment(page, (await canvas.boundingBox()) ?? canvasBox, 'R1201', [
@@ -299,8 +239,6 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       [-0.8, 12.5, -9.2],
     ]);
     const drawer = page.getByTestId('equipment-opc-drawer');
-    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
-    await expect(page.getByTestId('equip-value-1002')).not.toHaveText('--');
     await expect(drawer.locator('.equip-inspect-bar, .equip-trend-card, .equip-range-tabs, .equip-tag-meta')).toHaveCount(0);
     await expect(drawer).not.toContainText(/资产编码|介质:|Good|Bad|OPC Server/);
     const rows = drawer.locator('.equip-tag-row');
@@ -317,81 +255,8 @@ test.describe('Early Warning Gate 1 E2E Smoke', () => {
       expect(twinBox.x + twinBox.width - drawerBox.x - drawerBox.width).toBeCloseTo(12, 0);
     }
 
-    // 7. Fault injection: single tag Bad (1002) + serverId 1 disconnect while serverId 2 (V1303 / 2001) remains Good
-    const tagFaultRes = await request.post('/api/v1/early-warning/faults/tag-quality', {
-      data: { tagId: 1002, quality: 'Bad' },
-    });
-    expect(tagFaultRes.ok()).toBe(true);
-
-    await expect(page.getByTestId('equip-value-1002')).toHaveText('--');
-    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
-
-    const srvFaultRes = await request.post(
-      '/api/v1/early-warning/faults/server-disconnect',
-      {
-        data: { serverId: 1, connected: false, errorMessage: 'OPC Server 1 disconnected' },
-      },
-    );
-    expect(srvFaultRes.ok()).toBe(true);
-
-    await expect(page.getByTestId('equip-value-1001')).toHaveText('--');
-
-    // Verify 3D scene remains interactive: close drawer, switch to the flash unit (zone isolation
-    // hides surrounding zones inside a unit view), click V1303 (serverId: 2) and check tag 2001 stays Good!
     await page.getByRole('button', { name: '关闭设备抽屉' }).click();
-    await page.getByTestId('level-plant').click();
-    await page.getByRole('tab', { name: /闪蒸/ }).click();
-    await page.getByTestId('level-unit').click();
-    await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'flash');
-    await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'unit');
-    await page.waitForTimeout(300);
-    const freshCanvasBox = (await canvas.boundingBox()) ?? canvasBox;
-    await clickUnitEquipment(
-      page,
-      freshCanvasBox,
-      'V1303',
-      [
-        [0, 2.5, 14],
-        [0.8, 2.5, 14.8],
-        [-0.8, 2.5, 14.8],
-        [0, 3.6, 14],
-      ],
-      'flash',
-    );
-    await expect(page.getByTestId('equip-value-2001')).not.toHaveText('--');
-
-    // Reset faults and verify R1201 recovers (back to the gasification unit view)
-    const resetRes = await request.post('/api/v1/early-warning/faults/reset');
-    expect(resetRes.ok()).toBe(true);
-
-    await page.getByRole('button', { name: '关闭设备抽屉' }).click();
-    await page.getByTestId('level-plant').click();
-    await page.getByRole('tab', { name: /气化/ }).click();
-    await page.getByTestId('level-unit').click();
-    await expect(cockpitRoot).toHaveAttribute('data-selected-unit', 'gas');
-    await expect(cockpitRoot).toHaveAttribute('data-focus-level', 'unit');
-    await page.waitForTimeout(300);
-    const recoverCanvasBox = (await canvas.boundingBox()) ?? freshCanvasBox;
-    await clickUnitEquipment(page, recoverCanvasBox, 'R1201', [
-      [-0.8, 21.0, -9.2],
-      [-0.8, 17.0, -9.2],
-      [0.8, 25.0, -10.8],
-      [-0.8, 12.5, -9.2],
-    ]);
-    await expect(page.getByTestId('equip-value-1001')).not.toHaveText('--');
-    await expect(page.getByTestId('equip-value-1002')).not.toHaveText('--');
-
-    // The standalone back action returns via the index redirect. Verify that
-    // the previous GPU context was released even if the next one has already mounted.
-    const original = await canvas.elementHandle();
-    await page.getByRole('button', { name: '返回驾驶舱列表' }).click();
-    await expect.poll(() => original!.evaluate((node) => {
-      const context = (node as HTMLCanvasElement).getContext('webgl2');
-      return !node.isConnected && context?.isContextLost();
-    })).toBe(true);
-    await expect(page).toHaveURL('/early-warning/screens/coal-to-olefins');
-    await expect(canvas).toHaveCount(1);
-
+    await expect(drawer).toHaveCount(0);
     expect(pageErrors).toEqual([]);
     expect(webglErrors).toEqual([]);
   });

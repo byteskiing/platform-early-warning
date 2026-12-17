@@ -1,4 +1,3 @@
-import { isMockMode } from '@/providers/runtimeConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentRunDto } from '../../contracts/data-source.contract';
 import type {
@@ -6,7 +5,6 @@ import type {
   SceneTelemetryStats,
   TwinFocusLevel,
 } from '../../contracts/scene-controller.contract';
-import { compositeDataProvider } from '../../providers/compositeDataProvider';
 import { runtimePointRows, type ScreenRuntimeView } from '../../providers/screenRuntime';
 import { useScreenWarnings } from '../../providers/useScreenWarnings';
 import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
@@ -19,20 +17,16 @@ import { activeHazardsByUnit, projectModelWarnings, selectActiveWarning, unitHaz
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
-const PATROL_INTERVAL_MS = 5000;
 
-export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack, onSwitchSource }: {
+export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
   screenId?: string;
   screenName?: string;
-  /** Resolved runtime configuration; demo sessions receive the mock runtime. */
   runtime?: ScreenRuntimeView;
   onBack: () => void;
-  onSwitchSource?: () => void;
 }) {
   void screenName;
   const transportStatus = useEarlyWarningStore((s) => s.transportStatus);
   const hazardNotifyStatus = useEarlyWarningStore((s) => s.hazardNotifyStatus);
-  const agentRunFromStore = useEarlyWarningStore((s) => s.agentRun);
   const selectedUnit = useEarlyWarningStore((s) => s.selectedUnit);
   const focusLevel = useEarlyWarningStore((s) => s.focusLevel);
   const viewMode = useEarlyWarningStore((s) => s.viewMode);
@@ -55,11 +49,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     if (dataset.drawCalls !== nextDrawCalls) dataset.drawCalls = nextDrawCalls;
   }, []);
 
-  const [diagnosisStartedAt, setDiagnosisStartedAt] = useState<number | null>(null);
-  const [diagnosisStep, setDiagnosisStep] = useState(0);
-  const [agentCycle, setAgentCycle] = useState(0);
   const [expandedRecordKey, setExpandedRecordKey] = useState<string | null>(null);
-  const diagnosisTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const keyPoints = useMemo(() => runtimePointRows(runtime?.runtime ?? null), [runtime?.runtime]);
   const version = runtime?.runtime?.activeVersion;
@@ -74,58 +64,19 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     [warnings, focusLevel, selectedUnit, selectedEquipCode],
   );
   const alertActive = activeWarning !== null;
-  const demoWarning = isMockMode;
-  const demoAgent = isMockMode;
-  const diagnosisWarning = demoWarning
-    ? activeWarning ?? warnings.find((warning) => warning.status === 'recovered' && warning.equipCode === 'R1201') ?? null
-    : unitHazard(warnings, selectedUnit, selectedEquipCode);
+  const diagnosisWarning = unitHazard(warnings, selectedUnit, selectedEquipCode);
   const recordKey = diagnosisWarning && `${screenId}/${version}/${diagnosisWarning.id}`;
   const showRecoveredAnalysis = recordKey !== null && expandedRecordKey === recordKey;
-  useEffect(() => {
-    if (demoAgent) void compositeDataProvider.loadAgentRun(focusLevel, selectedUnit, alertActive).catch(() => undefined);
-  }, [focusLevel, selectedUnit, alertActive, demoAgent]);
-
-  useEffect(() => {
-    setAgentCycle(0);
-    if (!demoAgent || alertActive) return;
-    const timer = window.setInterval(() => setAgentCycle((cycle) => cycle + 1), PATROL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [demoAgent, alertActive, focusLevel, selectedUnit]);
-
   useEffect(() => {
     setExpandedRecordKey(null);
   }, [recordKey, diagnosisWarning?.status]);
 
-  useEffect(
-    () => () => {
-      diagnosisTimers.current.forEach(clearTimeout);
-    },
-    [],
-  );
-
-  const handleReportHazard = useCallback(() => {
-    if (alertActive) {
-      void compositeDataProvider.recoverHazard().catch(() => undefined);
-    } else {
-      void compositeDataProvider.triggerHazard('R1201').catch(() => undefined);
-    }
-  }, [alertActive]);
-
   const handleStartDiagnosis = useCallback(() => {
-    diagnosisTimers.current.forEach(clearTimeout);
-    diagnosisTimers.current = [];
     const targetUnit = (activeWarning ? unitOfWarning(activeWarning) : undefined) ?? 'gas';
     setSelectedUnit(targetUnit);
     setFocusLevel('unit');
     setViewMode('3d');
-    if (demoWarning) {
-      setDiagnosisStartedAt(Date.now());
-      setDiagnosisStep(0);
-      [700, 1400, 2100, 2800].forEach((delay, idx) => {
-        diagnosisTimers.current.push(setTimeout(() => setDiagnosisStep(idx + 1), delay));
-      });
-    }
-  }, [activeWarning, demoWarning, setFocusLevel, setSelectedUnit, setViewMode]);
+  }, [activeWarning, setFocusLevel, setSelectedUnit, setViewMode]);
 
   const handleSelectPlant = useCallback(() => {
     setSelectedUnit('gas');
@@ -157,33 +108,16 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     [setFocusLevel],
   );
 
-  const handleAskAgent = useCallback(
-    (prompt: string, unitId: GasificationUnitId) => compositeDataProvider.askAgent(prompt, unitId),
-    [],
-  );
-
   const activeUnitMeta = useMemo(
     () => GASIFICATION_UNITS.find((u) => u.id === selectedUnit) ?? GASIFICATION_UNITS[2],
     [selectedUnit],
   );
 
-  const agentRun: AgentRunDto = demoAgent && agentRunFromStore ? agentRunFromStore : {
-    status: 'stopped', label: demoAgent ? '等待演示智能体' : '智能体未配置', startedAt: Date.now(), steps: [],
+  const agentRun: AgentRunDto = {
+    status: 'stopped', label: '智能体未配置', startedAt: Date.now(), steps: [],
   };
 
-  const patrolSteps = agentRun.steps ?? [];
-  const patrolOffset = patrolSteps.length > 1 && !alertActive ? agentCycle % patrolSteps.length : 0;
-  const effectiveAgentRun = patrolOffset > 0
-    ? { ...agentRun, steps: [...patrolSteps.slice(patrolOffset), ...patrolSteps.slice(0, patrolOffset)] }
-    : agentRun;
-
-  const visibleAnalysisStep = alertActive
-    ? diagnosisStartedAt === null
-      ? DIAGNOSIS_STEP_COUNT
-      : diagnosisStep
-    : showRecoveredAnalysis
-      ? DIAGNOSIS_STEP_COUNT
-      : 0;
+  const visibleAnalysisStep = alertActive || showRecoveredAnalysis ? DIAGNOSIS_STEP_COUNT : 0;
 
   return (
     <div
@@ -196,8 +130,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
       data-scene-paused="false"
       data-scene-disposed="false"
       data-draw-calls="0"
-      data-source-mode={isMockMode ? 'mock' : 'real'}
-      data-hazard-notify={isMockMode ? 'demo' : hazardNotifyStatus}
+      data-hazard-notify={hazardNotifyStatus}
     >
       <main className="app-shell">
         <CockpitTopbar
@@ -208,9 +141,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
           refreshing={refreshing}
           updatedAt={updatedAt}
           onBack={onBack}
-          onSwitchSource={onSwitchSource}
           dataIssue={runtime?.error}
-          onToggleAlert={demoWarning ? handleReportHazard : undefined}
         />
 
         <div className="workspace">
@@ -223,7 +154,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               activeByUnit={activeByUnit}
               warnings={warnings}
               warningIssue={warningIssue}
-              demoWarning={demoWarning}
               points={keyPoints}
             />
           </aside>
@@ -241,7 +171,6 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             onPickEquipment={handlePickEquipment}
             onCloseEquipment={() => setSelectedEquipCode(null)}
             onStatsChange={publishSceneDiagnostics}
-            onAskAgent={demoAgent ? handleAskAgent : undefined}
           />
 
           <aside className="right-panel panel">
@@ -253,13 +182,10 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               warningIssue={warningIssue}
               points={keyPoints}
               diagnosisWarning={diagnosisWarning}
-              hazardEventContext={!demoWarning && screenId && version != null ? { screenId, version } : undefined}
-              agentRun={effectiveAgentRun}
-              diagnosisActive={diagnosisStartedAt !== null && alertActive}
+              hazardEventContext={screenId && version != null ? { screenId, version } : undefined}
+              agentRun={agentRun}
               visibleAnalysisStep={visibleAnalysisStep}
               showRecoveredAnalysis={showRecoveredAnalysis}
-              onReportHazard={demoWarning ? handleReportHazard : undefined}
-              demoAgent={demoAgent}
               onStartDiagnosis={handleStartDiagnosis}
               onToggleRecovered={() => setExpandedRecordKey((key) => key === recordKey ? null : recordKey)}
             />

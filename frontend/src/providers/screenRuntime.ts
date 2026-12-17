@@ -5,7 +5,6 @@ import { SwaggerException, type RuntimeConfiguration } from '@/providers/generat
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { platformScreens, screenRequestError } from '@/providers/platformScreens';
 import { PlatformSessionRequiredError } from '@/providers/platformSession';
-import { isMockMode } from '@/providers/runtimeConfig';
 import { pointIdentity, useEarlyWarningStore, type ScreenRuntimeState } from '@/stores/earlyWarningStore';
 
 export interface ScreenRuntimeView {
@@ -25,41 +24,37 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
   const query = useQuery({
     queryKey: ['early-warning-runtime', screenId],
     enabled: Boolean(screenId),
-    refetchInterval: isMockMode ? false : () =>
+    refetchInterval: () =>
       document.visibilityState === 'visible' ? CONFIG_REFRESH_INTERVAL_MS : false,
-    refetchOnWindowFocus: !isMockMode,
+    refetchOnWindowFocus: true,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
       if (!screen) return null;
-      const config = isMockMode
-        ? await (await compositeDataProvider.mockDataSource()).getRuntimeConfig(screen.id, signal)
-        : await platformScreens().runtimeConfig(screen.id, signal);
-      return normalizeRuntime(config, screen, isMockMode ? 'mock' : 'real');
+      const config = await platformScreens().runtimeConfig(screen.id, signal);
+      return normalizeRuntime(config, screen);
     },
   });
 
   const signInRequired = query.error instanceof PlatformSessionRequiredError;
   const accessFailed = signInRequired ||
     (query.error instanceof SwaggerException && [401, 403, 404].includes(query.error.status));
-  const platformRuntime = accessFailed ? null : query.data ?? null;
-  const runtime = platformRuntime;
+  const runtime = accessFailed ? null : query.data ?? null;
 
   useLayoutEffect(() => {
     setRuntimeConfig(runtime);
   }, [runtime, setRuntimeConfig]);
   useLayoutEffect(() => () => setRuntimeConfig(null), [setRuntimeConfig]);
 
-  const tagRevisions = (source: 'real' | 'mock') => JSON.stringify(
-    (runtime?.points ?? []).flatMap((point) => point.source === source && point.bindingStatus === 'bound' && point.tagId != null
+  const subscriptionKey = JSON.stringify(
+    (runtime?.points ?? []).flatMap((point) => point.bindingStatus === 'bound' && point.tagId != null
       ? [[point.tagId, point.referenceRevision]] : []),
   );
-  const primaryKey = tagRevisions(isMockMode ? 'mock' : 'real');
   useLayoutEffect(() => {
-    const ids = subscriptionTagIds(primaryKey);
+    const ids = subscriptionTagIds(subscriptionKey);
     if (!screenId || ids.length === 0) return;
-    return subscribeScreenPoints(ids, !isMockMode);
-  }, [screenId, primaryKey]);
+    return subscribeScreenPoints(ids);
+  }, [screenId, subscriptionKey]);
 
   return {
     status: runtime ? 'ready' : query.isPending && screenId ? 'loading' : 'unavailable',
@@ -69,7 +64,7 @@ export function useScreenRuntime(screen: ScreenIdentity | null): ScreenRuntimeVi
   };
 }
 
-export function subscribeScreenPoints(ids: number[], retryOnDisconnect: boolean) {
+export function subscribeScreenPoints(ids: number[]) {
   const request = new AbortController();
   let starting = false;
   let stop: (() => Promise<void>) | undefined;
@@ -90,7 +85,7 @@ export function subscribeScreenPoints(ids: number[], retryOnDisconnect: boolean)
     if (focusManager.isFocused() && useEarlyWarningStore.getState().transportStatus === 'disconnected') void connect();
   };
   void connect();
-  const timer = retryOnDisconnect ? setInterval(retry, CONFIG_REFRESH_INTERVAL_MS) : undefined;
+  const timer = setInterval(retry, CONFIG_REFRESH_INTERVAL_MS);
   return () => {
     clearInterval(timer);
     request.abort();
@@ -106,7 +101,6 @@ function subscriptionTagIds(key: string): number[] {
 function normalizeRuntime(
   config: RuntimeConfiguration,
   screen: Pick<ScreenSummaryDto, 'id' | 'name'>,
-  source: 'real' | 'mock',
 ): ScreenRuntimeState {
   return {
     screenId: screen.id,
@@ -122,7 +116,7 @@ function normalizeRuntime(
     )),
     points: (config.points ?? []).filter((point): point is RuntimePointView => Boolean(
       point.sceneKey && point.parameterKey && point.label && point.bindingStatus && point.referenceRevision,
-    )).map((point) => ({ ...point, source })),
+    )),
     issues: (config.issues ?? []).flatMap((issue) => issue.key && issue.code ? [{ key: issue.key, code: issue.code }] : []),
   };
 }
@@ -146,7 +140,6 @@ export function runtimePointRows(runtime: ScreenRuntimeState | null): KeyPointCo
       unit: point?.unit ?? '',
       address: point?.address ?? '',
       referenceRevision: point?.referenceRevision,
-      source: point?.source,
       fractionDigits: card.fractionDigits,
     });
   }

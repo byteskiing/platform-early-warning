@@ -4,7 +4,6 @@ import type { ScreenRuntimeView } from '../providers/screenRuntime';
 export interface RegisteredScreenProps {
   screenId: string;
   screenName?: string;
-  /** Resolved runtime; demo sessions receive the mock runtime. */
   runtime?: ScreenRuntimeView;
   onBack: () => void;
 }

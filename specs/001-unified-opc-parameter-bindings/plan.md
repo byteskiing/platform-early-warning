@@ -1,10 +1,10 @@
-# 统一 OPC 参数绑定与 Mock 分批接入实施计划
+# 统一 OPC 参数绑定实施计划
 
 **分支** `feature/platform-integration` · **日期** 2026-12-09 · [需求规格](spec.md)
 
 ## 概要
 
-让 `CoalToOlefinsScreen` 在现场、联调和演示共用呈现层。一次声明卡片依赖的业务参数，在服务器上投影为运行清单和现场点位工作簿。场景确定实际资产及参数模板，Equipment 持有真实 Tag 绑定，平台 OPC Gateway 负责采集和历史。Mock Server 读取同一画面模板并通过前端数据入口提供模拟数据。首个验收点为 `R1201 / GASIFIER_TEMP`。
+让 `CoalToOlefinsScreen` 按平台生效配置展示数据。一次声明卡片依赖的业务参数，在服务器上投影为运行清单和现场点位工作簿。场景确定实际资产及参数模板，Equipment 持有真实 Tag 绑定，平台 OPC Gateway 负责采集和历史。首个验收点为 `R1201 / GASIFIER_TEMP`。
 
 [现状与决策](research.md) · [数据模型](data-model.md) · [接口与文件契约](contracts/bindings.md) · [验收手册](quickstart.md) · [任务](tasks.md)
 
@@ -27,7 +27,7 @@ SDD 使用平台文档结构，遵循[模块指引](../../AGENTS.md)和[平台�
 | Owning repository | 实施位置 |
 | --- | --- |
 | Early Warning | `templates/coal-to-olefins.json`、`backend/EarlyWarning.Domain/` 的场景模型、`backend/EarlyWarning.Application/` 的解析、`backend/EarlyWarning.Infrastructure/Import/` 的工作簿，以及 API 控制器和生成客户端。 |
-| Early Warning | `frontend/src/screens/coal-to-olefins/` 为完整版界面，`frontend/src/providers/` 管理数据来源，`frontend/src/stores/` 管理按会话隔离的状态，平级 `mock/` 管理演示。 |
+| Early Warning | `frontend/src/screens/coal-to-olefins/` 为完整版界面，`frontend/src/providers/` 管理数据来源，`frontend/src/stores/` 管理按会话隔离的状态。 |
 | Equipment | `Equipment.Domain` 与 `Equipment.Infrastructure` 管理参数绑定和批次，`ParameterCatalogController` 暴露经过授权的批量解析和提交。 |
 | platform-home-st | 核对 `modules/module-manifest.json`、服务发布目录和 IIS 运行配置。当前有 Early Warning API 网关路由，根模块清单只登记前端发布目标，后端发布登记是上线条件。 [模块清单](../../../../modules/module-manifest.json) |
 
@@ -35,7 +35,7 @@ SDD 使用平台文档结构，遵循[模块指引](../../AGENTS.md)和[平台�
 
 ### 同源声明和运行配置
 
-将一份画面模板随 EarlyWarning.Api 打包，装载时校验场景、卡片 ID 和渲染类型。现场前端读取卡片清单和解析结果，独立演示前端随构建打包相同声明。沿用 `CoalToOlefinsScreen` 模板注册和原路由，将 `PlatformCockpit` 中已有的现场配置、历史、隐患读取接入同一个数据提供入口。验证完整版行为覆盖后，收敛页面入口。
+将一份画面模板随 EarlyWarning.Api 打包，装载时校验场景、卡片 ID 和渲染类型。现场前端读取卡片清单和解析结果。沿用 `CoalToOlefinsScreen` 模板注册和原路由，将 `PlatformCockpit` 中已有的现场配置、历史、隐患读取接入同一个数据提供入口。验证完整版行为覆盖后，收敛页面入口。
 
 使用场景的 `AssetId` 与 `ParameterTemplateId` 和卡片引用进行批量解析。运行配置按 `(sceneKey, parameterKey)` 索引，导表按实际 Equipment 参数实例汇总。导表、场景发布与真实运行各保留必要授权。画面草稿维护场景与显示设置，既有隐患引用用于迁移核对。切换版本的 OPC 写入统一通过 Equipment。隐患数据的归属与通知见 [规格 002](../002-hazard-live-projection/spec.md)。
 
@@ -45,11 +45,9 @@ SDD 使用平台文档结构，遵循[模块指引](../../AGENTS.md)和[平台�
 
 采用现有按服务器隔离的实时通道。配置刷新后对订阅做差量调整，绑定标识改变时清理涉及的值与历史。真实历史按当前逻辑引用和版本验权，查询后复核 Tag 引用。配置刷新与实时采集是两条路径，大屏在可见时每 30 秒发起一次配置刷新，站内应用和页面重新获得焦点时触发刷新。
 
-### 演示与联调
+### 平台取数
 
-`CompositeDataProvider` 显式管理目录、OPC、隐患和智能体来源，真实数据域要求真实驾驶舱上下文。页面按已解析来源展示，现场错误保留错误状态。联调只有在服务确认未绑定且被选为占位的点使用模拟值和模拟历史。模式切换有效期、收尾处理和缓存键按来源及驾驶舱会话隔离。
-
-将模拟点位、历史、隐患、智能体和故障注入集中在 `mock-server/`。演示构建包含 Mock 客户端，正式构建剔除 Mock 客户端和入口。独立启动脚本拉起前端与 8299 Mock 服务，平台开发入口仅代理显式配置的未绑定点。故障用例使用服务的故障接口。
+`CompositeDataProvider` 读取平台目录和隐患，通过 Gateway 订阅已绑定的点位。历史查询校验画面版本和单点修订。未绑定或读取失败时保留对应状态。
 
 ### 切换与恢复
 
@@ -59,8 +57,8 @@ SDD 使用平台文档结构，遵循[模块指引](../../AGENTS.md)和[平台�
 
 1. **基础** 固定完整版行为基线、场景和模板契约、统一 Provider 上下文及来源标识。
 2. **US1 真实试点** 增加 Equipment 批次与解析能力，完成炉温行从声明到导表、应用、实时及历史切换。
-3. **US2 完整演示** Mock Server 接入统一视图。独立离线 Demo 验证完整界面及故障行为。
-4. **US3 渐进联调** 使用真实来源及受控的未绑定占位与同点实时历史切换。正式产物检查来源及导出边界。
+3. **US2 平台入口** 核对目录、全屏驾驶舱和用户菜单。
+4. **US3 故障隔离** 检查未绑定、换绑、断线和恢复时的点位状态。
 5. **US4 维护及上线** 核验并发、重试、回退和既有数据切换，按所属仓库补齐发布登记、部署验证和操作说明。
 
-开发门槛为 `US1` 和 `US2` 都可独立验收。移除旧演示运行依赖须等 `US3` 的来源及故障验证通过。真实发布须满足 `US4`、后端目标登记及选定范围的数据库迁移验证。细节见 [任务清单](tasks.md)。
+开发门槛为 `US1` 和 `US2` 都可独立验收。真实发布须满足 `US4`、后端目标登记及选定范围的数据库迁移验证。细节见 [任务清单](tasks.md)。

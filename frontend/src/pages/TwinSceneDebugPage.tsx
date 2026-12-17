@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Button, Divider, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Box, Button, Divider, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import type { TwinSceneApi, TwinSceneEvent, TwinSceneInputs } from '../contracts/twin-embed.contract';
 import TwinScene from '../screens/coal-to-olefins/components/TwinScene';
 import { EQUIPMENT_PRESENTATION } from '../screens/coal-to-olefins/points';
@@ -11,7 +11,6 @@ export default function TwinSceneDebugPage() {
   const [query, navigate] = useSearchParams();
   const [active, setActive] = useState(true);
   const [compact, setCompact] = useState(false);
-  const [warning, setWarning] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [events, setEvents] = useState<TwinSceneEvent[]>([]);
   const api = useRef<TwinSceneApi>(null);
@@ -22,7 +21,7 @@ export default function TwinSceneDebugPage() {
   const equipmentId = equipment.find(([id]) => id === selected)?.[0];
   const inputs: TwinSceneInputs = {
     level, plantId: level === 'factory' ? undefined : 'gasification', unitId: unit?.id, equipmentId,
-    hazardEquipmentIds: warning ? [equipmentId ?? equipment[0]?.[0] ?? 'V1303'] : [],
+    hazardEquipmentIds: [],
   };
   const focus = (target: string) => navigate(
     target === 'factory' ? {} : target === 'plant' ? { level: 'plant' } : { unit: target },
@@ -59,7 +58,6 @@ export default function TwinSceneDebugPage() {
             {equipment.map(([id, item]) => <MenuItem key={id} value={id}>{item.name}</MenuItem>)}
           </TextField>
         )}
-        <FormControlLabel control={<Switch checked={warning} onChange={(_, next) => setWarning(next)} />} label="模拟隐患" />
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={() => setActive(!active)}>{active ? '暂停' : '继续'}</Button>
           <Button onClick={() => setCompact(!compact)}>{compact ? '展开' : '缩小'}</Button>

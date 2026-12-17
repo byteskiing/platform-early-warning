@@ -14,10 +14,8 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
   const cards = useEarlyWarningStore((state) => state.runtimeConfig?.cards);
   const tags = useEarlyWarningStore((state) => state.tagsById);
   const servers = useEarlyWarningStore((state) => state.serverStatesById);
-  const mockTags = useEarlyWarningStore((state) => state.mockTagsById);
-  const mockServers = useEarlyWarningStore((state) => state.mockServersById);
   const resolve = useEarlyWarningStore((state) => state.resolveTagHealth);
-  void [tags, servers, mockTags, mockServers];
+  void [tags, servers];
 
   function pointForCard(id: string) {
     const card = cards?.find((item) => item.id === id);
@@ -28,7 +26,7 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
 
   function read(point?: KeyPointConfig, fractionDigits = point?.fractionDigits ?? 1, options?: { showTime?: boolean }) {
     const health = point && point.bindingStatus === 'bound'
-      ? resolve(point.tagId, point.serverId, point.source)
+      ? resolve(point.tagId, point.serverId)
       : undefined;
     const raw = health?.tag?.value;
     const value = health?.isHealthy && typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
@@ -44,7 +42,6 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
       display: value?.toLocaleString('en-US', { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }) ?? '—',
       status,
       unit: point?.unit,
-      mock: point?.source === 'mock',
       label: point?.label,
       server: health?.serverState,
       address: health?.tag?.address ?? point?.address,
@@ -57,7 +54,7 @@ export function useRuntimeReadings(points: KeyPointConfig[]) {
 export function usePointHistory(point: KeyPointConfig | undefined, preset: HistoryRangePreset) {
   const screenId = useEarlyWarningStore((state) => state.runtimeConfig?.screenId);
   const query = useQuery({
-    queryKey: ['early-warning-history', screenId, point?.equipCode, point?.pointKey, point?.source, point?.tagId, point?.referenceRevision, preset],
+    queryKey: ['early-warning-history', screenId, point?.equipCode, point?.pointKey, point?.tagId, point?.referenceRevision, preset],
     queryFn: ({ signal }) => compositeDataProvider.queryHistoryByPoint(point!, preset, signal),
     enabled: point?.bindingStatus === 'bound',
     gcTime: 0,
@@ -68,5 +65,5 @@ export function usePointHistory(point: KeyPointConfig | undefined, preset: Histo
     .map((sample) => sample.value).filter((sample) => Number.isFinite(sample));
   const status = point?.bindingStatus !== 'bound' ? (bindingLabels[point?.bindingStatus ?? 'unavailable'] ?? '暂不可用')
     : query.isError ? '历史读取失败' : query.isPending ? '读取历史' : '暂无历史数据';
-  return { values, status, source: point?.source === 'mock' ? '演示' : query.data?.resolvedProvider };
+  return { values, status, source: query.data?.resolvedProvider };
 }

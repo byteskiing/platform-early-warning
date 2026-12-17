@@ -94,7 +94,6 @@ describe('Challenger Empirical Regression Probes', () => {
     const activeConnections = new Set<number>();
     let seq = 0;
     const mockProv: IDataSourceProvider = {
-      kind: 'mock',
       async subscribeOpc() {
         const id = ++seq;
         await new Promise((r) => setTimeout(r, 20));
@@ -103,14 +102,8 @@ describe('Challenger Empirical Regression Probes', () => {
           activeConnections.delete(id);
         };
       },
-      queryHistory: vi.fn(),
-      fetchWarnings: vi.fn(),
-      triggerWarning: vi.fn(),
-      recoverWarnings: vi.fn(),
-      fetchAgentRun: vi.fn(),
-      askAgent: vi.fn(),
     };
-    const composite = new CompositeDataProvider({ mock: mockProv, real: mockProv });
+    const composite = new CompositeDataProvider(mockProv);
 
     let mounted1 = true;
     let stop1: (() => Promise<void>) | null = null;
@@ -137,18 +130,6 @@ describe('Challenger Empirical Regression Probes', () => {
     } finally {
       if (stop2) await (stop2 as () => Promise<void>)();
     }
-  });
-
-  it('mock-server opcSimulator.getSnapshot with explicit empty subscription filters returns 0 tags', async () => {
-    const { createFaultInjector } = await import('../../../mock-server/faultInjector.mjs');
-    const { createOpcSimulator } = await import('../../../mock-server/opcSimulator.mjs');
-    const sim = createOpcSimulator(createFaultInjector());
-
-    const all = sim.getSnapshot({});
-    expect(all.values.length).toBeGreaterThan(0);
-
-    const emptySub = sim.getSnapshot({ assetIds: [], tagIds: [] });
-    expect(emptySub.values).toHaveLength(0);
   });
 
   it('R1201 internal cutaway range must overlap the unit Z bounds (~ -12.6 to -7.4)', () => {

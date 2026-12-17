@@ -14,7 +14,7 @@ vi.mock('../../src/stores/earlyWarningStore', () => ({
 
 const points: KeyPointConfig[] = [
   { equipCode: 'R1201', pointKey: 'TEMPERATURE', tagId: 1001, serverId: 1, bindingStatus: 'bound',
-    source: 'real', label: 'Furnace temperature', address: 'test-address', unit: '°C', fractionDigits: 2 },
+    label: 'Furnace temperature', address: 'test-address', unit: '°C', fractionDigits: 2 },
 ];
 
 function renderDrawer(equipCode: string | null = 'R1201') {
@@ -58,7 +58,7 @@ describe('equipment realtime parameter card', () => {
     expect(markup).toContain('关闭设备抽屉');
     expect(markup).not.toMatch(/equip-inspect|equip-trend-card|equip-range-tabs|equip-tag-meta|status-pill/);
     expect(markup).not.toMatch(/资产编码|介质:|参考|Good|Bad|OPC Server|历史趋势|进入单元三维详图/);
-    expect(resolveTagHealth).toHaveBeenCalledWith(1001, 1, 'real');
+    expect(resolveTagHealth).toHaveBeenCalledWith(1001, 1);
   });
 
   it.each([

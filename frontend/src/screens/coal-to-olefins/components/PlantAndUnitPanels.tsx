@@ -13,7 +13,7 @@ export function FactoryRiskPanel({ activeAlerts, warningIssue, points }: { activ
         <div className="safety-duration-value"><strong>{count}</strong><span>条</span></div>
       </div>
       <div className="ew-panel monitor-points-panel">
-        <div className="safety-duration-head"><span>预警平台监控点数 {witness.mock && '· 演示'}</span></div>
+        <div className="safety-duration-head"><span>预警平台监控点数</span></div>
         <div className="safety-duration-value"><strong>{witness.display}</strong><span>个</span></div>
       </div>
     </div>

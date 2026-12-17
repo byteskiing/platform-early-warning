@@ -1,9 +1,7 @@
-import type { MouseEvent } from 'react';
 import { Box, ButtonBase, IconButton, Stack, Tooltip } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
   ArrowForwardRounded,
-  MoreVertOutlined,
   TuneOutlined,
 } from '@mui/icons-material';
 import {
@@ -18,7 +16,6 @@ export interface ScreenCardProps {
   statusLabel: string;
   onOpen: (screen: ScreenSummaryDto) => void;
   onConfigureBindings?: (screen: ScreenSummaryDto) => void;
-  onMenuOpen?: (event: MouseEvent<HTMLElement>, screen: ScreenSummaryDto) => void;
 }
 
 export function ScreenCard({
@@ -26,7 +23,6 @@ export function ScreenCard({
   statusLabel,
   onOpen,
   onConfigureBindings,
-  onMenuOpen,
 }: ScreenCardProps) {
   const isActive = screen.status === 'active';
 
@@ -161,17 +157,6 @@ export function ScreenCard({
                 aria-label={`驾驶舱数据配置 · ${screen.name}`}
               >
                 <TuneOutlined fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          ) : null}
-          {onMenuOpen ? (
-            <Tooltip title="更多操作">
-              <IconButton
-                size="small"
-                onClick={(event) => onMenuOpen(event, screen)}
-                aria-label={`操作 ${screen.name}`}
-              >
-                <MoreVertOutlined fontSize="small" />
               </IconButton>
             </Tooltip>
           ) : null}

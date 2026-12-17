@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
-  AgentQaResponseDto,
-  AgentRunDto,
   IDataSourceProvider,
   OpcBatchUpdate,
   OpcConnectionStateDto,
   TagValueDto,
-  UnifiedTelemetryQueryRequestDto,
-  UnifiedTelemetryQueryResponseDto,
-  ScreenSummaryDto,
-  WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { CompositeDataProvider } from '@/providers/compositeDataProvider';
 import { ScreensClient } from '@/providers/generated/early-warning-api-client';
@@ -67,62 +61,15 @@ function makeServerState(
   };
 }
 
-function createSpyProvider(kind: 'mock' | 'real') {
+function createSpyProvider() {
   const stopFns: Array<ReturnType<typeof vi.fn<() => Promise<void>>>> = [];
 
   const provider: IDataSourceProvider = {
-    kind,
     subscribeOpc: vi.fn(async () => {
       const stop = vi.fn(async () => undefined);
       stopFns.push(stop);
       return stop;
     }),
-    queryHistory: vi.fn(async (req: UnifiedTelemetryQueryRequestDto): Promise<UnifiedTelemetryQueryResponseDto> => ({
-      resolvedSource: 'LivePreferred',
-      resolvedProvider: kind === 'mock' ? 'MockRingBuffer' : 'OpcUaArchive',
-      requestedStartUtc: req.startTimeUtc,
-      requestedEndUtc: req.endTimeUtc,
-      series: [],
-    })),
-    fetchWarnings: vi.fn(async (): Promise<WarningEventDto[]> => []),
-    triggerWarning: vi.fn(async (): Promise<WarningEventDto> => ({
-      id: `${kind}-warn-1`,
-      code: 'IW-001',
-      severity: 'P1',
-      title: `${kind}-warning`,
-      status: 'active',
-      unitId: 'gas',
-      unitName: '气化单元',
-      time: '12:00:00',
-      durationSec: 10,
-      summary: 'summary',
-      riskStatement: 'risk',
-      causes: [],
-      consequences: [],
-      actions: [],
-    })),
-    recoverWarnings: vi.fn(async () => undefined),
-    fetchAgentRun: vi.fn(async (): Promise<AgentRunDto> => ({
-      status: 'working',
-      label: `${kind}-agent`,
-      startedAt: Date.now(),
-      steps: [],
-    })),
-    askAgent: vi.fn(async (prompt: string): Promise<AgentQaResponseDto> => ({
-      answer: `${kind}:${prompt}`,
-      metrics: [],
-      trendBars: [],
-    })),
-    listScreens: vi.fn(async (): Promise<ScreenSummaryDto[]> => []),
-    createScreen: vi.fn(async (): Promise<ScreenSummaryDto> => ({
-      id: 'new', templateKey: 'coal-to-olefins', name: '新建', description: '', plantName: '',
-      status: 'standby', zoneCount: 0, unitCount: 0, updatedAt: '',
-    })),
-    updateScreen: vi.fn(async (): Promise<ScreenSummaryDto> => ({
-      id: 'new', templateKey: 'coal-to-olefins', name: '更新', description: '', plantName: '',
-      status: 'standby', zoneCount: 0, unitCount: 0, updatedAt: '',
-    })),
-    deleteScreen: vi.fn(async (): Promise<void> => undefined),
   };
 
   return { provider, stopFns };
@@ -276,30 +223,12 @@ describe('EarlyWarningStore OPC fault isolation', () => {
   });
 });
 
-describe('CompositeDataProvider startup sources', () => {
-  it('routes independent demo requests to the Mock Server', async () => {
-    const mock = createSpyProvider('mock');
-    const real = createSpyProvider('real');
-    const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider, source: 'mock' });
-    const stop = await composite.startOpcStream([], [42]);
-    await composite.listScreens();
-    await composite.refreshDemoWarnings('gas');
-    await composite.loadAgentRun('plant', 'gas', false);
-    expect(mock.provider.subscribeOpc).toHaveBeenCalledOnce();
-    expect(mock.provider.listScreens).toHaveBeenCalledOnce();
-    expect(mock.provider.fetchWarnings).toHaveBeenCalledWith('gas');
-    expect(mock.provider.fetchAgentRun).toHaveBeenCalledOnce();
-    expect(real.provider.subscribeOpc).not.toHaveBeenCalled();
-    await stop();
-  });
-
-  it('keeps real mode isolated from the mock provider', async () => {
-    const mock = createSpyProvider('mock');
-    const real = createSpyProvider('real');
-    const composite = new CompositeDataProvider({ mock: mock.provider, real: real.provider, source: 'real' });
+describe('CompositeDataProvider subscriptions', () => {
+  it('starts and disposes the platform OPC subscription', async () => {
+    const real = createSpyProvider();
+    const composite = new CompositeDataProvider(real.provider);
     const stop = await composite.startOpcStream([], [42]);
     expect(real.provider.subscribeOpc).toHaveBeenCalledOnce();
-    expect(mock.provider.subscribeOpc).not.toHaveBeenCalled();
     await stop();
     expect(real.stopFns[0]).toHaveBeenCalledOnce();
   });
@@ -331,7 +260,7 @@ describe('Unified runtime point resolution', () => {
       { id: 'scrubber-level', region: 'unit-parameters', kind: 'number', sceneKey: 'T1301', parameterKey: 'SCRUBBER_LEVEL' },
     ],
     points: [
-      { sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP', label: '气化炉温度', unit: '°C', tagId: 4312, serverId: 7, bindingStatus: 'bound', referenceRevision: 'pt-rev-2', source: 'real' },
+      { sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP', label: '气化炉温度', unit: '°C', tagId: 4312, serverId: 7, bindingStatus: 'bound', referenceRevision: 'pt-rev-2' },
       { sceneKey: 'T1301', parameterKey: 'SCRUBBER_LEVEL', label: '洗涤塔液位', unit: '%', tagId: null, serverId: null, bindingStatus: 'unbound', referenceRevision: '' },
     ],
     issues: [],
@@ -378,8 +307,8 @@ describe('Unified runtime point resolution', () => {
   it('queries history for one logical point with the resolved revision in real mode', async () => {
     const { useEarlyWarningStore } = await import('@/stores/earlyWarningStore');
     const { CompositeDataProvider } = await import('@/providers/compositeDataProvider');
-    const real = createSpyProvider('real');
-    const composite = new CompositeDataProvider({ real: real.provider });
+    const real = createSpyProvider();
+    const composite = new CompositeDataProvider(real.provider);
     useEarlyWarningStore.getState().setRuntimeConfig(runtime);
 
     const history = vi.spyOn(ScreensClient.prototype, 'history').mockResolvedValueOnce({
@@ -387,7 +316,7 @@ describe('Unified runtime point resolution', () => {
     });
     try {
       await expect(composite.queryHistoryByPoint({
-        ...basePoint, tagId: 4312, bindingStatus: 'bound', referenceRevision: 'pt-rev-2', source: 'real',
+        ...basePoint, tagId: 4312, bindingStatus: 'bound', referenceRevision: 'pt-rev-2',
       }, '1h'))
         .resolves.toMatchObject({ series: [{ tagId: 4312, points: [{ value: 1340 }] }] });
       expect(history).toHaveBeenCalledWith('s1', expect.objectContaining({ referenceRevision: 'pt-rev-2' }), undefined);
@@ -398,14 +327,12 @@ describe('Unified runtime point resolution', () => {
     }
   });
 
-  it('keeps healthy unchanged points, clears an old binding and separates identical mock tag IDs', () => {
+  it('keeps healthy unchanged points, clears an old binding', () => {
     const store = useEarlyWarningStore.getState();
     const stable = { ...runtime.points[0], parameterKey: "GASIFIER_PRESSURE", tagId: 9999 };
     store.setRuntimeConfig({ ...runtime, points: [runtime.points[0], stable] });
     store.applyOpcBatch({ tags: [makeTag(4312, 7, 1315), makeTag(9999, 8, 9.8)], connectionStates: [], receivedAt: 0 });
-    store.applyOpcBatch({ tags: [makeTag(4312, 7, 100)], connectionStates: [], receivedAt: 0 }, 'mock');
     expect(store.resolveTagHealth(4312).tag?.value).toBe(1315);
-    expect(store.resolveTagHealth(4312, undefined, 'mock').tag?.value).toBe(100);
     const tagB = { ...runtime.points[0], tagId: 4500, referenceRevision: 'tag-b' };
     store.setRuntimeConfig({ ...runtime, points: [tagB, stable] });
     expect(store.resolveTagHealth(4312).tag).toBeUndefined();

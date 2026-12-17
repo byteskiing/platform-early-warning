@@ -32,7 +32,7 @@ export function EquipmentOpcDrawer({
             {sceneKey || equipCode} · {instanceName || equipMeta?.name || '工艺设备'}
           </h4>
         </div>
-        <button type="button" className="qa-close-btn" aria-label="关闭设备抽屉" onClick={onClose}>
+        <button type="button" className="equip-close-btn" aria-label="关闭设备抽屉" onClick={onClose}>
           <X size={14} aria-hidden="true" />
         </button>
       </div>
@@ -49,7 +49,7 @@ export function EquipmentOpcDrawer({
                 className="equip-tag-row"
                 data-testid={`equip-tag-${pt.tagId}`}
               >
-                <span className="equip-tag-label">{pt.label}{reading.mock && ' · 演示'}</span>
+                <span className="equip-tag-label">{pt.label}</span>
                 <div className="equip-tag-val" title={reading.status || undefined}>
                   <strong data-testid={`equip-value-${pt.tagId}`}>
                     {formattedVal}

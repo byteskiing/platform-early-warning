@@ -1,12 +1,7 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium, defineConfig } from '@playwright/test';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const gatewayUrl = (process.env.EARLY_WARNING_E2E_URL || 'https://localhost').replace(/\/$/, '');
-const mockPort = process.env.EARLY_WARNING_E2E_MOCK_PORT || '8299';
-const mockUrl = `http://127.0.0.1:${mockPort}`;
 
 function resolveBrowserChannel(): string | undefined {
   if (process.env.PLAYWRIGHT_BROWSER_CHANNEL) {
@@ -58,15 +53,4 @@ export default defineConfig({
       ],
     },
   },
-  // Connect to the running platform gateway (default https://localhost); start local mock server for ?source=mock tests.
-  webServer: process.env.EARLY_WARNING_E2E_EXTERNAL_MOCK === '1' ? [] : [
-    {
-      command: 'node server.mjs',
-      cwd: path.resolve(__dirname, '../mock-server'),
-      url: `${mockUrl}/health`,
-      env: { EARLY_WARNING_MOCK_HOST: '127.0.0.1', EARLY_WARNING_MOCK_PORT: mockPort },
-      reuseExistingServer: true,
-      timeout: 30_000,
-    },
-  ],
 });

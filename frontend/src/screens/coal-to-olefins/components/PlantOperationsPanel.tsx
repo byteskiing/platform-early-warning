@@ -36,14 +36,14 @@ export function PlantOperationsPanel({
       </div>
       <div className="ew-panel plant-operation-summary">
         <div>
-          <span>当前装置负荷 {load.mock && '· 演示'}</span>
+          <span>当前装置负荷</span>
           <strong><RollingNumber value={load.display} />{load.unit && <small>{load.unit}</small>}</strong>
         </div>
         <span>{load.status}</span>
         {load.value !== null && <div className="plant-load-track"><i style={{ width: `${Math.min(100, load.value)}%` }} /></div>}
       </div>
       <div className="ew-panel plant-health-panel">
-        <div><span>当前装置健康指数 {health.mock && '· 演示'}</span><span>{health.status}</span></div>
+        <div><span>当前装置健康指数</span><span>{health.status}</span></div>
         <strong><RollingNumber value={health.display} />{health.unit && <small>{health.unit}</small>}</strong>
         {health.value !== null && <div className="plant-health-track"><i style={{ width: `${Math.min(100, health.value)}%` }} /></div>}
       </div>
@@ -58,7 +58,7 @@ export function PlantOperationsPanel({
                 className={`plant-ov-tab ${unit.id === selectedUnit ? 'is-selected' : ''} ${isAlert ? 'is-alert' : ''}`}
                 onClick={() => onSelectUnit(unit.id)}>
                 <span><i /><b>{unit.name}</b></span>
-                <small title={reading.status}>{reading.display}{reading.unit}{reading.mock && ' · 演示'}</small>
+                <small title={reading.status}>{reading.display}{reading.unit}</small>
               </button>
             );
           })}
@@ -70,7 +70,7 @@ export function PlantOperationsPanel({
           const reading = read(pointForCard(id), card?.fractionDigits ?? undefined);
           return (
             <div className={`plant-operation-row ${reading.value === null ? 'is-fault' : ''}`} key={id} data-testid={id} title={reading.status}>
-              <span>{reading.label ?? label}{reading.mock && ' · 演示'}</span>
+              <span>{reading.label ?? label}</span>
               <strong>{reading.display}{reading.unit && <small>{reading.unit}</small>}</strong>
             </div>
           );

@@ -5,9 +5,8 @@
 ## 准备
 
 - 使用 Windows 平台测试环境，准备 EarlyWarning.Api、Equipment.Api、Auth 和 OPC Gateway，以及有权读取与编辑试点资产的测试用户。
-- 在 Equipment 建立试点资产和气化炉参数模板。让同一资产有可读且单位一致的测试 Tag A、B，模拟编号可故意与真实编号相同以验证隔离。
+- 在 Equipment 建立试点资产和气化炉参数模板。让同一资产有可读且单位一致的测试 Tag A、B。
 - 创建试点驾驶舱，发布 `R1201` 的资产和参数模板关系。配置完整画面模板中的炉温卡、设备详情和趋势引用 `GASIFIER_TEMP`。
-- 准备平台开发的 Mock 点位清单，允许一个未绑定点占位。准备独立离线 Demo 和正式现场产物。
 
 ## 场景 1 · 真实参数一行导入和改绑
 
@@ -18,12 +17,12 @@
 
 覆盖 `SC-001`、`SC-002`、`SC-003` 和 `SC-007` 的资产区分部分。
 
-## 场景 2 · 同一完整画面的 Demo 和 Hybrid
+## 场景 2 · 平台数据与故障隔离
 
-1. 使用 `start-mock-demo.bat` 启动前端和 Mock Server。在无平台服务的环境中验收完整版 3D、数值、历史、隐患和智能体演示。在空缓存单仓先恢复离线依赖，再重复同一场景。
-2. 启动平台联调，验证真实目录、炉温与隐患读取。保持 Gateway 订阅跨过至少两次授权续期，并通过 Early Warning API 验证真实历史。选中的未绑定点允许演示占位，应用真实绑定后实时和历史同时切换。
+1. 从平台目录打开试点驾驶舱，确认列表、用户菜单和驾驶舱均无数据源切换入口。
+2. 启动平台联调，验证真实目录、炉温与隐患读取。保持 Gateway 订阅跨过至少两次授权续期，并通过 Early Warning API 验证真实历史。未绑定点显示待绑定，应用真实绑定后实时和历史同时切换。
 3. 断开该真实 Tag 或服务器，再测试坏质量、无历史和权限变化。对应值或曲线展示真实状态，其他健康点及 3D 操作继续。用两台测试服务器及同服务器内的坏点场景复核。
-4. 打开不同画面并分别启动独立与平台入口，检查同编号的真实和模拟值、服务器状态、历史及晚到回调均不会混用。检查正式产物关闭演示入口并剔除模拟模块。
+4. 切换画面，确认旧订阅、历史及晚到回调不会改变当前画面。
 
 覆盖 `SC-004`、`SC-005` 和 `SC-006`。
 
@@ -49,7 +48,7 @@ dotnet test backend/EarlyWarning.Tests/EarlyWarning.Tests.csproj
 
 ```powershell
 npm run typecheck
-npm run typecheck:standalone
+npm run test:platform
 npm test
 npm run build
 ```
@@ -61,4 +60,4 @@ dotnet build backend/Equipment.sln
 dotnet test tests/Equipment.Api.Tests/Equipment.Api.Tests.csproj --filter "FullyQualifiedName~ParameterCatalog"
 ```
 
-跨仓库后端变更在平台根目录运行 `dotnet build UnifiedPlatform.slnx`。数据库测试使用 Windows 的 SQL Server LocalDB 与独立测试库。按 [模块 OpenAPI 流程](../../docs/06-data-source-inventory-and-platform-api-extension.md#开发与接入) 更新客户端。Mock 迁移时同步更新已有故障注入测试，真实 SignalR 连接、授权、快照与重连由隔离 Gateway 验证。按仓库规则在用户要求或调试需要时运行 Playwright。
+跨仓库后端变更在平台根目录运行 `dotnet build UnifiedPlatform.slnx`。数据库测试使用 Windows 的 SQL Server LocalDB 与独立测试库。按 [模块 OpenAPI 流程](../../docs/06-data-source-inventory-and-platform-api-extension.md#开发与接入) 更新客户端。真实 SignalR 连接、授权、快照与重连由隔离 Gateway 验证。按仓库规则在用户要求或调试需要时运行 Playwright。

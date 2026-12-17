@@ -5,18 +5,13 @@ import {
   type HubConnection,
 } from '@microsoft/signalr';
 import type {
-  AgentQaResponseDto,
-  AgentRunDto,
   IDataSourceProvider,
   OpcBatchUpdate,
   OpcConnectionStateDto,
   OpcTelemetrySnapshotDto,
   TagValueDto,
-  UnifiedTelemetryQueryRequestDto,
-  UnifiedTelemetryQueryResponseDto,
-  WarningEventDto,
 } from '@/contracts/data-source.contract';
-import { platformFetch, requirePlatformAccessToken } from './platformSession';
+import { requirePlatformAccessToken } from './platformSession';
 import { isOlderObservation } from './opcObservation';
 import { getGatewayUrl } from './runtimeConfig';
 
@@ -96,19 +91,6 @@ export class DoubleBufferedOpcDispatcher {
   }
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (!headers.has('Content-Type') && init?.body) {
-    headers.set('Content-Type', 'application/json');
-  }
-  const response = await platformFetch(url, { ...init, headers });
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(text || `HTTP ${response.status} ${response.statusText}`);
-  }
-  return (await response.json()) as T;
-}
-
 /** A one-shot, permission-checked read against the configured Equipment tag. */
 export async function readConfiguredTag(tagId: number, signal: AbortSignal): Promise<TagValueDto | null> {
   signal.throwIfAborted();
@@ -128,13 +110,11 @@ export async function readConfiguredTag(tagId: number, signal: AbortSignal): Pro
   }
 }
 
-export async function subscribeSignalROpc(
-  hubUrl: string,
+async function subscribeOpc(
   assetIds: number[],
   tagIds: number[],
   onBatch: (update: OpcBatchUpdate) => void,
   onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
-  accessTokenFactory?: () => string | Promise<string>,
   signal?: AbortSignal,
 ): Promise<() => Promise<void>> {
   signal?.throwIfAborted();
@@ -142,12 +122,7 @@ export async function subscribeSignalROpc(
   let stopped = false;
 
   const connection: HubConnection = new HubConnectionBuilder()
-    .withUrl(
-      hubUrl,
-      accessTokenFactory
-        ? { accessTokenFactory }
-        : { withCredentials: false },
-    )
+    .withUrl(getGatewayUrl() + '/hubs/opc', { accessTokenFactory: requirePlatformAccessToken })
     .withAutomaticReconnect()
     .configureLogging(LogLevel.Warning)
     .build();
@@ -234,54 +209,4 @@ export async function subscribeSignalROpc(
   };
 }
 
-export class RealOpcProvider implements IDataSourceProvider {
-  readonly kind = 'real' as const;
-
-  async subscribeOpc(
-    assetIds: number[],
-    tagIds: number[],
-    onBatch: (update: OpcBatchUpdate) => void,
-    onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
-    signal?: AbortSignal,
-  ): Promise<() => Promise<void>> {
-    const base = getGatewayUrl();
-    const hubUrl = base ? `${base}/hubs/opc` : '/hubs/opc';
-    return subscribeSignalROpc(
-      hubUrl,
-      assetIds,
-      tagIds,
-      onBatch,
-      onTransportStatus,
-      requirePlatformAccessToken,
-      signal,
-    );
-  }
-
-  async queryHistory(
-    request: UnifiedTelemetryQueryRequestDto,
-  ): Promise<UnifiedTelemetryQueryResponseDto> {
-    const base = getGatewayUrl();
-    const url = base ? `${base}/api/v1/opc/history/query` : '/api/v1/opc/history/query';
-    return fetchJson<UnifiedTelemetryQueryResponseDto>(url, {
-      method: 'POST',
-      body: JSON.stringify({
-        tagIds: request.tagIds,
-        startTimeUtc: request.startTimeUtc,
-        endTimeUtc: request.endTimeUtc,
-        sourcePreference: request.sourcePreference ?? 'LivePreferred',
-        samplingMode: request.samplingMode ?? 'Raw',
-      }),
-    });
-  }
-
-  async fetchWarnings(): Promise<WarningEventDto[]> {
-    throw new Error('请通过已发布画面读取预警记录');
-  }
-
-  async triggerWarning(): Promise<WarningEventDto> { throw new Error('预警演练仅用于演示'); }
-  async recoverWarnings(): Promise<void> { throw new Error('预警演练仅用于演示'); }
-  async fetchAgentRun(): Promise<AgentRunDto> { throw new Error('智能体未配置'); }
-  async askAgent(): Promise<AgentQaResponseDto> { throw new Error('智能体未配置'); }
-}
-
-export const realOpcProvider = new RealOpcProvider();
+export const realOpcProvider: IDataSourceProvider = { subscribeOpc };

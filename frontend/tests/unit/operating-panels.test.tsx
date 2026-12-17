@@ -87,7 +87,7 @@ describe('Instance-scoped equipment display', () => {
     const screen: ScreenRuntimeState = {
       ...view,
       cards: view.cards.map((card) => card.id === 'flash-pressure' ? { ...card, id: 'flash-hp-pressure' } : card),
-      points: view.points.map((point) => ({ ...point, serverId: 11, source: 'real' })),
+      points: view.points.map((point) => ({ ...point, serverId: 11 })),
     };
     const timestamp = new Date().toISOString();
     store.setRuntimeConfig(screen);
@@ -102,7 +102,7 @@ describe('Instance-scoped equipment display', () => {
       const render = (level: 'unit' | 'plant') => renderToStaticMarkup(
         <QueryClientProvider client={client}>
           <LeftOperationsPanel level={level} unitTitle="闪蒸单元总览" selectedUnit="flash" onSelectUnit={() => undefined}
-            activeByUnit={new Map()} warnings={[]} demoWarning={false} points={runtimePointRows(screen)} />
+            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(screen)} />
         </QueryClientProvider>,
       );
       const unit = render('unit');
@@ -133,7 +133,7 @@ describe('Original gasifier temperature panel', () => {
       }],
       points: [{
         sceneKey: 'R1201', parameterKey: 'GASIFIER_TEMP', label: '气化炉温度', unit: '°C',
-        tagId, serverId: 11, bindingStatus: 'bound', referenceRevision: String(tagId), source: 'real',
+        tagId, serverId: 11, bindingStatus: 'bound', referenceRevision: String(tagId),
       }],
       issues: [],
     };
@@ -152,7 +152,7 @@ describe('Original gasifier temperature panel', () => {
       <QueryClientProvider client={client}>
         <LeftOperationsPanel
           level="unit" unitTitle="气化单元总览" selectedUnit="gas" onSelectUnit={() => undefined}
-          activeByUnit={activeHazardsByUnit(warning ? [warning] : [])} warnings={warning ? [warning] : []} demoWarning={false} points={runtimePointRows(runtime)}
+          activeByUnit={activeHazardsByUnit(warning ? [warning] : [])} warnings={warning ? [warning] : []} points={runtimePointRows(runtime)}
         />
       </QueryClientProvider>,
     );
@@ -200,8 +200,8 @@ describe('Factory overview panel', () => {
         { id: 'factory-health-index', region: 'factory-overview', kind: 'number', fractionDigits: 1, sceneKey: 'FACTORY', parameterKey: 'FACTORY_HEALTH_INDEX' },
       ],
       points: [
-        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_TOTAL_LOAD', label: '全厂综合负荷', unit: '%', tagId: 3001, serverId: 11, bindingStatus: 'bound', referenceRevision: 'load', source: 'real' },
-        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_HEALTH_INDEX', label: '全厂健康指数', unit: '%', tagId: 3002, serverId: 11, bindingStatus: 'bound', referenceRevision: 'health', source: 'real' },
+        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_TOTAL_LOAD', label: '全厂综合负荷', unit: '%', tagId: 3001, serverId: 11, bindingStatus: 'bound', referenceRevision: 'load' },
+        { sceneKey: 'FACTORY', parameterKey: 'FACTORY_HEALTH_INDEX', label: '全厂健康指数', unit: '%', tagId: 3002, serverId: 11, bindingStatus: 'bound', referenceRevision: 'health' },
       ],
       issues: [],
     };
@@ -221,7 +221,7 @@ describe('Factory overview panel', () => {
         <QueryClientProvider client={client}>
           <LeftOperationsPanel
             level="factory" unitTitle="工厂运行总览" selectedUnit="gas" onSelectUnit={() => undefined}
-            activeByUnit={new Map()} warnings={[]} demoWarning={false} points={runtimePointRows(runtime)}
+            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(runtime)}
           />
         </QueryClientProvider>,
       );

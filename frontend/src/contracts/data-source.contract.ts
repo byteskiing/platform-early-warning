@@ -1,5 +1,4 @@
 export type OpcQuality = 'Good' | 'Bad' | 'Uncertain' | 'Unknown';
-export type DomainSourceMode = 'mock' | 'real';
 
 /** Mirrors OPC.Shared.OpcTelemetrySource */
 export interface OpcTelemetrySourceDto {
@@ -51,15 +50,6 @@ export interface OpcTrendPointDto {
 }
 
 export type HistoryRangePreset = '24h' | '2h' | '1h';
-
-/** Mirrors OPC.Shared.Models.UnifiedTelemetryQueryRequest */
-export interface UnifiedTelemetryQueryRequestDto {
-  tagIds: number[];
-  startTimeUtc: string;
-  endTimeUtc: string;
-  sourcePreference?: 'LivePreferred' | 'ArchiveOnly';
-  samplingMode?: 'Raw';
-}
 
 export interface UnifiedTelemetryCoverageDto {
   actualStartUtc?: string | null;
@@ -116,7 +106,6 @@ export interface RuntimePointView {
   serverId?: number | null;
   bindingStatus: RuntimePointStatus;
   referenceRevision: string;
-  source?: DomainSourceMode;
   address?: string | null;
 }
 
@@ -135,7 +124,6 @@ export interface KeyPointConfig {
   unit: string;           // e.g. 'Nm³/m³', '°C', '%', 'MPa'
   equipCode: string;      // e.g. 'R1201', 'T1301', 'X1301'
   serverId: number;
-  source?: DomainSourceMode;
   referenceRevision?: string;
   fractionDigits?: number | null;
 }
@@ -180,12 +168,6 @@ export interface AgentRunDto {
   steps: AgentStepDto[];
 }
 
-export interface AgentQaResponseDto {
-  answer: string;
-  metrics: Array<{ label: string; value: string; unit?: string }>;
-  trendBars: Array<{ primary: number; secondary: number }>;
-}
-
 export interface ScreenSummaryDto {
   id: string;
   templateKey: string;
@@ -205,36 +187,7 @@ export interface OpcBatchUpdate {
   receivedAt: number;
 }
 
-export interface ScreenCrudPort {
-  listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]>;
-  createScreen(input: {
-    name: string;
-    description?: string;
-    plantName?: string;
-    templateKey?: string;
-  }): Promise<ScreenSummaryDto>;
-  updateScreen(
-    id: string,
-    patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
-  ): Promise<ScreenSummaryDto>;
-  deleteScreen(id: string): Promise<void>;
-}
-
 export interface IDataSourceProvider {
-  readonly kind: DomainSourceMode;
-  /** Demo providers manage the cockpit catalog; real screens come from the platform API. */
-  listScreens?(signal?: AbortSignal): Promise<ScreenSummaryDto[]>;
-  createScreen?(input: {
-    name: string;
-    description?: string;
-    plantName?: string;
-    templateKey?: string;
-  }): Promise<ScreenSummaryDto>;
-  updateScreen?(
-    id: string,
-    patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
-  ): Promise<ScreenSummaryDto>;
-  deleteScreen?(id: string): Promise<void>;
   subscribeOpc(
     assetIds: number[],
     tagIds: number[],
@@ -242,10 +195,4 @@ export interface IDataSourceProvider {
     onTransportStatus?: (status: 'connected' | 'reconnecting' | 'disconnected', error?: string) => void,
     signal?: AbortSignal,
   ): Promise<() => Promise<void>>;
-  queryHistory(request: UnifiedTelemetryQueryRequestDto, signal?: AbortSignal): Promise<UnifiedTelemetryQueryResponseDto>;
-  fetchWarnings(unitId?: string): Promise<WarningEventDto[]>;
-  triggerWarning(equipCode?: string): Promise<WarningEventDto>;
-  recoverWarnings(): Promise<void>;
-  fetchAgentRun(level: 'factory' | 'plant' | 'unit', unitId: string, warningActive: boolean): Promise<AgentRunDto>;
-  askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto>;
 }

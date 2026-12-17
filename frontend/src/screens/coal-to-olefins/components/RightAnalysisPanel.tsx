@@ -17,12 +17,8 @@ interface RightAnalysisPanelProps {
   diagnosisWarning: WarningEventDto | null;
   hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
-  diagnosisActive: boolean;
   visibleAnalysisStep: number;
   showRecoveredAnalysis: boolean;
-  demoAgent: boolean;
-  onReportHazard?: () => void;
-  /** Only the demo simulates a diagnosis; field sessions show real records instead. */
   onStartDiagnosis?: () => void;
   onToggleRecovered: () => void;
 }
@@ -87,11 +83,8 @@ export function RightAnalysisPanel({
   diagnosisWarning,
   hazardEventContext,
   agentRun,
-  diagnosisActive,
   visibleAnalysisStep,
   showRecoveredAnalysis,
-  onReportHazard,
-  demoAgent,
   onStartDiagnosis,
   onToggleRecovered,
 }: RightAnalysisPanelProps) {
@@ -102,10 +95,9 @@ export function RightAnalysisPanel({
         <button
           type="button"
           className="agent-avatar-button"
-          onClick={onReportHazard}
-          disabled={!onReportHazard}
-          title={onReportHazard ? (alertActive ? '点击恢复正常工况' : '点击智能体，模拟播报气化单元隐患') : '隐患状态'}
-          aria-label={onReportHazard ? "点击智能体触发或恢复隐患播报" : "隐患状态"}
+          disabled
+          title="隐患状态"
+          aria-label="隐患状态"
         >
           <AgentAvatar
             name="预警协同智能体"
@@ -116,10 +108,10 @@ export function RightAnalysisPanel({
         </button>
 
         <div className="agent-copy" aria-live="polite">
-          <span>预警协同智能体 {demoAgent && '· 演示'}</span>
+          <span>预警协同智能体</span>
           <h3>
             {alertActive && activeWarning
-              ? `隐患播报：${activeWarning.unitName || ''}${activeWarning.title}${onReportHazard ? ' · 演示' : ''}`
+              ? `隐患播报：${activeWarning.unitName || ''}${activeWarning.title}`
               : agentRun.label}{' '}
             {agentActive && <AgentThinking />}
           </h3>
@@ -136,18 +128,17 @@ export function RightAnalysisPanel({
         )}
       </div>
 
-      {!(level === 'unit' && diagnosisActive) && <HybridModelPanel />}
+      <HybridModelPanel />
 
-      {((level !== 'unit' && (!alertActive || demoAgent)) || diagnosisActive) && (
+      {level !== 'unit' && !alertActive && (
         <div className="ew-panel tuff-status-wrap">
           <div className="tuff-label">
             <span>智能体协同状态</span>
-            {demoAgent && <em>演示</em>}
             <em>实时协同轨迹</em>
           </div>
           <AgentStatusPanel
             data={agentRun}
-            maxSteps={alertActive ? (level === 'factory' ? 8 : level === 'plant' ? 6 : 4) : level === 'unit' ? 3 : 4}
+            maxSteps={4}
           />
         </div>
       )}

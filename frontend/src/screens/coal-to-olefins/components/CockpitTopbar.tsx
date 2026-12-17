@@ -1,5 +1,4 @@
 import { ArrowLeft, Bell, RefreshCw } from 'lucide-react';
-import { DataSourceUserMenu } from '../../../components/DataSourceUserMenu';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
 interface CockpitTopbarProps {
@@ -10,9 +9,7 @@ interface CockpitTopbarProps {
   updatedAt?: number;
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
-  onSwitchSource?: () => void;
   dataIssue?: string;
-  onToggleAlert?: () => void;
 }
 
 export function CockpitTopbar({
@@ -23,8 +20,6 @@ export function CockpitTopbar({
   updatedAt,
   transportStatus,
   onBack,
-  onToggleAlert,
-  onSwitchSource,
   dataIssue,
 }: CockpitTopbarProps) {
   const warningLabel = activeWarningCount ? `当前隐患 ${activeWarningCount} 条` : '无当前隐患';
@@ -59,16 +54,14 @@ export function CockpitTopbar({
         <button
           type="button"
           className="top-icon-btn"
-          onClick={onToggleAlert}
-          disabled={!onToggleAlert}
+          disabled
           aria-label={`通知，${notice}`}
-          title={onToggleAlert ? (activeWarningCount ? '点击恢复模拟预警' : '点击触发氧煤比预警演练') : notice}
+          title={notice}
         >
           <Bell size={16} />
           {activeWarningCount > 0 && <i>{activeWarningCount}</i>}
         </button>
 
-        {onSwitchSource && <DataSourceUserMenu onSwitchSource={onSwitchSource} />}
         <div className="operator">
           <span>装置经理</span>
           <small>气化装置 · 协同值守</small>

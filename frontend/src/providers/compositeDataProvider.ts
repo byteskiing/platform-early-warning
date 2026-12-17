@@ -1,20 +1,14 @@
 import type {
-  AgentQaResponseDto,
-  AgentRunDto,
-  DomainSourceMode,
   HistoryRangePreset,
   IDataSourceProvider,
   KeyPointConfig,
   ScreenSummaryDto,
-  UnifiedTelemetryQueryRequestDto,
   UnifiedTelemetryQueryResponseDto,
   WarningConsequenceDto,
   WarningEventDto,
 } from '@/contracts/data-source.contract';
 import { realOpcProvider } from '@/providers/realOpcProvider';
 import { listPlatformScreens, platformScreens } from '@/providers/platformScreens';
-import { isMockMode } from '@/providers/runtimeConfig';
-import { loadMockProvider, type MockProvider } from '@/providers/mockBridge';
 import { pointIdentity, useEarlyWarningStore } from '@/stores/earlyWarningStore';
 import { sceneDisplayName } from '@/screens/coal-to-olefins/points';
 
@@ -69,7 +63,6 @@ export function sortWarningConsequences(items: WarningConsequenceDto[]): Warning
     .map(({ item }) => item);
 }
 
-/** History rows show the same short 24-hour clock time as the mock rows, without a date prefix. */
 function hazardClockTime(triggeredAt: string): string {
   const date = new Date(triggeredAt);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -79,45 +72,26 @@ export class CompositeDataProvider {
   private activeStopFn: (() => Promise<void>) | null = null;
   private streamTransition: Promise<void> = Promise.resolve();
   private streamGeneration = 0;
-  private mockProvider: Promise<MockProvider> | null = null;
 
-  constructor(
-    private readonly providers: { real?: IDataSourceProvider; mock?: IDataSourceProvider; source?: DomainSourceMode } = {},
-  ) {}
-
-  private get source(): DomainSourceMode {
-    return this.providers.source ?? (isMockMode ? 'mock' : 'real');
-  }
-
-  private async primaryProvider(): Promise<IDataSourceProvider> {
-    return this.source === 'mock'
-      ? this.providers.mock ?? this.mockDataSource()
-      : this.providers.real ?? realOpcProvider;
-  }
-
-  async mockDataSource(): Promise<MockProvider> {
-    return (this.providers.mock as MockProvider | undefined) ?? (this.mockProvider ??= loadMockProvider());
-  }
+  constructor(private readonly provider: IDataSourceProvider = realOpcProvider) {}
 
   async startOpcStream(assetIds: number[], tagIds: number[], signal?: AbortSignal): Promise<() => Promise<void>> {
     const generation = ++this.streamGeneration;
     const isCurrent = () => generation === this.streamGeneration && !signal?.aborted;
-    const source = this.source;
     // A replaced or cancelled handshake must close before the next screen opens a hub.
     const start = this.streamTransition.then(async () => {
       const previousStop = this.activeStopFn;
       this.activeStopFn = null;
       await previousStop?.();
-      const provider = await this.primaryProvider();
       if (!isCurrent()) return;
       let reportedStatus = false;
-      const stop = await provider.subscribeOpc(assetIds, tagIds, (batch) => {
-        if (isCurrent()) useEarlyWarningStore.getState().applyOpcBatch(batch, source);
+      const stop = await this.provider.subscribeOpc(assetIds, tagIds, (batch) => {
+        if (isCurrent()) useEarlyWarningStore.getState().applyOpcBatch(batch);
       }, (status) => {
         if (!isCurrent()) return;
         reportedStatus = true;
         const state = useEarlyWarningStore.getState();
-        if (status !== 'connected') state.invalidateOpcSource(source);
+        if (status !== 'connected') state.invalidateOpcSource();
         state.setTransportStatus(status);
       }, signal);
       if (!isCurrent()) {
@@ -140,96 +114,42 @@ export class CompositeDataProvider {
     };
   }
 
-  async queryHistory(
-    tagIds: number[],
-    preset: HistoryRangePreset,
-    source = this.source,
-    signal?: AbortSignal,
-  ): Promise<UnifiedTelemetryQueryResponseDto> {
-    const endTime = new Date();
-    const startTime = new Date(endTime.getTime() - PRESET_MS[preset]);
-    const request: UnifiedTelemetryQueryRequestDto = {
-      tagIds,
-      startTimeUtc: startTime.toISOString(),
-      endTimeUtc: endTime.toISOString(),
-      sourcePreference: 'LivePreferred',
-      samplingMode: 'Raw',
-    };
-    const provider = source === 'mock' ? await this.mockDataSource() : this.providers.real ?? realOpcProvider;
-    return provider.queryHistory(request, signal);
-  }
-
-  /**
-   * History for one logical point. Real mode resolves the scene/parameter
-   * through the Early Warning runtime (server-side authorization and point
-   * revision verification); demo mode queries the Mock Server.
-   */
   async queryHistoryByPoint(point: KeyPointConfig, preset: HistoryRangePreset, signal?: AbortSignal): Promise<UnifiedTelemetryQueryResponseDto> {
     const endTime = new Date();
     const from = new Date(endTime.getTime() - PRESET_MS[preset]);
-    if ((point.source ?? this.source) === 'real') {
-      const state = useEarlyWarningStore.getState();
-      const screenId = state.runtimeConfig?.screenId;
-      const reference = state.pointIndex.get(pointKeyIdentity(point));
-      const version = state.runtimeConfig?.activeVersion;
-      if (!screenId || !version || reference?.bindingStatus !== 'bound' || reference.source !== 'real' ||
-          reference.tagId !== point.tagId || !reference.referenceRevision ||
-          reference.referenceRevision !== point.referenceRevision) {
-        throw new Error('该点位尚未绑定真实 OPC 点');
-      }
-      const result = await platformScreens().history(screenId, {
-        sceneKey: reference.sceneKey,
-        parameterKey: reference.parameterKey,
-        version,
-        referenceRevision: reference.referenceRevision,
-        from: from.toISOString(),
-        to: endTime.toISOString(),
-        sourcePreference: 'LivePreferred',
-      }, signal);
-      const current = useEarlyWarningStore.getState();
-      const currentPoint = current.pointIndex.get(pointKeyIdentity(point));
-      if (current.runtimeConfig?.screenId !== screenId ||
-          currentPoint?.source !== 'real' || currentPoint.tagId !== reference.tagId ||
-          currentPoint.referenceRevision !== reference.referenceRevision) {
-        throw new Error('点位绑定已更新');
-      }
-      if (!result?.data) throw new Error('历史数据响应为空');
-      return { ...result.data, series: result.data.series ?? [] } as UnifiedTelemetryQueryResponseDto;
+    const state = useEarlyWarningStore.getState();
+    const screenId = state.runtimeConfig?.screenId;
+    const reference = state.pointIndex.get(pointKeyIdentity(point));
+    const version = state.runtimeConfig?.activeVersion;
+    if (!screenId || !version || reference?.bindingStatus !== 'bound' ||
+        reference.tagId !== point.tagId || !reference.referenceRevision ||
+        reference.referenceRevision !== point.referenceRevision) {
+      throw new Error('该点位尚未绑定真实 OPC 点');
     }
-    return this.queryHistory([point.tagId], preset, 'mock', signal);
+    const result = await platformScreens().history(screenId, {
+      sceneKey: reference.sceneKey,
+      parameterKey: reference.parameterKey,
+      version,
+      referenceRevision: reference.referenceRevision,
+      from: from.toISOString(),
+      to: endTime.toISOString(),
+      sourcePreference: 'LivePreferred',
+    }, signal);
+    const current = useEarlyWarningStore.getState();
+    const currentPoint = current.pointIndex.get(pointKeyIdentity(point));
+    if (current.runtimeConfig?.screenId !== screenId ||
+        currentPoint?.tagId !== reference.tagId ||
+        currentPoint.referenceRevision !== reference.referenceRevision) {
+      throw new Error('点位绑定已更新');
+    }
+    if (!result?.data) throw new Error('历史数据响应为空');
+    return { ...result.data, series: result.data.series ?? [] } as UnifiedTelemetryQueryResponseDto;
   }
 
   async listScreens(signal?: AbortSignal): Promise<ScreenSummaryDto[]> {
-    const screens = this.source === 'real'
-      ? await listPlatformScreens(signal)
-      : await (await this.primaryProvider()).listScreens(signal);
+    const screens = await listPlatformScreens(signal);
     if (!signal?.aborted) useEarlyWarningStore.getState().setScreens(screens);
     return screens;
-  }
-
-  async createScreen(input: {
-    name: string;
-    description?: string;
-    plantName?: string;
-    templateKey?: string;
-  }): Promise<ScreenSummaryDto> {
-    const created = await (await this.mockDataSource()).createScreen(input);
-    useEarlyWarningStore.getState().upsertScreen(created);
-    return created;
-  }
-
-  async updateScreen(
-    id: string,
-    patch: Partial<Pick<ScreenSummaryDto, 'name' | 'description' | 'plantName' | 'status'>>,
-  ): Promise<ScreenSummaryDto> {
-    const updated = await (await this.mockDataSource()).updateScreen(id, patch);
-    useEarlyWarningStore.getState().upsertScreen(updated);
-    return updated;
-  }
-
-  async deleteScreen(id: string): Promise<void> {
-    await (await this.mockDataSource()).deleteScreen(id);
-    useEarlyWarningStore.getState().removeScreen(id);
   }
 
   async readScreenWarnings(screenId: string, version: number, signal: AbortSignal) {
@@ -266,47 +186,6 @@ export class CompositeDataProvider {
     }));
     const unavailableScenes = [...new Set((result.issues ?? []).map((issue) => issue.key || '未知场景'))];
     return { warnings, unavailableScenes };
-  }
-
-  async refreshDemoWarnings(unitId?: string, signal?: AbortSignal): Promise<WarningEventDto[]> {
-    const warnings = await (await this.mockDataSource()).fetchWarnings(unitId);
-    if (!signal?.aborted) useEarlyWarningStore.getState().setWarnings(warnings);
-    return warnings;
-  }
-
-  async triggerHazard(equipCode?: string): Promise<WarningEventDto> {
-    const provider = await this.primaryProvider();
-    const triggered = await provider.triggerWarning(equipCode);
-    const current = useEarlyWarningStore
-      .getState()
-      .warnings.filter((w) => w.id !== triggered.id);
-    useEarlyWarningStore.getState().setWarnings([triggered, ...current]);
-    return triggered;
-  }
-
-  async recoverHazard(): Promise<void> {
-    const provider = await this.primaryProvider();
-    await provider.recoverWarnings();
-    const updated = useEarlyWarningStore.getState().warnings.map((w) =>
-      w.status === 'active' ? { ...w, status: 'recovered' as const } : w,
-    );
-    useEarlyWarningStore.getState().setWarnings(updated);
-  }
-
-  async loadAgentRun(
-    level: 'factory' | 'plant' | 'unit',
-    unitId: string,
-    warningActive: boolean,
-  ): Promise<AgentRunDto> {
-    const provider = await this.primaryProvider();
-    const run = await provider.fetchAgentRun(level, unitId, warningActive);
-    useEarlyWarningStore.getState().setAgentRun(run);
-    return run;
-  }
-
-  async askAgent(prompt: string, unitId: string): Promise<AgentQaResponseDto> {
-    const provider = await this.primaryProvider();
-    return provider.askAgent(prompt, unitId);
   }
 }
 

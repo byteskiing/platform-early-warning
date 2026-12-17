@@ -34,7 +34,7 @@
 | 配置 | 实例树和独立计划维护、分批投用、草稿与生效版分别导表、绑定预览、质检和发布 | [工程师操作手册](quickstart.md)、[接口表](contracts/scene-runtime.md)、[配置闭环交互回归](../../frontend/tests/platform/configuration-flow.test.tsx)和[场景流程测试](../../backend/EarlyWarning.Tests/ScenePlanWorkflowTests.cs)；现场联合验收待执行 |
 | 读取 | 按资产、模板和参数批量解析，实例子树聚焦，历史前后复核，隐患按已绑定业务资产投影 | [场景流程测试](../../backend/EarlyWarning.Tests/ScenePlanWorkflowTests.cs)覆盖两套装置、四个单元、八台炉、同名点、移动和恢复 |
 | Equipment | 单点和批量共用来源校验。绑定保护、有效服务器、来源修订、权限和冲突检查 | [参数来源测试](../../../equipment/tests/Equipment.Api.Tests/ParameterCatalogSourceTests.cs)及[参数目录](../../../equipment/docs/parameter-catalog.md) |
-| 数据 | 0802 本机样板保留原屏和三项现场采集映射，按独立设备入账。沿用现有草稿 JSON、版本和 Equipment 表，建站通过显式操作执行 | [配置核验与复用测试](validation/0802.md)。独立 Mock 单独取样，现场值待验 |
+| 数据 | 0802 本机样板保留原屏和三项现场采集映射，按独立设备入账。沿用现有草稿 JSON、版本和 Equipment 表，建站通过显式操作执行 | [配置核验与复用测试](validation/0802.md)。现场值待验 |
 
 ### 待现场确认
 
@@ -46,8 +46,8 @@
 
 | 批次 | 所属位置和任务 | 完成条件 |
 | --- | --- | --- |
-| A　固定样例与需求 | EW 的 `frontend/tests`、`mock-server`、`backend/EarlyWarning.Tests`。把样例转为共同测试输入，补“同名同位号、缺点、换父节点、跨屏共享”用例。核对现场范围和真实炉温口径 | 现有单键模型的失败可复现。确认模板、参数、资产和采集归属四份清单 |
-| B　代码定义与模板目录 | EW 的 `frontend/src/screens/`、`templates/`、`ScreenTemplateCatalog`、`ScreenService`、`ScreenStore`、`CreatePlatformScreenDialog`、`ScreenViewerPage` 和 Mock。根据场景类型与参数声明构建只读需求清单，建屏选定模板，渲染器按明确修订加载 | 两种模板可区分，同模板可建两块屏，独立克隆可运行，缺修订不能错开另一款屏 |
+| A　固定样例与需求 | EW 的 `frontend/tests`、`backend/EarlyWarning.Tests`。把样例转为共同测试输入，补“同名同位号、缺点、换父节点、跨屏共享”用例。核对现场范围和真实炉温口径 | 现有单键模型的失败可复现。确认模板、参数、资产和采集归属四份清单 |
+| B　代码定义与模板目录 | EW 的 `frontend/src/screens/`、`templates/`、`ScreenTemplateCatalog`、`ScreenService`、`ScreenStore`、`CreatePlatformScreenDialog`、`ScreenViewerPage`。根据场景类型与参数声明构建只读需求清单，建屏选定模板，渲染器按明确修订加载 | 两种模板可区分，同模板可建两块屏，独立克隆可运行，缺修订不能错开另一款屏 |
 | D　Equipment 解析一致性 | Equipment 的 `ParameterCatalogService`、`ParameterCatalogServiceBatch`、`ManagedOpcService`、`ParameterBindingDialog`。统一普通保存、未保存预览、批量绑定和运行读取。改模板项前查引用与删除影响。切换资产时重载该资产映射 | 同资产点、继承服务器、计算点和错误单位的判定一致。跨资产集中采集通过双侧范围验证后才进入试点 |
 | F　同一实例贯穿视图 | EW 的 `screenRuntime`、`earlyWarningStore`、`runtimeReadings`、`ITwinSceneController`、2D 图、抽屉、`HazardProjection` 和 `compositeDataProvider`。按实例导航、读取、订阅、回读和释放 | 通过[验收用例](quickstart.md)。选第二套装置后所有视图一致，单点及单服务器故障隔离 |
 | G　分批切换 | EW 按煤制烯烃拆分清单逐项确认来源和类型，迁移已核对配置，移除固定场景表、设备借点、按位号解析网格和默认模板回退 | 新建同型装置只需现场配置。未核对的对象明确列为未投用。真实范围和回退演练完成后再切换现场 |

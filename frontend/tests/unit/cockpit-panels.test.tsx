@@ -50,10 +50,8 @@ describe('cockpit controls', () => {
         activeWarningCount={1}
         diagnosisWarning={null}
         agentRun={{ status: 'working', label: '分析中', startedAt: 0, steps: [] }}
-        diagnosisActive={false}
         visibleAnalysisStep={0}
         showRecoveredAnalysis={false}
-        demoAgent
         onStartDiagnosis={() => {}}
         onToggleRecovered={() => {}}
       />,
@@ -79,15 +77,12 @@ describe('cockpit controls', () => {
         activeWarningCount={1}
         diagnosisWarning={warning}
         agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
-        diagnosisActive={false}
         visibleAnalysisStep={4}
         showRecoveredAnalysis={false}
-        demoAgent={false}
         onToggleRecovered={() => {}}
       />,
     );
 
-    // Field records come from Float Assistant; only the demo starts its own diagnosis or hazard.
     expect(card).not.toContain('启动诊断');
     expect(card).not.toContain('演示');
     expect(card).not.toContain('class="agent-enter-analysis"');
@@ -203,10 +198,8 @@ describe('single-cause diagnosis', () => {
           activeWarningCount={1}
           diagnosisWarning={realWarning}
           agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
-          diagnosisActive={false}
           visibleAnalysisStep={4}
           showRecoveredAnalysis={false}
-          demoAgent={false}
           onStartDiagnosis={() => {}}
           onToggleRecovered={() => {}}
         />,

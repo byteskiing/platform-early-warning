@@ -202,7 +202,7 @@ describe('Early Warning static invariants', () => {
   });
 });
 
-describe('Demo bundle boundary invariants', () => {
+describe('Platform data boundary invariants', () => {
   const bridgePath = path.join(SRC_ROOT, 'providers', 'mockBridge.ts');
 
   it('keeps demo HTTP routes out of browsing components and the real provider', () => {
@@ -213,14 +213,13 @@ describe('Demo bundle boundary invariants', () => {
       ...listFilesRecursive(path.join(SRC_ROOT, 'screens')).filter((file) => file.endsWith('.tsx') || file.endsWith('.ts')),
     ];
     const offenders = sourceFiles
-      .filter((file) => relPath(file) !== relPath(bridgePath))
       .filter((file) => /\/api\/v1\/early-warning\/(warnings|agent|faults)/.test(fs.readFileSync(file, 'utf8')));
     expect(offenders.map(relPath)).toEqual([]);
   });
 
-  it('keeps fixture sources exclusively in the mock server', () => {
+  it('has no local server or source switch', () => {
     expect(fs.existsSync(path.resolve(FRONTEND_ROOT, '../mock/seedData.ts'))).toBe(false);
-    expect(fs.existsSync(path.resolve(FRONTEND_ROOT, '../mock-server/seedData.mjs'))).toBe(true);
-    expect(fs.readFileSync(bridgePath, 'utf8')).toContain('subscribeSignalROpc');
+    expect(fs.existsSync(path.resolve(FRONTEND_ROOT, '../mock-server/server.mjs'))).toBe(false);
+    expect(fs.existsSync(bridgePath)).toBe(false);
   });
 });

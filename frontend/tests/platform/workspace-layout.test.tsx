@@ -92,7 +92,6 @@ describe('early-warning platform workspace layout', () => {
             statusLabel="已发布"
             onOpen={() => undefined}
             onConfigureBindings={() => undefined}
-            onMenuOpen={() => undefined}
           />
         </PlatformMuiThemeBoundary>
       </PlatformThemeSettingsProvider>,
@@ -107,7 +106,7 @@ describe('early-warning platform workspace layout', () => {
     expect(html).not.toContain('工艺区');
     expect(html).toContain('aria-label="打开驾驶舱 · 煤制烯烃全厂工艺智能预警驾驶舱"');
     expect(html).toContain('aria-label="驾驶舱数据配置 · 煤制烯烃全厂工艺智能预警驾驶舱"');
-    expect(html).toContain('aria-label="操作 煤制烯烃全厂工艺智能预警驾驶舱"');
+    expect(html).not.toContain('aria-label="操作 煤制烯烃全厂工艺智能预警驾驶舱"');
   });
 
   it('renders workspace placeholder pages for hazards, hazard-analysis, and knowledge-base', () => {

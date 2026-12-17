@@ -12,8 +12,6 @@ function runtimeConfig(): EarlyWarningRuntimeConfig | undefined {
     : (window as Window & { __env__?: EarlyWarningRuntimeConfig }).__env__;
 }
 
-export const isMockMode = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('source') === 'mock';
 export function equipmentParameterTemplateUrl(templateId?: number): string {
   const origin = runtimeConfig()?.SHELL_ORIGIN || import.meta.env.SHELL_ORIGIN || '';
   const route = templateId === undefined ? 'new' : `${templateId}/edit`;
@@ -42,8 +40,4 @@ export function getAuthConfig() {
     authority: runtimeConfig()?.AUTH_AUTHORITY || import.meta.env.AUTH_AUTHORITY,
     clientId: runtimeConfig()?.AUTH_CLIENT_ID || 'platform-early-warning-spa',
   };
-}
-
-export function getMockUrl(): string {
-  return 'http://127.0.0.1:8299';
 }

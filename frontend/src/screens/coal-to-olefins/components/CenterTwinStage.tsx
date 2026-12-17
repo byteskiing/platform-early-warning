@@ -1,6 +1,5 @@
 import type { ActiveByUnit } from '../hazardSelection';
 import { useCallback, useRef, useState } from 'react';
-import type { AgentQaResponseDto } from '../../../contracts/data-source.contract';
 import type { KeyPointConfig } from '../../../contracts/data-source.contract';
 import type {
   GasificationUnitId,
@@ -12,7 +11,6 @@ import { useTwinViewport } from './useTwinViewport';
 import { EquipmentOpcDrawer } from './EquipmentOpcDrawer';
 import { ModelAgentMarkers, type MarkerProjectorFn } from './ModelAgentMarkers';
 import { Process2DMap } from './Process2DMap';
-import { QaFloatingPanel } from './QaFloatingPanel';
 import { StageConsoleOverlay } from './StageConsoleOverlay';
 
 declare global {
@@ -35,7 +33,6 @@ interface CenterTwinStageProps {
   onPickEquipment: (equipCode: string, unitId: GasificationUnitId) => void;
   onCloseEquipment: () => void;
   onStatsChange: (stats: SceneTelemetryStats) => void;
-  onAskAgent?: (prompt: string, unitId: GasificationUnitId) => Promise<AgentQaResponseDto>;
 }
 
 export function CenterTwinStage({
@@ -51,7 +48,6 @@ export function CenterTwinStage({
   onPickEquipment,
   onCloseEquipment,
   onStatsChange,
-  onAskAgent,
 }: CenterTwinStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const webglHostRef = useRef<HTMLDivElement>(null);
@@ -109,7 +105,6 @@ export function CenterTwinStage({
             level={focusLevel}
             selectedUnit={selectedUnit}
             activeByUnit={activeByUnit}
-            showDemoIndicators={Boolean(onAskAgent)}
             onRegisterProjector={registerProjector}
             onSelectPlant={onSelectPlant}
             onSelectUnit={onSelectUnit}
@@ -128,7 +123,6 @@ export function CenterTwinStage({
           onClose={onCloseEquipment}
         />
 
-        {onAskAgent && <QaFloatingPanel selectedUnit={selectedUnit} onAskAgent={onAskAgent} />}
       </div>
     </section>
   );

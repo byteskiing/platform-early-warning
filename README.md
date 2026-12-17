@@ -8,10 +8,6 @@
 
 Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW 屏继续按屏 ID 和生效版本运行，原列表、旧链接和跨屏隐患汇总仍可使用。
 
-## 模拟数据服务
-
-在 IIS 部署或本地平台开发模式下，双击 `start-mock-server.bat` 启动本机 Mock Server（端口 `8299`），然后在平台页面“用户菜单 → 设置”切换到“模拟数据”（`?source=mock`）。结束时双击 `stop-mock-server.bat`。详见 [Mock 使用手册](docs/manual/mock-data-user-guide.md)。
-
 ## 文档导航
 
 | 任务 | 文档 |
@@ -29,7 +25,7 @@ Dashboard 入口通过看板 ID 读取当前已发布的资产范围。原 EW �
 | 用途 | 命令 |
 | --- | --- |
 | 平台工作区类型检查 | `npm run typecheck` |
-| 前端单元测试与 Mock Server 测试 | `npm test` |
+| 前端单元测试 | `npm test` |
 | 平台页面与集成测试 | `npm run test:platform` |
 | 平台工作区 Playwright 调试 | `npm run test:e2e` |
 | 构建 MF2 目录及独立 SPA | `npm run build` |

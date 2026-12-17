@@ -5,7 +5,6 @@ import type {
   ProjectedMarkerCoord,
   TwinFocusLevel,
 } from '../../../contracts/scene-controller.contract';
-import { AgentAvatar } from './AgentAvatar';
 import { isMarkerInBounds } from './markerProjection';
 import { FACTORY_PLANTS, GASIFICATION_UNITS } from '../units';
 
@@ -16,7 +15,6 @@ interface ModelAgentMarkersProps {
   level: TwinFocusLevel;
   selectedUnit: GasificationUnitId;
   activeByUnit: ActiveByUnit;
-  showDemoIndicators: boolean;
   onRegisterProjector: (fn: MarkerProjectorFn) => void;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
@@ -53,7 +51,6 @@ export function ModelAgentMarkers({
   level,
   selectedUnit,
   activeByUnit,
-  showDemoIndicators,
   onRegisterProjector,
   onSelectPlant,
   onSelectUnit,
@@ -166,13 +163,6 @@ export function ModelAgentMarkers({
                   {plant.name}
                   {hazardCount > 0 && <b>{hazardCount}</b>}
                 </span>
-                {showDemoIndicators && <span className="agent-mini">
-                  <AgentAvatar
-                    name={`${plant.name}预警智能体`}
-                    size="sm"
-                    status={isWarning ? 'warning' : 'working'}
-                  />
-                </span>}
               </button>
             </div>
           );
@@ -215,13 +205,6 @@ export function ModelAgentMarkers({
                   {unit.name}
                   {hazardCount > 0 && <b>{hazardCount}</b>}
                 </span>
-                {showDemoIndicators && <span className="agent-mini">
-                  <AgentAvatar
-                    name={`${unit.name}预警智能体`}
-                    size="sm"
-                    status={isWarning ? 'warning' : 'working'}
-                  />
-                </span>}
               </button>
             )}
           </div>

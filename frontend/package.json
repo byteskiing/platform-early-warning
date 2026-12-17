@@ -12,7 +12,7 @@
     "build": "rsbuild build",
     "preview": "rsbuild preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && npm --prefix ../mock-server test",
+    "test": "vitest run",
     "test:platform": "vitest run --config vitest.platform.config.mts",
     "test:e2e": "playwright test"
   },
