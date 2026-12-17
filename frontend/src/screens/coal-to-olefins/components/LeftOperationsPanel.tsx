@@ -188,7 +188,7 @@ export function LeftOperationsPanel({
                     grid
                     className={gasification ? 'text-success' : 'text-brand'}
                   />
-                : <TrendChart data={forecastHistory.values} grid className={`trend-compare-only ${gasification ? 'text-success' : 'text-brand'}`} />}
+                : <TrendChart data={forecastHistory.values} grid className="trend-compare-only text-brand" />}
             </div>
           )
           : <p role="status" className="process-primary-chart-status">{trendStatus}</p>}

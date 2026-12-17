@@ -1076,7 +1076,7 @@
   opacity: 0.85;
 }
 
-.ew-cockpit-root .process-primary-chart-legend.is-green i {
+.ew-cockpit-root .process-primary-chart-legend.is-green i.is-live {
   border-top-color: var(--ew-green);
 }
 
@@ -1260,6 +1260,11 @@
 
 .ew-cockpit-root .trend-chart.text-success {
   color: var(--ew-green);
+}
+
+/* Only the live series is green; the dashed forecast series keeps cyan. */
+.ew-cockpit-root .trend-chart.text-success .trend-compare.trend-line {
+  stroke: var(--ew-cyan);
 }
 
 .ew-cockpit-root .trend-chart.text-warning {
