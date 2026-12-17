@@ -25,8 +25,8 @@ export function PlantOperationsPanel({
   points: KeyPointConfig[];
 }) {
   const { read, pointForCard, cards } = useRuntimeReadings(points);
-  const load = read(pointForCard('plant-total-load'));
-  const health = read(pointForCard('plant-health-index'));
+  const load = read(pointForCard('plant-total-load'), undefined, { showTime: false });
+  const health = read(pointForCard('plant-health-index'), undefined, { showTime: false });
 
   return (
     <section className="ew-shell process-dashboard plant-operations">

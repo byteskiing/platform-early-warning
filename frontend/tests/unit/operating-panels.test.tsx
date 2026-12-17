@@ -81,6 +81,46 @@ describe('Instance-scoped equipment display', () => {
     }
   });
 
+  it('hides source timestamps on the plant load and health summaries', () => {
+    const client = new QueryClient();
+    const store = useEarlyWarningStore.getState();
+    const timestamp = new Date().toISOString();
+    const screen: ScreenRuntimeState = {
+      ...view,
+      cards: [
+        { id: 'plant-total-load', sceneKey: 'PLANT', parameterKey: 'PLANT_TOTAL_LOAD', kind: 'number', fractionDigits: 1 },
+        { id: 'plant-health-index', sceneKey: 'PLANT', parameterKey: 'PLANT_HEALTH_INDEX', kind: 'number', fractionDigits: 1 },
+      ],
+      points: [
+        { sceneKey: 'PLANT', parameterKey: 'PLANT_TOTAL_LOAD', label: '装置负荷', unit: '%', tagId: 9101, serverId: 11, bindingStatus: 'bound', referenceRevision: 'load' },
+        { sceneKey: 'PLANT', parameterKey: 'PLANT_HEALTH_INDEX', label: '装置健康指数', unit: '%', tagId: 9102, serverId: 11, bindingStatus: 'bound', referenceRevision: 'health' },
+      ],
+    };
+    store.setRuntimeConfig(screen);
+    store.applyOpcBatch({
+      tags: [
+        { tagId: 9101, address: 'load', value: 75, telemetrySequence: 1, quality: 'Good', statusCode: 0, sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 20 },
+        { tagId: 9102, address: 'health', value: 92.8, telemetrySequence: 1, quality: 'Good', statusCode: 0, sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 20 },
+      ],
+      connectionStates: [{ serverId: 11, serverName: 'unit test', isConnected: true, timestamp }], receivedAt: Date.now(),
+    });
+    try {
+      const markup = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LeftOperationsPanel level="plant" unitTitle="气化装置" selectedUnit="gas" onSelectUnit={() => undefined}
+            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(screen)} />
+        </QueryClientProvider>,
+      );
+      expect(markup).toContain('当前装置负荷');
+      expect(markup).toContain('75.0');
+      expect(markup).toContain('92.8');
+      expect(markup).not.toContain(new Date(timestamp).toLocaleTimeString());
+    } finally {
+      store.setRuntimeConfig(null);
+      client.clear();
+    }
+  });
+
   it('never shows gasifier readings on the flash page and keeps uncommissioned plant rows', () => {
     const client = new QueryClient();
     const store = useEarlyWarningStore.getState();
