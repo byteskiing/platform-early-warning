@@ -52,7 +52,7 @@ const ScreenBindingsView = lazy(() =>
 export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPanel }: {
   request?: typeof fetch;
   standaloneBaseUrl?: string;
-  /** Shell-hosted read-only hazard ledger panel (Float Assistant `./HazardsLedger`). */
+  /** Shell-hosted hazard ledger panel (Float Assistant `./HazardsLedger`). */
   hazardsPanel?: ComponentType;
 }) {
   const navigate = useNavigate();
@@ -140,7 +140,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   const showingGrid = !loadError && filteredScreens.length > 0 && viewMode === 'grid';
   const showingList = !loadError && filteredScreens.length > 0 && viewMode === 'list';
 
-  // The shell-hosted read-only ledger replaces the cockpit directory body;
+  // The shell-hosted ledger replaces the cockpit directory body;
   // standalone openings keep the directory when no panel is supplied.
   if (hazardsView && hazardsPanel) {
     const HostedHazardsPanel = hazardsPanel;
