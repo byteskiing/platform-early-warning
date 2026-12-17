@@ -173,7 +173,7 @@ export function LeftOperationsPanel({
         <div className="process-primary-chart-head">
           <span>历史趋势</span>
           <small>近 2 小时</small>
-          <span className="process-primary-chart-legend">
+          <span className={gasification ? 'process-primary-chart-legend is-green' : 'process-primary-chart-legend'}>
             <i className="is-live" />实时
             {forecastTrend && <><i className="is-forecast" />预测</>}
           </span>
@@ -186,9 +186,9 @@ export function LeftOperationsPanel({
                     data={primaryHistory.values}
                     compare={forecastTrend ? forecastHistory.values : undefined}
                     grid
-                    className="text-brand"
+                    className={gasification ? 'text-success' : 'text-brand'}
                   />
-                : <TrendChart data={forecastHistory.values} grid className="trend-compare-only text-brand" />}
+                : <TrendChart data={forecastHistory.values} grid className={`trend-compare-only ${gasification ? 'text-success' : 'text-brand'}`} />}
             </div>
           )
           : <p role="status" className="process-primary-chart-status">{trendStatus}</p>}

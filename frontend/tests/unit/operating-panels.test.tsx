@@ -149,6 +149,7 @@ describe('Instance-scoped equipment display', () => {
       expect(unit).toContain('高压闪蒸压力');
       expect(unit).toContain('aria-label="3.5"');
       expect(unit).not.toContain('氧煤比');
+      expect(unit).not.toContain('is-green');
       expect(unit).not.toContain('1,337');
       expect(unit).not.toContain('偏高');
       const plant = render('plant');
@@ -209,6 +210,9 @@ describe('Original gasifier temperature panel', () => {
     expect(render(8805, 413, 'Good', true, warning)).toContain('偏高');
   });
 
+  it('scopes the green trend legend to the gasification unit', () => {
+    expect(render(8701, 1337)).toContain('process-primary-chart-legend is-green');
+  });
   it('renders live values from both configured Tag IDs in the same original card', () => {
     expect(render(8701, 1337)).toContain('1,337');
     const after = render(8802, 1375);

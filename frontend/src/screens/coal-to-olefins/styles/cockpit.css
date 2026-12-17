@@ -1076,6 +1076,10 @@
   opacity: 0.85;
 }
 
+.ew-cockpit-root .process-primary-chart-legend.is-green i {
+  border-top-color: var(--ew-green);
+}
+
 .ew-cockpit-root .process-primary-chart-status {
   margin: 10px 0 0;
   padding: 8px 0 22px;
@@ -1252,6 +1256,10 @@
 
 .ew-cockpit-root .trend-chart.text-brand {
   color: var(--ew-cyan);
+}
+
+.ew-cockpit-root .trend-chart.text-success {
+  color: var(--ew-green);
 }
 
 .ew-cockpit-root .trend-chart.text-warning {
