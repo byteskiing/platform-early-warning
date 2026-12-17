@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WarningEventDto } from '../../src/contracts/data-source.contract';
 import { AgentAvatar } from '../../src/screens/coal-to-olefins/components/AgentAvatar';
-import { FactoryRiskPanel, UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
+import { computeMonitoringDuration, FactoryRiskPanel, SYSTEM_LAUNCH_AT_MS, UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from '../../src/screens/coal-to-olefins/components/RightAnalysisPanel';
 import { StageConsoleOverlay } from '../../src/screens/coal-to-olefins/components/StageConsoleOverlay';
 
@@ -120,12 +120,18 @@ describe('cockpit controls', () => {
     },
   );
 
-  it('shows the platform monitored-point total instead of the bound-point count', () => {
-    const markup = renderToStaticMarkup(<FactoryRiskPanel activeAlerts={0} points={[]} />);
+  it('shows the monitoring duration and platform monitored-point total at factory level', () => {
+    const markup = renderToStaticMarkup(<FactoryRiskPanel points={[]} />);
 
-    expect(markup).toContain('当前隐患');
+    expect(markup).toContain('预警系统监控');
+    expect(markup).toContain('实时累计');
+    expect(markup).toContain('天');
+    expect(markup).toContain('小时');
+    expect(markup).not.toContain('当前隐患');
     expect(markup).toContain('预警平台监控点数');
     expect(markup).not.toContain('监测点位');
+    expect(computeMonitoringDuration(SYSTEM_LAUNCH_AT_MS)).toEqual({ days: 0, hours: 0 });
+    expect(computeMonitoringDuration(SYSTEM_LAUNCH_AT_MS + (38 * 3_600_000))).toEqual({ days: 1, hours: 14 });
   });
 });
 
@@ -174,7 +180,47 @@ describe('single-cause diagnosis', () => {
     expect(markup).not.toContain('Primary cause');
   });
 
-  it.each(['factory', 'plant', 'unit'] as const)(
+  it('keeps factory overview cards and agent status while showing only the latest hazard in the agent hero', () => {
+    const realWarning: WarningEventDto = {
+      ...warning,
+      title: '氧煤比偏高',
+      unitName: '气化单元',
+      riskStatement: '气化炉氧化气氛过强，炉温超限，耐火材料损伤风险增加',
+      causes: ['氧气流量控制阀卡涩偏开'],
+      consequences: [{ text: '严重时引发联锁停车', severity: '严重', likelihood: '低' }],
+      actions: ['核查氧气流量、煤浆流量及煤浆浓度数据'],
+    };
+
+    const markup = renderToStaticMarkup(
+      <RightAnalysisPanel
+        level="factory"
+        alertActive
+        activeWarning={realWarning}
+        activeWarningCount={1}
+        diagnosisWarning={realWarning}
+        agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
+        diagnosisActive={false}
+        visibleAnalysisStep={4}
+        showRecoveredAnalysis={false}
+        demoAgent={false}
+        onStartDiagnosis={() => {}}
+        onToggleRecovered={() => {}}
+        points={[]}
+      />,
+    );
+
+    expect(markup).toContain('隐患播报：气化单元氧煤比偏高');
+    expect(markup).toContain('tuff-status-wrap');
+    expect(markup).toContain('智能体协同状态');
+    expect(markup).toContain('预警系统监控');
+    expect(markup).toContain('实时累计');
+    expect(markup).toContain('预警平台监控点数');
+    expect(markup).not.toContain('当前隐患');
+    expect(markup).not.toContain('工艺预警');
+    expect(markup).not.toContain('潜在风险');
+  });
+
+  it.each(['plant', 'unit'] as const)(
     'renders the full active hazard card across %s level when a real hazard is active and omits empty consequence tags',
     (level) => {
       const realWarning: WarningEventDto = {
@@ -208,7 +254,9 @@ describe('single-cause diagnosis', () => {
       expect(markup).toContain('隐患播报：气化单元氧煤比偏高');
       expect(markup).toContain('启动诊断');
       expect(markup).not.toContain('tuff-status-wrap');
-      expect(markup).toContain('工艺预警');
+      expect(markup).toContain('隐患列表');
+      expect(markup).not.toContain('工艺混合模型');
+      expect(markup).not.toContain('工艺预警');
       expect(markup).toContain('潜在风险');
       expect(markup).toContain('氧气流量控制阀卡涩偏开');
       expect(markup).toContain('严重 · 可能性低');
@@ -216,6 +264,65 @@ describe('single-cause diagnosis', () => {
       expect(markup.match(/class="csq-tag/g)).toHaveLength(1);
       expect(markup).toContain('核查氧气流量、煤浆流量及煤浆浓度数据');
       expect(markup).toContain('校验氧气流量计和煤浆流量计');
+    },
+  );
+
+  it.each(['plant', 'unit'] as const)(
+    'keeps HybridModelPanel at %s level when there are no active hazards and lists multiple hazards when present',
+    (level) => {
+      const idleMarkup = renderToStaticMarkup(
+        <RightAnalysisPanel
+          level={level}
+          alertActive={false}
+          activeWarning={null}
+          activeWarnings={[]}
+          activeWarningCount={0}
+          diagnosisWarning={null}
+          agentRun={{ status: 'working', label: '巡检中', startedAt: 0, steps: [] }}
+          diagnosisActive={false}
+          visibleAnalysisStep={0}
+          showRecoveredAnalysis={false}
+          demoAgent={false}
+          onToggleRecovered={() => {}}
+          points={[]}
+        />,
+      );
+
+      expect(idleMarkup).toContain('工艺混合模型');
+      expect(idleMarkup).not.toContain('hazard-list-panel');
+
+      const secondWarning: WarningEventDto = {
+        ...warning,
+        id: 'diagnosis-second',
+        title: '第二个隐患标题',
+        unitName: '变换单元',
+        time: '10:05',
+      };
+
+      const multiMarkup = renderToStaticMarkup(
+        <RightAnalysisPanel
+          level={level}
+          alertActive
+          activeWarning={warning}
+          activeWarnings={[warning, secondWarning]}
+          activeWarningCount={2}
+          diagnosisWarning={warning}
+          agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
+          diagnosisActive={false}
+          visibleAnalysisStep={4}
+          showRecoveredAnalysis={false}
+          demoAgent={false}
+          onToggleRecovered={() => {}}
+          points={[]}
+        />,
+      );
+
+      expect(multiMarkup).toContain('隐患列表');
+      expect(multiMarkup).toContain('2 条');
+      expect(multiMarkup).toContain(warning.title);
+      expect(multiMarkup).toContain(secondWarning.title);
+      expect(multiMarkup).not.toContain('工艺混合模型');
+      expect(multiMarkup).not.toContain('工艺预警');
     },
   );
 });

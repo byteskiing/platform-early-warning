@@ -2951,3 +2951,83 @@
   background: rgba(22, 199, 165, 0.1);
   font-size: 11px;
 }
+
+.ew-cockpit-root .hazard-list-panel {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.ew-cockpit-root .hazard-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ew-text);
+}
+
+.ew-cockpit-root .hazard-list-head small {
+  color: var(--ew-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ew-cockpit-root .hazard-list-items {
+  display: grid;
+  gap: 6px;
+  max-height: 156px;
+  overflow-y: auto;
+}
+
+.ew-cockpit-root .hazard-list-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(135, 180, 210, 0.16);
+  border-radius: 10px;
+  background: var(--ew-surface-inset);
+  color: var(--ew-text);
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ew-cockpit-root .hazard-list-item:hover {
+  border-color: rgba(50, 200, 237, 0.35);
+}
+
+.ew-cockpit-root .hazard-list-item.is-selected {
+  border-color: rgba(255, 122, 50, 0.55);
+  background: rgba(255, 122, 50, 0.12);
+}
+
+.ew-cockpit-root .hazard-list-index {
+  color: var(--ew-muted);
+  font: 600 11px/1 var(--ew-font-mono);
+}
+
+.ew-cockpit-root .hazard-list-item.is-selected .hazard-list-index {
+  color: var(--ew-amber);
+}
+
+.ew-cockpit-root .hazard-list-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ew-cockpit-root .hazard-list-meta {
+  color: var(--ew-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}

@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import earlyWarningAgent from '../../../../assets/early-warning-agent.webp';
 import type { AgentRunDto, KeyPointConfig, WarningEventDto } from '../../../contracts/data-source.contract';
 import type { TwinFocusLevel } from '../../../contracts/scene-controller.contract';
@@ -11,6 +12,7 @@ interface RightAnalysisPanelProps {
   level: TwinFocusLevel;
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
+  activeWarnings?: WarningEventDto[];
   activeWarningCount: number;
   warningIssue?: string;
   points: KeyPointConfig[];
@@ -73,10 +75,55 @@ function HybridModelPanel() {
   );
 }
 
+function HazardSelectionList({
+  warnings,
+  selectedId,
+  onSelect,
+}: {
+  warnings: WarningEventDto[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="ew-panel hazard-list-panel">
+      <header className="hazard-list-head">
+        <span>隐患列表</span>
+        <small>{warnings.length} 条</small>
+      </header>
+      <div className="hazard-list-items" role="listbox" aria-label="隐患列表">
+        {warnings.map((item, index) => {
+          const isSelected = item.id === selectedId;
+          const severity = item.severity?.toLowerCase();
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              className={`ew-inset hazard-list-item ${isSelected ? 'is-selected' : ''}`}
+              onClick={() => onSelect(item.id)}
+            >
+              <span className="hazard-list-index">{String(index + 1).padStart(2, '0')}</span>
+              <span className="hazard-list-title">
+                {severity ? <i className={`risk-dot risk-${severity}`} /> : null}
+                {item.title || '—'}
+              </span>
+              <small className="hazard-list-meta">
+                {[item.unitName, item.time].filter(Boolean).join(' · ') || '—'}
+              </small>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function RightAnalysisPanel({
   level,
   alertActive,
   activeWarning,
+  activeWarnings,
   activeWarningCount,
   warningIssue,
   points,
@@ -89,6 +136,25 @@ export function RightAnalysisPanel({
   onToggleRecovered,
 }: RightAnalysisPanelProps) {
   const agentActive = agentRun.status === 'working' || agentRun.status === 'done';
+  const hazardList = useMemo(
+    () => (activeWarnings && activeWarnings.length > 0 ? activeWarnings : activeWarning ? [activeWarning] : []),
+    [activeWarnings, activeWarning],
+  );
+  const [selectedWarningId, setSelectedWarningId] = useState<string | null>(activeWarning?.id ?? null);
+
+  useEffect(() => {
+    setSelectedWarningId(activeWarning?.id ?? hazardList[0]?.id ?? null);
+  }, [activeWarning?.id]);
+
+  useEffect(() => {
+    if (selectedWarningId && !hazardList.some((w) => w.id === selectedWarningId)) {
+      setSelectedWarningId(activeWarning?.id ?? hazardList[0]?.id ?? null);
+    }
+  }, [activeWarning?.id, hazardList, selectedWarningId]);
+
+  const displayedWarning = hazardList.find((w) => w.id === selectedWarningId) ?? activeWarning;
+  const showHazardList = (level === 'plant' || level === 'unit') && alertActive && hazardList.length > 0;
+
   return (
     <section className="ew-shell right-workspace">
       <div className={`ew-panel agent-hero ${alertActive ? 'is-alerting' : ''}`}>
@@ -110,8 +176,8 @@ export function RightAnalysisPanel({
         <div className="agent-copy" aria-live="polite">
           <span>预警协同智能体</span>
           <h3>
-            {alertActive && activeWarning
-              ? `隐患播报：${activeWarning.unitName || ''}${activeWarning.title}`
+            {alertActive && displayedWarning
+              ? `隐患播报：${displayedWarning.unitName || ''}${displayedWarning.title}`
               : agentRun.label}{' '}
             {agentActive && <AgentThinking />}
           </h3>
@@ -128,9 +194,17 @@ export function RightAnalysisPanel({
         )}
       </div>
 
-      <HybridModelPanel />
+      {showHazardList ? (
+        <HazardSelectionList
+          warnings={hazardList}
+          selectedId={displayedWarning?.id ?? null}
+          onSelect={setSelectedWarningId}
+        />
+      ) : (
+        <HybridModelPanel />
+      )}
 
-      {level !== 'unit' && !alertActive && (
+      {(level === 'factory' || (level === 'plant' && !alertActive)) && (
         <div className="ew-panel tuff-status-wrap">
           <div className="tuff-label">
             <span>智能体协同状态</span>
@@ -143,18 +217,19 @@ export function RightAnalysisPanel({
         </div>
       )}
 
-      {alertActive && activeWarning ? (
+      {level === 'factory' ? (
+        <FactoryRiskPanel points={points} />
+      ) : alertActive && displayedWarning ? (
         <HazardAnalysisCard
+          hideHeader
           alertActive
-          activeWarning={activeWarning}
+          activeWarning={displayedWarning}
           warningIssue={warningIssue}
           hazardEventContext={hazardEventContext}
           visibleStep={visibleAnalysisStep}
           showRecovered={false}
           onToggleRecovered={onToggleRecovered}
         />
-      ) : level === 'factory' ? (
-        <FactoryRiskPanel activeAlerts={activeWarningCount} warningIssue={warningIssue} points={points} />
       ) : level === 'plant' ? (
         <>
           {warningIssue && <p role="status">{warningIssue}</p>}

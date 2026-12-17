@@ -59,6 +59,19 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const warnings = useMemo(() => projectModelWarnings(sourceWarnings, models, names), [sourceWarnings, models, names]);
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
   const activeByUnit = useMemo(() => activeHazardsByUnit(warnings), [warnings]);
+  const sortedActiveWarnings = useMemo(
+    () => [...activeWarnings].sort((a, b) => (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0)),
+    [activeWarnings],
+  );
+  const scopedActiveWarnings = useMemo(() => {
+    if (focusLevel === 'unit') {
+      const unitWarnings = activeByUnit.get(selectedUnit);
+      if (unitWarnings && unitWarnings.length > 0) {
+        return [...unitWarnings].sort((a, b) => (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0));
+      }
+    }
+    return sortedActiveWarnings;
+  }, [activeByUnit, focusLevel, selectedUnit, sortedActiveWarnings]);
   const { activeWarning, visibleActiveCount } = useMemo(
     () => selectActiveWarning(warnings, focusLevel, selectedUnit, selectedEquipCode),
     [warnings, focusLevel, selectedUnit, selectedEquipCode],
@@ -178,6 +191,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               level={focusLevel}
               alertActive={alertActive}
               activeWarning={activeWarning}
+              activeWarnings={scopedActiveWarnings}
               activeWarningCount={visibleActiveCount}
               warningIssue={warningIssue}
               points={keyPoints}

@@ -9,6 +9,7 @@ export interface HazardAnalysisCardProps {
   hazardEventContext?: HazardEventContext;
   warningIssue?: string;
   showRecovered: boolean;
+  hideHeader?: boolean;
   onToggleRecovered: () => void;
 }
 
@@ -63,6 +64,7 @@ export function HazardAnalysisCard({
   hazardEventContext,
   warningIssue,
   showRecovered,
+  hideHeader = false,
   onToggleRecovered,
 }: HazardAnalysisCardProps) {
   const durationSeconds = useLiveDurationSeconds(
@@ -82,36 +84,38 @@ export function HazardAnalysisCard({
 
   return (
     <>
-      <div className={`ew-panel warning-head ${alertActive ? '' : 'is-recovered'}`}>
-        {alertActive ? (
-          <>
-            <div className="warning-head-top">
-              <span className="severity">工艺预警</span>
-              {code ? <span className="warning-code">{code}</span> : null}
-            </div>
-            <div className="warning-head-main">
-              <b><i />{title || '—'}</b>
-              <div className="warning-head-unit-meta">
-                {unitName ? <span>{unitName}</span> : null}
-                {durationLabel ? <small>{durationLabel}</small> : null}
+      {!hideHeader && (
+        <div className={`ew-panel warning-head ${alertActive ? '' : 'is-recovered'}`}>
+          {alertActive ? (
+            <>
+              <div className="warning-head-top">
+                <span className="severity">工艺预警</span>
+                {code ? <span className="warning-code">{code}</span> : null}
               </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <header>
-              <b><i />{title || '—'}</b>
-              <span className="severity">{hazardEventContext ? '历史预警' : '已恢复'}</span>
-            </header>
-            <small>{[unitName, time, code].map((v) => v || '—').join(' · ')}</small>
-            <div className="warning-head-meta">
-              <button type="button" className="analysis-record-button" onClick={onToggleRecovered}>
-                {showRecovered ? '收起分析记录' : '查看分析记录'}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+              <div className="warning-head-main">
+                <b><i />{title || '—'}</b>
+                <div className="warning-head-unit-meta">
+                  {unitName ? <span>{unitName}</span> : null}
+                  {durationLabel ? <small>{durationLabel}</small> : null}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <header>
+                <b><i />{title || '—'}</b>
+                <span className="severity">{hazardEventContext ? '历史预警' : '已恢复'}</span>
+              </header>
+              <small>{[unitName, time, code].map((v) => v || '—').join(' · ')}</small>
+              <div className="warning-head-meta">
+                <button type="button" className="analysis-record-button" onClick={onToggleRecovered}>
+                  {showRecovered ? '收起分析记录' : '查看分析记录'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="alert-scroll">
         {warningIssue && <p role="status">{warningIssue}</p>}
