@@ -1,8 +1,7 @@
-# Early Warning 模块协作指引
+# Early Warning
 
-## 仓库范围
+遵循[平台公共规则](../../AGENTS.md)。
 
-- `platform-early-warning` 是独立 Git 仓库，默认分支为 `main`。在平台工作区中，先阅读根目录 `AGENTS.md`，再进入 `Platform.Modules/early-warning` 检查 Git 状态、搜索和修改模块文件。
 - `frontend/` 维护工艺预警驾驶舱列表、驾驶舱页面和 Three.js 数字孪生。Shell、网关、工作区登记和部署配置由平台根仓库维护。
 
 ## 驾驶舱和平台集成
@@ -16,7 +15,7 @@
 ## 数据源与 OPC
 
 - 驾驶舱按平台 API 返回的生效配置订阅点位，未绑定或异常时显示实际状态。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
-- OPC 断线按服务器隔离，点位质量异常按点位隔离。其他服务器、健康点位和 3D 交互继续运行。保留实时更新的按点合并和断线状态的即时提交。
+- OPC 故障期间保持 3D 交互。实时更新按点合并，断线状态立即提交。
 
 ## 隐患投影与实时通知
 
@@ -26,5 +25,5 @@
 
 ## 本地验证
 
-- 在 `frontend/` 运行 `npm run typecheck` 和 `npm test`，覆盖类型、Provider、Store 与静态不变量。行为变更应补充对应的回归用例。
-- 需要浏览器调试或用户明确要求时，在平台工作区内从 `frontend/` 运行 `npm run test:e2e`。Playwright 默认连接本地平台网关（`https://localhost`，可通过 `EARLY_WARNING_E2E_URL` 覆盖）。
+- 在 `frontend/` 运行 `npm run typecheck` 和 `npm test`，覆盖类型、Provider、Store 与静态不变量。
+- 浏览器测试从 `frontend/` 运行 `npm run test:e2e`。Playwright 默认连接本地平台网关（`https://localhost`，可通过 `EARLY_WARNING_E2E_URL` 覆盖）。
