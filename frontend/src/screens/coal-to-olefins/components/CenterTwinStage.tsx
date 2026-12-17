@@ -27,6 +27,8 @@ interface CenterTwinStageProps {
   selectedUnit: GasificationUnitId;
   selectedEquipCode: string | null;
   activeByUnit: ActiveByUnit;
+  /** True when a bound hazard (gasification plant or gasification unit) is active; drives the 3D warning rings. */
+  hazardRingActive: boolean;
   onChangeLevel: (level: TwinFocusLevel) => void;
   onSelectPlant: () => void;
   onSelectUnit: (unitId: GasificationUnitId) => void;
@@ -42,6 +44,7 @@ export function CenterTwinStage({
   selectedUnit,
   selectedEquipCode,
   activeByUnit,
+  hazardRingActive,
   onChangeLevel,
   onSelectPlant,
   onSelectUnit,
@@ -59,7 +62,7 @@ export function CenterTwinStage({
     active: viewMode === '3d',
     level: focusLevel,
     unitId: selectedUnit,
-    gasifierActive: activeByUnit.get('gas')?.some((warning) => warning.equipCode === 'R1201') ?? false,
+    hazardActive: hazardRingActive,
     onMarkersProjected: (coords) => projectorRef.current?.(coords),
     onPickEquipment: (event) => onPickEquipment(event.equipCode, event.unitId),
     onSelectPlant: (plantId) => {

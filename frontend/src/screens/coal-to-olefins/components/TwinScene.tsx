@@ -36,7 +36,8 @@ export default function TwinScene({ active, inputs, onEvent, ref }: TwinScenePro
     active: enabled,
     level,
     unitId: level === 'unit' ? unit?.id : undefined,
-    gasifierActive: warnings.has('R1201'),
+    // Embedded host supplies hazard equipment ids; the cockpit binds plant + gas unit instead.
+    hazardActive: warnings.has('R1201'),
     projectEquipment: true,
     onMarkersProjected(coords) {
       projected.current = coords;

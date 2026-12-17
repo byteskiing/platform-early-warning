@@ -13,7 +13,7 @@ import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
 import { GASIFICATION_UNITS } from './units';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { activeHazardsByUnit, projectModelWarnings, selectActiveWarning, unitHazard, unitOfWarning } from './hazardSelection';
+import { activeHazardsByUnit, gasificationHazardActive, projectModelWarnings, selectActiveWarning, unitHazard, unitOfWarning } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
@@ -59,6 +59,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   const warnings = useMemo(() => projectModelWarnings(sourceWarnings, models, names), [sourceWarnings, models, names]);
   const activeWarnings = warnings.filter((warning) => warning.status === 'active');
   const activeByUnit = useMemo(() => activeHazardsByUnit(warnings), [warnings]);
+  const hazardRingActive = useMemo(() => gasificationHazardActive(warnings), [warnings]);
   const sortedActiveWarnings = useMemo(
     () => [...activeWarnings].sort((a, b) => (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0)),
     [activeWarnings],
@@ -177,6 +178,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             selectedUnit={selectedUnit}
             selectedEquipCode={selectedEquipCode}
             activeByUnit={activeByUnit}
+            hazardRingActive={hazardRingActive}
             points={keyPoints}
             onChangeLevel={handleChangeLevel}
             onSelectPlant={handleSelectPlant}

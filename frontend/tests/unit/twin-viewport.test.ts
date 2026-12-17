@@ -28,7 +28,7 @@ function setup(width = 600) {
   } satisfies ITwinSceneController;
   const create = vi.fn((_events: TwinSceneCallbacks) => controller);
   const options = {
-    active: true, level: 'factory' as const, gasifierActive: false,
+    active: true, level: 'factory' as const, hazardActive: false,
     onSelectUnit: vi.fn(), onReady: vi.fn(), onRenderError: vi.fn(),
   };
   const binding = bindTwinViewport(host as HTMLElement, options, create);
@@ -54,7 +54,7 @@ describe('TwinScene viewport', () => {
     expect(controller.resize).toHaveBeenCalledOnce();
     expect(options.onReady).toHaveBeenCalledOnce();
     expect(controller.setFocus).toHaveBeenCalledExactlyOnceWith('unit', 'flash');
-    binding.update({ ...unit, gasifierActive: true });
+    binding.update({ ...unit, hazardActive: true });
     create.mock.calls[0][0].onSelectUnit?.('water');
     expect(unit.onSelectUnit).toHaveBeenCalledWith('water');
     expect(options.onSelectUnit).not.toHaveBeenCalled();

@@ -39,6 +39,20 @@ export function activeHazardsByUnit(warnings: WarningEventDto[]): ActiveByUnit {
   return units;
 }
 
+/** Model key of the gasification plant (气化装置) position; the same key sceneDisplayName resolves. */
+const GASIFICATION_PLANT_MODEL_KEY = 'gasification';
+
+/**
+ * The cockpit hazard rings are bound to the gasification plant (气化装置) and the
+ * gasification unit (气化单元) only; the other units are not connected yet. A
+ * plant-level hazard carries the fixed plant model key, while unit-level hazards
+ * resolve to the gas unit through {@link unitOfWarning} (its equipment included).
+ */
+export function gasificationHazardActive(warnings: WarningEventDto[]): boolean {
+  return warnings.some((warning) => warning.status === 'active' &&
+    (warning.equipCode === GASIFICATION_PLANT_MODEL_KEY || unitOfWarning(warning) === 'gas'));
+}
+
 export function selectActiveWarning(
   warnings: WarningEventDto[],
   focusLevel: TwinFocusLevel,

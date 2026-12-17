@@ -12,7 +12,7 @@ interface ViewportOptions extends TwinSceneCallbacks {
   active: boolean;
   level: TwinFocusLevel;
   unitId?: GasificationUnitId;
-  gasifierActive: boolean;
+  hazardActive: boolean;
   onReady?: () => void;
 }
 
@@ -72,8 +72,8 @@ export function bindTwinViewport(
       if (current.level !== applied?.level || current.unitId !== applied?.unitId) {
         controller.setFocus(current.level, current.unitId);
       }
-      if (current.gasifierActive !== applied?.gasifierActive) {
-        controller.setHazardActive(current.gasifierActive);
+      if (current.hazardActive !== applied?.hazardActive) {
+        controller.setHazardActive(current.hazardActive);
       }
       // Apply initial inputs before mounting to avoid a second camera and visibility update.
       if (!applied) controller.mount(host);
@@ -99,7 +99,7 @@ export function bindTwinViewport(
     get controller() { return paused ? undefined : controller; },
     update(next: ViewportOptions) {
       const changed = current.active !== next.active || current.level !== next.level ||
-        current.unitId !== next.unitId || current.gasifierActive !== next.gasifierActive;
+        current.unitId !== next.unitId || current.hazardActive !== next.hazardActive;
       current = next;
       if (changed) sync(false);
     },
