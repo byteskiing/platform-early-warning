@@ -1,4 +1,4 @@
-import type { ActiveByUnit } from '../hazardSelection';
+import { factoryHazardList, type ActiveByUnit } from '../hazardSelection';
 import { Factory, Scale, TrendingUp } from 'lucide-react';
 import type { GasificationUnitId, TwinFocusLevel } from '../../../contracts/scene-controller.contract';
 import type { KeyPointConfig, WarningEventDto } from '../../../contracts/data-source.contract';
@@ -52,7 +52,7 @@ export function LeftOperationsPanel({
   const load = read(pointForCard('factory-total-load'), undefined, { showTime: false });
   const health = read(pointForCard('factory-health-index'), undefined, { showTime: false });
   const history = usePointHistory(level === 'factory' ? pointForCard('factory-total-load-trend') : undefined, '24h');
-  const hazards = warnings.slice(0, 5);
+  const hazards = factoryHazardList(warnings);
   // Unit-level hooks stay unconditional: early returns below must not change hook counts.
   const gasification = selectedUnit === 'gas';
   const [primaryCard, primaryLabel] = unitMeasurements[selectedUnit];

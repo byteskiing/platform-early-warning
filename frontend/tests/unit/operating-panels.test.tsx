@@ -236,7 +236,14 @@ describe('Original gasifier temperature panel', () => {
 describe('Factory overview panel', () => {
   const client = new QueryClient();
 
-  function renderFactory(healthValue: number, loadValue = 78.6): string {
+  function hazard(id: string, title: string, status: WarningEventDto['status'], lastTriggeredAt?: string): WarningEventDto {
+    return {
+      id, code: 'GSF', title, status, unitId: '', unitName: '气化装置', equipCode: 'gasification',
+      lastTriggeredAt, time: '', durationSec: 0, summary: '', riskStatement: '', causes: [], consequences: [], actions: [],
+    };
+  }
+
+  function renderFactory(healthValue: number, loadValue = 78.6, warnings: WarningEventDto[] = []): string {
     const runtime: ScreenRuntimeState = {
       screenId: 'site-screen', name: '全厂总览', activeVersion: 1, templateRevision: 'template',
       cards: [
@@ -265,7 +272,7 @@ describe('Factory overview panel', () => {
         <QueryClientProvider client={client}>
           <LeftOperationsPanel
             level="factory" unitTitle="工厂运行总览" selectedUnit="gas" onSelectUnit={() => undefined}
-            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(runtime)}
+            activeByUnit={new Map()} warnings={warnings} points={runtimePointRows(runtime)}
           />
         </QueryClientProvider>,
       );
@@ -297,5 +304,31 @@ describe('Factory overview panel', () => {
     expect(belowThreshold).toContain('低于健康线');
     expect(belowThreshold).toContain('5 套装置稳定在线');
     expect(belowThreshold).not.toContain('总体运行正常');
+  });
+
+  it('orders the factory hazard list with active hazards first and recovered after, excluding the rest', () => {
+    const html = renderFactory(97.2, 78.6, [
+      hazard('r1', '洗气塔顶水气量过高', 'recovered', '2026-12-17T16:56:00+08:00'),
+      hazard('a1', '合成气品质偏离', 'active', '2026-12-17T15:00:00+08:00'),
+      hazard('i1', '未触发隐患', 'inactive'),
+      hazard('a2', '洗气塔塔板堵塞', 'active', '2026-12-17T17:30:00+08:00'),
+      hazard('d1', '停用隐患', 'disabled'),
+      hazard('r2', '气化炉负荷过高', 'recovered', '2026-12-17T11:26:00+08:00'),
+    ]);
+    expect(html.indexOf('洗气塔塔板堵塞')).toBeLessThan(html.indexOf('合成气品质偏离'));
+    expect(html.indexOf('合成气品质偏离')).toBeLessThan(html.indexOf('洗气塔顶水气量过高'));
+    expect(html.indexOf('洗气塔顶水气量过高')).toBeLessThan(html.indexOf('气化炉负荷过高'));
+    expect(html).not.toContain('未触发隐患');
+    expect(html).not.toContain('停用隐患');
+    expect(html).toContain('最近 4 条');
+  });
+
+  it('shows every listed hazard in the scrollable list instead of a five-item window', () => {
+    const html = renderFactory(97.2, 78.6, Array.from({ length: 7 }, (_, index) =>
+      hazard(`a${index}`, `激活隐患${index + 1}`, 'active', `2026-12-17T1${index}:00:00+08:00`)));
+    for (let index = 1; index <= 7; index += 1) {
+      expect(html).toContain(`激活隐患${index}`);
+    }
+    expect(html).toContain('最近 7 条');
   });
 });

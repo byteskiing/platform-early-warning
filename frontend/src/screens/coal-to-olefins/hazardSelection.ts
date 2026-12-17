@@ -77,6 +77,19 @@ export function selectActiveWarning(
   return { activeWarning: active[0], visibleActiveCount: active.length };
 }
 
+/**
+ * The factory cockpit history list orders current (active) hazards first and
+ * recovered ones after, most recently triggered first inside each group.
+ * Untriggered and disabled records stay out; the panel scrolls the full list.
+ */
+export function factoryHazardList(warnings: WarningEventDto[]): WarningEventDto[] {
+  const groupRank = (warning: WarningEventDto) => (warning.status === 'active' ? 0 : 1);
+  return warnings
+    .filter((warning) => warning.status === 'active' || warning.status === 'recovered')
+    .sort((a, b) => groupRank(a) - groupRank(b) ||
+      (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0));
+}
+
 export function unitHazard(
   warnings: WarningEventDto[],
   unitId: GasificationUnitId,
