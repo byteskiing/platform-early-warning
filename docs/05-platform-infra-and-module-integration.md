@@ -16,7 +16,7 @@ IIS 目标 `early-warning-frontend` 同时发布 MF2 清单和独立单页应用
 
 - Shell 首页卡片和模块菜单受模块开关、入口权益及 `early-warning/screen/read` 权限控制。目录和内嵌配置使用 Shell 会话。创建、编辑和导入还需要 `early-warning/screen/write` 与 Equipment 对应的资产和操作权限。
 - 独立应用复用平台统一的 `@shell-shared/stores/auth.store` 与 `StandaloneAuthGate`，OIDC 客户端默认为 `platform-early-warning-spa`（`localStorage` 持久化、跨标签页刷新锁与登出联动）。
-- [EarlyWarning.Api](../backend/EarlyWarning.Api/EarlyWarningLicense.cs) 通过 `ServiceDiscovery:GatewayUrl` 查询入口权益。该值须为中心网关的 HTTPS 源地址。API 还会校验用户身份、画面权限和资产范围。
+- [EarlyWarning.Api](../backend/EarlyWarning.Api/EarlyWarningLicense.cs) 通过 `ServiceDiscovery:GatewayUrl` 查询 Early Warning 独立入口权益。该地址须为中心网关的 HTTPS 源地址。Base 有效且 `early-warning/early-warning` 分配为 1 才能访问，Smart Nav 入口不授予驾驶舱访问权。API 还会校验用户身份、画面权限和资产范围。
 
 ## 现场数据
 

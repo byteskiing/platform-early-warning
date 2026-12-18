@@ -77,7 +77,7 @@ public sealed class HazardNotificationWorker(
             });
     }
 
-    /// <summary>Close idle subscriptions on token expiry or loss of the shared Smart Nav entitlement.</summary>
+    /// <summary>Close idle subscriptions on token expiry or loss of Early Warning access.</summary>
     internal async Task ExpireAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();

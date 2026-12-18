@@ -8,6 +8,9 @@ internal static class EarlyWarningLicense
 {
     internal const string ClientName = "EarlyWarningLicenseProjection";
 
+    internal static bool HasEarlyWarningAccess(this ModuleLicenseState license) =>
+        license.GetQuantity(PlatformLicenseCatalog.EarlyWarning) == 1;
+
     public static void AddEarlyWarningLicense(this IServiceCollection services, IConfiguration configuration)
     {
         if (!Uri.TryCreate(configuration["ServiceDiscovery:GatewayUrl"], UriKind.Absolute, out var gateway) ||
@@ -22,14 +25,14 @@ internal static class EarlyWarningLicense
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .UsePlatformServiceAuthentication();
         services.AddSingleton(provider => new ModuleLicenseState(
-            provider.GetRequiredService<IHttpClientFactory>(), ClientName, PlatformLicenseCatalog.EarlyWarningService,
+            provider.GetRequiredService<IHttpClientFactory>(), ClientName, PlatformLicenseCatalog.EarlyWarning,
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<ModuleLicenseState>>()));
         services.AddHostedService(provider => provider.GetRequiredService<ModuleLicenseState>());
 
         services.AddAuthorization();
         services.AddOptions<AuthorizationOptions>().Configure<ModuleLicenseState>((options, license) =>
             options.AddPolicy(ScreenAccess.UserPolicy, policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => license.Entitlement is not null &&
+                .RequireAssertion(context => license.HasEarlyWarningAccess() &&
                     context.User.TryGetPlatformUserId().HasValue && !context.User.HasClaim("service_principal", "true"))));
     }
 }

@@ -245,7 +245,7 @@ public sealed class HazardNotificationTests
     }
 
     [Fact]
-    public async Task Revoking_Smart_Nav_closes_idle_and_announced_subscriptions_and_blocks_delivery()
+    public async Task Revoking_Early_Warning_access_closes_idle_and_announced_subscriptions_and_blocks_delivery()
     {
         var fixture = new NotificationFixture();
         fixture.Subscribe("announced", 1, ScreenA, 3, [2]);

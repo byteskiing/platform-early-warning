@@ -36,13 +36,27 @@ public sealed class EarlyWarningLicenseTests
             (await policy.AuthorizeAsync(principal, null, ScreenAccess.UserPolicy)).Succeeded;
         var ct = TestContext.Current.CancellationToken;
 
+        var subscriptions = new HazardSubscriptionCheck(provider.GetRequiredService<IServiceScopeFactory>(), state);
         Assert.False(await Allowed(user));
+        foreach (var quantities in new Dictionary<string, int>[]
+        {
+            new(), new() { ["float-assistant"] = 1 }, new() { ["early-warning"] = 0 }, new() { ["early-warning"] = 2 }
+        })
+        {
+            projection.Quantities = quantities;
+            await state.RefreshAsync(ct);
+            Assert.False(await Allowed(user));
+            Assert.False(subscriptions.HasModuleAccess);
+        }
+        projection.Quantities = new() { ["early-warning"] = 1 };
         await state.RefreshAsync(ct);
+        Assert.True(subscriptions.HasModuleAccess);
         Assert.Equal("/api/gateway/licensing/early-warning/entitlement", projection.Path);
         Assert.True(await Allowed(user));
         Assert.False(await Allowed(service));
         Assert.False(await Allowed(new ClaimsPrincipal(new ClaimsIdentity())));
         clock.Advance(TimeSpan.FromSeconds(15));
+        Assert.False(subscriptions.HasModuleAccess);
         Assert.False(await Allowed(user));
         await state.RefreshAsync(ct);
         Assert.True(await Allowed(user));
@@ -70,6 +84,7 @@ internal sealed class LicenseProjectionHandler : HttpMessageHandler, IHttpClient
 {
     public string? Path { get; private set; }
     public bool UsedServiceToken { get; private set; }
+    public Dictionary<string, int> Quantities { get; set; } = new() { ["early-warning"] = 1 };
     public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
     public HttpClient CreateClient(string name) =>
         new(this, disposeHandler: false) { BaseAddress = new Uri("https://center:8443") };
@@ -80,7 +95,7 @@ internal sealed class LicenseProjectionHandler : HttpMessageHandler, IHttpClient
         UsedServiceToken = request.Headers.Authorization?.ToString() == "Bearer test-service";
         return Task.FromResult(new HttpResponseMessage(Status)
         {
-            Content = JsonContent.Create(new ModuleLicenseEntitlement(7, null, new Dictionary<string, int>()))
+            Content = JsonContent.Create(new ModuleLicenseEntitlement(7, null, Quantities))
         });
     }
 }

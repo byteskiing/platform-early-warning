@@ -29,7 +29,7 @@ namespace EarlyWarning.Tests;
 public sealed class ApiHostTests
 {
     [Fact]
-    public async Task User_routes_and_negotiate_reject_loss_of_Smart_Nav_and_recover_under_the_same_revision()
+    public async Task User_routes_and_negotiate_reject_loss_of_Early_Warning_access_and_recover_under_the_same_revision()
     {
         var ct = TestContext.Current.CancellationToken;
         var connection = $"Server=(localdb)\\MSSQLLocalDB;Database=EarlyWarning_Access_{Guid.NewGuid():N};Integrated Security=true;";

@@ -145,7 +145,7 @@ public sealed class HazardsHub(
 /// <summary>Runs the same read gates as REST under the subscriber's own authorization context.</summary>
 internal sealed class HazardSubscriptionCheck(IServiceScopeFactory scopes, ModuleLicenseState license) : IHazardSubscriptionCheck
 {
-    public bool HasModuleAccess => license.Entitlement is not null;
+    public bool HasModuleAccess => license.HasEarlyWarningAccess();
 
     public async Task<IReadOnlyCollection<int>> ReadDashboardAssetsAsync(int dashboardId, CancellationToken ct)
     {

@@ -21,7 +21,7 @@ flowchart LR
 
 ### 服务端
 
-按 [Core 授权契约](../../../core/specs/012-offline-module-licensing/contracts/center-license.md)，Early Warning API 用本模块服务身份读取网关入口权益，HTTP、Hub 握手及订阅均需生效快照。通知发送前和空闲连接扫描时复核该快照。权益撤回不影响消息消费和健康探针。
+按 [Core 授权契约](../../../core/specs/012-offline-module-licensing/contracts/center-license.md)，Early Warning API 用本模块服务身份读取网关入口权益，HTTP、Hub 握手及订阅均需生效快照且 `early-warning` 数量为 1。缺项、零值或其他模块的数量均不授予访问。通知发送前和空闲连接扫描时复核该快照。权益撤回不影响消息消费和健康探针。
 
 1. Float Assistant API 和引擎只在提交后通过平台消息组件尝试一次短超时发布，失败记录日志。授权 HTTP 回读为准。
 2. **EW 授权投影。** 共用当前生效版本和授权资产的解析。只向上游查询已绑定的准确资产，并验证返回项归属。多个场景映射同一个资产时，画面合并为一条隐患，优先使用当前选中场景，否则按模板中的稳定顺序选择。历史使用准确资产约束，回包前核对画面版本，避免授权范围在请求期间改变。
