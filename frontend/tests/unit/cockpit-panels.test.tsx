@@ -358,4 +358,59 @@ describe('single-cause diagnosis', () => {
     expect(markup).toContain('酸性气体吸收智能体正在验证风险推演依据');
     expect(markup).toContain('协同中');
   });
+
+  it('keeps the patrol roster in the collaboration status panel at factory level while a hazard is active', () => {
+    const patrolRun = {
+      status: 'working' as const,
+      label: '气化单元智能体正在验证氧煤比分析路径',
+      detail: '工厂全流程 · 5 秒自动轮巡',
+      startedAt: 0,
+      steps: [
+        { id: 'p-1', label: '空气压缩智能体正在获取异常分析路径' },
+        { id: 'p-2', label: '深冷分离智能体已进入工况诊断过程' },
+      ],
+    };
+
+    const alertMarkup = renderToStaticMarkup(
+      <RightAnalysisPanel
+        level="factory"
+        alertActive
+        activeWarning={warning}
+        activeWarningCount={1}
+        diagnosisWarning={warning}
+        agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
+        agentStatusRun={patrolRun}
+        visibleAnalysisStep={4}
+        showRecoveredAnalysis={false}
+        onStartDiagnosis={() => {}}
+        onToggleRecovered={() => {}}
+        points={[]}
+      />,
+    );
+
+    expect(alertMarkup).toContain('智能体协同状态');
+    expect(alertMarkup).toContain('气化单元智能体正在验证氧煤比分析路径');
+    expect(alertMarkup).toContain('工厂全流程 · 5 秒自动轮巡');
+    expect(alertMarkup).toContain('空气压缩智能体正在获取异常分析路径');
+    expect(alertMarkup).not.toContain('智能体未配置');
+
+    const fallbackMarkup = renderToStaticMarkup(
+      <RightAnalysisPanel
+        level="factory"
+        alertActive
+        activeWarning={warning}
+        activeWarningCount={1}
+        diagnosisWarning={warning}
+        agentRun={{ status: 'stopped', label: '智能体未配置', startedAt: 0, steps: [] }}
+        visibleAnalysisStep={4}
+        showRecoveredAnalysis={false}
+        onStartDiagnosis={() => {}}
+        onToggleRecovered={() => {}}
+        points={[]}
+      />,
+    );
+
+    expect(fallbackMarkup).toContain('智能体协同状态');
+    expect(fallbackMarkup).toContain('智能体未配置');
+  });
 });

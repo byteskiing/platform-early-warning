@@ -20,6 +20,7 @@ interface RightAnalysisPanelProps {
   recoveredWarnings?: WarningEventDto[];
   hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
+  agentStatusRun?: AgentRunDto;
   visibleAnalysisStep: number;
   showRecoveredAnalysis: boolean;
   onStartDiagnosis?: () => void;
@@ -132,6 +133,7 @@ export function RightAnalysisPanel({
   recoveredWarnings,
   hazardEventContext,
   agentRun,
+  agentStatusRun,
   visibleAnalysisStep,
   showRecoveredAnalysis,
   onStartDiagnosis,
@@ -219,7 +221,7 @@ export function RightAnalysisPanel({
             <em>实时协同轨迹</em>
           </div>
           <AgentStatusPanel
-            data={agentRun}
+            data={agentStatusRun ?? agentRun}
             maxSteps={4}
           />
         </div>

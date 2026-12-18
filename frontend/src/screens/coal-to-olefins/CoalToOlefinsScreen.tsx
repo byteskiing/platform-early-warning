@@ -41,6 +41,22 @@ const PLANT_PATROL_AGENTS = [
 ];
 const PATROL_INTERVAL_MS = 5000;
 
+function buildPatrolAgentRun(focusLevel: TwinFocusLevel, cycle: number, startedAt: number): AgentRunDto {
+  const [agents, scope] = focusLevel === 'factory'
+    ? [FACTORY_PATROL_AGENTS, '工厂全流程']
+    : [PLANT_PATROL_AGENTS, '气化装置'];
+  const indexed = agents.map((label, index) => ({ id: `patrol-${scope}-${index}`, label }));
+  const start = cycle % indexed.length;
+  const rotated = [...indexed.slice(start), ...indexed.slice(0, start)];
+  return {
+    label: rotated[0].label,
+    detail: `${scope} · ${PATROL_INTERVAL_MS / 1000} 秒自动轮巡`,
+    startedAt,
+    steps: rotated.slice(1, 5),
+    status: 'working',
+  };
+}
+
 export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
   screenId?: string;
   screenName?: string;
@@ -225,34 +241,34 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
 
   const agentPatrolStartedAt = useRef(Date.now());
   const [agentCycle, setAgentCycle] = useState(0);
+  // The collaboration-status panel stays on screen at factory level while a
+  // hazard is active, so the patrol rotation there must not stop with alertActive.
+  const patrolActive = focusLevel === 'factory' || (focusLevel === 'plant' && !alertActive);
   useEffect(() => {
-    if (alertActive || (focusLevel !== 'factory' && focusLevel !== 'plant')) return undefined;
+    if (!patrolActive) return undefined;
     const timer = window.setInterval(() => {
       setAgentCycle((cycle) => cycle + 1);
     }, PATROL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [alertActive, focusLevel]);
+  }, [patrolActive]);
 
   const agentRun = useMemo<AgentRunDto>(() => {
     if (!alertActive && (focusLevel === 'factory' || focusLevel === 'plant')) {
-      const [agents, scope] = focusLevel === 'factory'
-        ? [FACTORY_PATROL_AGENTS, '工厂全流程']
-        : [PLANT_PATROL_AGENTS, '气化装置'];
-      const indexed = agents.map((label, index) => ({ id: `patrol-${scope}-${index}`, label }));
-      const start = agentCycle % indexed.length;
-      const rotated = [...indexed.slice(start), ...indexed.slice(0, start)];
-      return {
-        label: rotated[0].label,
-        detail: `${scope} · ${PATROL_INTERVAL_MS / 1000} 秒自动轮巡`,
-        startedAt: agentPatrolStartedAt.current,
-        steps: rotated.slice(1, 5),
-        status: 'working',
-      };
+      return buildPatrolAgentRun(focusLevel, agentCycle, agentPatrolStartedAt.current);
     }
     return {
       status: 'stopped', label: '智能体未配置', startedAt: Date.now(), steps: [],
     };
   }, [agentCycle, alertActive, focusLevel]);
+
+  const agentStatusRun = useMemo<AgentRunDto>(() => {
+    if (patrolActive) {
+      return buildPatrolAgentRun(focusLevel, agentCycle, agentPatrolStartedAt.current);
+    }
+    return {
+      status: 'stopped', label: '智能体未配置', startedAt: Date.now(), steps: [],
+    };
+  }, [agentCycle, patrolActive, focusLevel]);
 
   const visibleAnalysisStep = alertActive || showRecoveredAnalysis ? DIAGNOSIS_STEP_COUNT : 0;
 
@@ -326,6 +342,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               recoveredWarnings={recoveredWarnings}
               hazardEventContext={screenId && version != null ? { screenId, version } : undefined}
               agentRun={agentRun}
+              agentStatusRun={agentStatusRun}
               visibleAnalysisStep={visibleAnalysisStep}
               showRecoveredAnalysis={showRecoveredAnalysis}
               onStartDiagnosis={handleStartDiagnosis}
