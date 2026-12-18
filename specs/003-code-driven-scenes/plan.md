@@ -30,7 +30,7 @@
 
 | 领域 | 交付内容 | 验收依据 |
 | --- | --- | --- |
-| 场景 | 一套模板包、20 个类型、22 个模型位置、21 个语义参数。类型号和屏内实例号独立，草稿和发布版本保存树及编号上限 | [场景目录](../../templates/coal-to-olefins.scenes.json)和[位置目录](../../templates/coal-to-olefins.positions.json) |
+| 场景 | 一套模板包、20 个类型、22 个模型位置、31 个语义参数。类型号和屏内实例号独立，草稿和发布版本保存树及编号上限 | [场景目录](../../templates/coal-to-olefins.scenes.json)和[位置目录](../../templates/coal-to-olefins.positions.json) |
 | 配置 | 实例树和独立计划维护、分批投用、草稿与生效版分别导表、绑定预览、质检和发布 | [工程师操作手册](quickstart.md)、[接口表](contracts/scene-runtime.md)、[配置闭环交互回归](../../frontend/tests/platform/configuration-flow.test.tsx)和[场景流程测试](../../backend/EarlyWarning.Tests/ScenePlanWorkflowTests.cs)；现场联合验收待执行 |
 | 读取 | 按资产、模板和参数批量解析，实例子树聚焦，历史前后复核，隐患按已绑定业务资产投影 | [场景流程测试](../../backend/EarlyWarning.Tests/ScenePlanWorkflowTests.cs)覆盖两套装置、四个单元、八台炉、同名点、移动和恢复 |
 | Equipment | 单点和批量共用来源校验。绑定保护、有效服务器、来源修订、权限和冲突检查 | [参数来源测试](../../../equipment/tests/Equipment.Api.Tests/ParameterCatalogSourceTests.cs)及[参数目录](../../../equipment/docs/parameter-catalog.md) |

@@ -6,7 +6,7 @@
 
 | 维护对象 | 代码与数据 | 规则 |
 | --- | --- | --- |
-| 可复用的声明 | [类型与需求](../../templates/coal-to-olefins.scenes.json)、[画面声明](../../templates/coal-to-olefins.json) | 20 类工艺对象，其中 16 类有参数。卡片只使用语义键。类型号和屏内短号独立 |
+| 可复用的声明 | [类型与需求](../../templates/coal-to-olefins.scenes.json)、[画面声明](../../templates/coal-to-olefins.json) | 20 类工艺对象，其中 15 类有参数。卡片只使用语义键。类型号和屏内短号独立 |
 | 画面位置 | [布局](../../templates/coal-to-olefins.positions.json)、[场景目录](../../backend/EarlyWarning.Application/SceneTypeCatalog.cs) | 10 个原有位置和 12 个补充位置。保留 3D 模型原有拾取键。业务配置按 `anchorKey` 选位 |
 | 实例与设备 | [现场清单](../../resource/0802-demo/installation.json)、[实例规划](../../backend/EarlyWarning.Application/ScenePlanning.cs) | 本机 0802 按清单选择实际业务资产、父实例、模板、采集范围和投用状态。每台设备有独立资产 |
 | 绑定与质检 | [点位解析](../../backend/EarlyWarning.Application/ScenePointResolver.cs)、[投用检查](../../backend/EarlyWarning.Application/BindingManagement.Scenes.cs)、[Equipment 来源校验](../../../equipment/backend/Equipment.Infrastructure/Services/ParameterCatalogService.Points.cs) | 对每个已投用实例展开必需点和选中的可选点，按设备计划另算覆盖率 |
@@ -14,14 +14,21 @@
 
 ## 参数清点
 
-21 个不同的业务参数在画面中使用 26 次。下表每类参数只列一次。同类多个设备按实例分别绑定。计量单位来自当前模板，工艺口径仍需现场确认。
+31 个不同的业务参数在画面中使用 34 次。下表每类参数只列一次。同类多个设备按实例分别绑定。计量单位来自当前模板，工艺口径仍需现场确认。
 
-| 类型 | 业务参数键 | 名称和单位 | 引用数 | 本机来源 |
+| 类型 | 业务参数键 | 名称和单位 | 引用数 | 0802 清单来源 |
 | --- | --- | --- | ---: | --- |
 | 1 全厂 | `FACTORY_TOTAL_LOAD` | 全厂综合负荷（%） | 2 | 演示样本 |
 | 1 全厂 | `FACTORY_HEALTH_INDEX` | 全厂健康指数（%） | 1 | 演示样本 |
+| 1 全厂 | `WITNESS_TOTAL` | 预警平台监控点数（个） | 1 | 清单外 |
 | 10 气化装置 | `PLANT_TOTAL_LOAD` | 装置负荷（%） | 1 | 待确认 |
 | 10 气化装置 | `PLANT_HEALTH_INDEX` | 装置健康指数（%） | 1 | 待确认 |
+| 10 气化装置 | `PLANT_GSF_STATE` | 装置运行状态（状态码） | 1 | 清单外 |
+| 10 气化装置 | `PLANT_GSF_GAS_T` | 有效气产量（Nm³/h） | 1 | 清单外 |
+| 10 气化装置 | `PLANT_GSF_OXG_T` | 氧气消耗量（Nm³/h） | 1 | 清单外 |
+| 10 气化装置 | `PLANT_GSF_SLY_T` | 煤浆处理量（m³/h） | 1 | 清单外 |
+| 10 气化装置 | `PLANT_GSF_CCVTR` | 碳转化率（%） | 1 | 清单外 |
+| 10 气化装置 | `RAW_COAL_CONSUMPTION` | 装置耗煤量（t/h） | 1 | 清单外 |
 | 20 磨煤单元 | `UNIT_COAL_HEALTH_INDEX` | 磨煤单元健康指数（%） | 1 | 待确认 |
 | 21 制浆单元 | `UNIT_SLURRY_HEALTH_INDEX` | 制浆单元健康指数（%） | 1 | 待确认 |
 | 22 气化单元 | `UNIT_GAS_HEALTH_INDEX` | 气化单元健康指数（%） | 1 | 待确认 |
@@ -31,16 +38,19 @@
 | 101 气化炉 | `GASIFIER_TEMP` | 气化炉温度（°C） | 3 | Tag 728 · TT701103_AI1 |
 | 101 气化炉 | `OXYGEN_COAL_RATIO` | 氧煤比（Nm³/m³） | 1 | Tag 876 · OX_COAL_R1 |
 | 101 气化炉 | `OXYGEN_COAL_RATIO_FORECAST` | 氧煤比预测（Nm³/m³） | 1 | 演示样本 |
-| 101 气化炉 | `CARBON_CONVERSION` | 碳转化率（%） | 2 | 演示样本 |
-| 102 合成气洗涤塔 | `SYNGAS_OUTPUT` | 有效气产量（Nm³/h） | 2 | Tag 614 · FT701115_AI1 |
+| 101 气化炉 | `CARBON_CONVERSION` | 碳转化率（%） | 1 | 演示样本 |
+| 101 气化炉 | `SLURRY_CONC` | 煤浆浓度（%） | 1 | 演示样本 |
+| 101 气化炉 | `GASIFIER_PRESSURE` | 气化炉压力（MPa） | 1 | 清单外 |
+| 101 气化炉 | `QUENCH_CHAMBER_LEVEL` | 激冷室液位（%） | 1 | 清单外 |
+| 101 气化炉 | `BURNER_COOLING_FLOW` | 烧嘴冷却水流量（m³/h） | 1 | 清单外 |
+| 102 合成气洗涤塔 | `SYNGAS_OUTPUT` | 有效气产量（Nm³/h） | 1 | Tag 614 · FT701115_AI1 |
 | 103 文丘里洗涤器 | `VENTURI_DP` | 文丘里压差（kPa） | 1 | 演示样本 |
-| 106 煤浆搅拌储槽 | `SLURRY_CONC` | 煤浆浓度（%） | 1 | 演示样本 |
 | 107 高压闪蒸罐 | `FLASH_HP_PRESSURE` | 高压闪蒸压力（MPa） | 1 | 演示样本 |
 | 109 灰水澄清浓缩槽 | `CLARIFIER_TURBIDITY` | 澄清槽浊度（mg/L） | 1 | 演示样本 |
 | 111 磨机 | `MILL_LOAD_CURRENT` | 球磨机电流（A） | 1 | 演示样本 |
 | 112 变换炉 | `SHIFT_BED_TEMP` | 变换炉床层温度（°C） | 1 | 演示样本 |
 
-[采集映射依据](../../resource/align-gasification-unit-points.sql#L57)列出 3 项。[历史演示数据](../../resource/seed-remaining-overview-points.sql#L18)列出 10 项常量。两份历史脚本只用于追溯，不能用来建站。其余 8 项留待确认。6 个单元健康指数分别归各自单元，统计口径未签认前不启用。氧煤比预测和碳转化率需要独立的计算来源，供浆关系、磨机类别、合成气计量边界和浊度单位应由工艺人员核实。演示值不能作为现场验收值。
+[采集映射依据](../../resource/align-gasification-unit-points.sql#L57)列出 3 项。[历史演示数据](../../resource/seed-remaining-overview-points.sql#L18)列出 10 项常量。两份历史脚本只用于追溯，不能用来建站。0802 清单另有 8 项待确认，当前模板还有 10 项未列入清单。原有 3 个采集点不足以发布当前实例计划，气化炉还需核实并绑定煤浆浓度、压力、激冷室液位和烧嘴冷却水流量。6 个单元健康指数分别归各自单元，统计口径未签认前不启用。氧煤比预测和碳转化率需要独立的计算来源，供浆关系、磨机类别、合成气计量边界和浊度单位应由工艺人员核实。演示值不能作为现场验收值。
 
 ## 设备与空间对象清点
 
