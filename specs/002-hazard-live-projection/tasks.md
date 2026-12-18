@@ -32,3 +32,4 @@
 - [x] T013 [US3] 在 useScreenWarnings 和驾驶舱验证手动回读、过期显示和权限失效，验证通知丢失后的恢复。
 
 - [x] T014 校验独立的 Early Warning 入口数量，覆盖 HTTP、Hub 协商和订阅复核（FR-004、V11）。
+- [x] T015 在 EarlyWarningLicenseTests.cs 验证临时 503、明确拒绝和原 15 秒快照截止对用户及订阅的影响（Core FR-049）。

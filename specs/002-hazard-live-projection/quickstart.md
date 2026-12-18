@@ -49,6 +49,8 @@
 
 ### 独立入口授权验证（T014）
 
+T015 在 Windows Debug 下通过 EarlyWarningLicenseTests 的授权策略与订阅检查。模拟网关返回 503，成功快照第 5 秒仍可用，第 15 秒停止用户访问和订阅。明确 403 立即拒绝。实际中心连接撤权时限仍按 V11 验收。
+
 Windows Debug 下，授权策略、API 主机及通知测试 24 项通过。缺项、仅有 Float 数量、数量为 0 或 2 和缓存失效均拒绝访问。LocalDB 测试验证用户接口、Hub 协商、健康检查及恢复。实际中心连接撤权时限仍按 V11 验收。
 
 后端全量通过 64/74。未修改的 Early Warning `e1340ca` 与平台 `f69be01cc` 在独立目录复现同样 10 项 CockpitDataTests 失败，涉及 `BURNER_COOLING_FLOW` 和卡片数量（预期 26，实际 34）。

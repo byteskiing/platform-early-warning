@@ -53,7 +53,7 @@ Float Assistant 向 RabbitMQ 发布 `HazardChangedV1`。消息使用独立的隐
 
 ### 连接与授权
 
-- 现场模式每 5 秒通过 `ServiceDiscovery:GatewayUrl` 获取 `GET /api/gateway/licensing/early-warning/entitlement`。拒绝、读取失败、达到授权期限或快照已满 15 秒时停止用户访问和发送。每 15 秒复核空闲订阅。恢复后重新按用户和资产范围授权。
+- 现场模式每 5 秒通过 `ServiceDiscovery:GatewayUrl` 获取 `GET /api/gateway/licensing/early-warning/entitlement`。网络中断、超时或 5xx 沿用最近成功快照，不延长有效期。明确拒绝、响应无效、达到授权期限或成功快照已满 15 秒时停止用户访问和发送。每 15 秒复核空闲订阅。恢复后重新按用户和资产范围授权。
 
 - 以 Float Assistant 已有 JWT 配置方式为参考。仅在专用 Hub 路径读取 WebSocket 所需的 `access_token` 查询参数，沿用签名、有效期和用户身份校验。协商请求支持常规认证头。经网关验证实际连接路径、令牌传递和 WebSocket 升级，日志不得记录令牌。
 - 服务端从当前用户、画面授权和生效版本计算可订阅范围。相同画面版本的连接可能看到不同资产，按各自订阅范围匹配变更，合并 200 毫秒内的通知，每个连接至多保留一次待刷新。替换或移除订阅时撤销原订阅的待刷新。

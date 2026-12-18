@@ -67,8 +67,14 @@ public sealed class EarlyWarningLicenseTests
         await state.RefreshAsync(ct);
         Assert.True(await Allowed(user));
         projection.Status = HttpStatusCode.ServiceUnavailable;
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await state.RefreshAsync(ct);
+        Assert.True(await Allowed(user));
+        Assert.True(subscriptions.HasModuleAccess);
+        clock.Advance(TimeSpan.FromSeconds(10));
         await state.RefreshAsync(ct);
         Assert.False(await Allowed(user));
+        Assert.False(subscriptions.HasModuleAccess);
     }
 
     private sealed class Clock : TimeProvider
