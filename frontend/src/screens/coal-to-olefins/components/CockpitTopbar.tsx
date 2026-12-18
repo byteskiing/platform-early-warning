@@ -1,4 +1,10 @@
-import { ArrowLeft, Bell, RefreshCw } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
+import {
+  PlatformNotificationTrigger,
+  type NotificationClientStore,
+  type NotificationDeliveryDto,
+} from '@designer-common/platform-notifications';
+import { earlyWarningNotificationStore } from '../../../providers/notificationStore';
 import { EarlyWarningBrand } from '../../../components/EarlyWarningBrand';
 
 interface CockpitTopbarProps {
@@ -10,6 +16,9 @@ interface CockpitTopbarProps {
   transportStatus: 'connected' | 'reconnecting' | 'disconnected';
   onBack: () => void;
   dataIssue?: string;
+  screenAssetIds?: readonly string[];
+  notificationStore?: NotificationClientStore;
+  onSelectNotification?: (item: NotificationDeliveryDto) => boolean | void | Promise<boolean | void>;
 }
 
 export function CockpitTopbar({
@@ -21,6 +30,9 @@ export function CockpitTopbar({
   transportStatus,
   onBack,
   dataIssue,
+  screenAssetIds,
+  notificationStore,
+  onSelectNotification,
 }: CockpitTopbarProps) {
   const warningLabel = activeWarningCount ? `当前隐患 ${activeWarningCount} 条` : '无当前隐患';
   const notice = warningIssue ? [activeWarningCount ? warningLabel : null, warningIssue].filter(Boolean).join(' · ') : warningLabel;
@@ -51,16 +63,16 @@ export function CockpitTopbar({
           <ArrowLeft size={16} />
         </button>
 
-        <button
-          type="button"
-          className="top-icon-btn"
-          disabled
-          aria-label={`通知，${notice}`}
-          title={notice}
-        >
-          <Bell size={16} />
-          {activeWarningCount > 0 && <i>{activeWarningCount}</i>}
-        </button>
+        <PlatformNotificationTrigger
+          targetModule="early-warning"
+          resourceIds={screenAssetIds}
+          variant="cockpit"
+          label="预警通知"
+          ariaLabel={`预警通知，${notice}`}
+          panelTitle="驾驶舱预警通知"
+          store={notificationStore ?? earlyWarningNotificationStore}
+          onSelectNotification={onSelectNotification}
+        />
 
         <div className="operator">
           <span>装置经理</span>

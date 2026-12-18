@@ -11,7 +11,7 @@ import { usePointHistory, useRuntimeReadings } from './runtimeReadings';
 const FACTORY_HEALTH_NORMAL_THRESHOLD = 95;
 
 const hazardStates: Record<WarningEventDto['status'], string> = {
-  active: '处理中', acknowledged: '已确认', recovered: '已恢复', inactive: '未触发', disabled: '停用',
+  active: '激活', acknowledged: '已确认', recovered: '已恢复', inactive: '未触发', disabled: '停用',
 };
 
 const unitMeasurements = {

@@ -40,6 +40,8 @@ export interface ScreenRuntimeState {
   bindingRevision?: string;
   modelScenes?: Readonly<Record<string, string>>;
   sceneNames?: Readonly<Record<string, string>>;
+  assetIds?: number[];
+  sceneKeyByAssetId?: Readonly<Record<number, string>>;
   cards: RuntimeCardView[];
   points: RuntimePointView[];
   issues: SourceIssueView[];

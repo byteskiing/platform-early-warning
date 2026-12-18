@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { AgentRunDto } from '../../contracts/data-source.contract';
 import type {
   GasificationUnitId,
@@ -11,12 +12,34 @@ import { useEarlyWarningStore } from '../../stores/earlyWarningStore';
 import { CenterTwinStage } from './components/CenterTwinStage';
 import { CockpitTopbar } from './components/CockpitTopbar';
 import { LeftOperationsPanel } from './components/LeftOperationsPanel';
+import { EQUIPMENT_PRESENTATION } from './points';
 import { GASIFICATION_UNITS } from './units';
 import { RightAnalysisPanel } from './components/RightAnalysisPanel';
-import { activeHazardsByUnit, gasificationHazardActive, projectModelWarnings, selectActiveWarning, unitHazard, unitOfWarning } from './hazardSelection';
+import { activeHazardsByUnit, gasificationHazardActive, projectModelWarnings, selectActiveWarning, topRecoveredHazards, unitHazard, unitOfWarning } from './hazardSelection';
 import './styles/cockpit.css';
 
 const DIAGNOSIS_STEP_COUNT = 4;
+
+const FACTORY_PATROL_AGENTS = [
+  '气化单元智能体正在验证氧煤比分析路径',
+  '空气压缩智能体正在获取异常分析路径',
+  '深冷分离智能体已进入工况诊断过程',
+  '原料气预处理智能体正在调取专家分析链路',
+  '酸性气体吸收智能体正在验证风险推演依据',
+  '硫磺回收智能体正在核验跨装置关联证据',
+  '甲醇合成智能体正在验证诊断推理依据',
+  'MTO反应智能体正在生成协同处置策略',
+  '乙烯分离智能体正在验证最终决策依据',
+];
+const PLANT_PATROL_AGENTS = [
+  '气化智能体已进入氧煤比异常诊断过程',
+  '磨煤智能体正在获取关联分析路径',
+  '制浆智能体正在调取工艺专家分析链路',
+  '闪蒸智能体正在验证风险推演依据',
+  '灰水智能体正在核验跨单元关联证据',
+  '变换智能体正在验证处置决策依据',
+];
+const PATROL_INTERVAL_MS = 5000;
 
 export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onBack }: {
   screenId?: string;
@@ -49,8 +72,13 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     if (dataset.drawCalls !== nextDrawCalls) dataset.drawCalls = nextDrawCalls;
   }, []);
 
+  const [searchParams] = useSearchParams();
   const [expandedRecordKey, setExpandedRecordKey] = useState<string | null>(null);
 
+  const screenAssetIds = useMemo(
+    () => (runtime?.runtime?.assetIds ?? []).map(String),
+    [runtime?.runtime?.assetIds],
+  );
   const keyPoints = useMemo(() => runtimePointRows(runtime?.runtime ?? null), [runtime?.runtime]);
   const version = runtime?.runtime?.activeVersion;
   const { warnings: sourceWarnings, issue: warningIssue, refresh, refreshing, updatedAt } = useScreenWarnings(screenId, version);
@@ -79,6 +107,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
   );
   const alertActive = activeWarning !== null;
   const diagnosisWarning = unitHazard(warnings, selectedUnit, selectedEquipCode);
+  const recoveredWarnings = useMemo(() => topRecoveredHazards(warnings), [warnings]);
   const recordKey = diagnosisWarning && `${screenId}/${version}/${diagnosisWarning.id}`;
   const showRecoveredAnalysis = recordKey !== null && expandedRecordKey === recordKey;
   useEffect(() => {
@@ -122,14 +151,108 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
     [setFocusLevel],
   );
 
+  const focusByAssetOrScene = useCallback(
+    (assetIdStr?: string | null, explicitSceneKey?: string | null): boolean => {
+      const numericAssetId = assetIdStr ? Number(assetIdStr) : Number.NaN;
+      const mappedScene = Number.isFinite(numericAssetId)
+        ? runtime?.runtime?.sceneKeyByAssetId?.[numericAssetId]
+        : undefined;
+      const sceneKey = mappedScene ?? explicitSceneKey ?? undefined;
+      if (!sceneKey) {
+        return false;
+      }
+
+      const modelByScene = models
+        ? Object.entries(models).find(([, scene]) => scene === sceneKey)?.[0]
+        : undefined;
+      const targetKey = modelByScene ?? sceneKey;
+
+      if (targetKey === 'factory') {
+        setSelectedUnit('gas');
+        setFocusLevel('plant');
+        setViewMode('3d');
+        setSelectedEquipCode(null);
+        return true;
+      }
+
+      const unitMatch = GASIFICATION_UNITS.find((u) => u.id === targetKey);
+      if (unitMatch) {
+        setSelectedUnit(unitMatch.id);
+        setFocusLevel('unit');
+        setViewMode('3d');
+        setSelectedEquipCode(null);
+        return true;
+      }
+
+      if (targetKey === 'gasification') {
+        setSelectedUnit('gas');
+        setFocusLevel('unit');
+        setViewMode('3d');
+        setSelectedEquipCode(null);
+        return true;
+      }
+
+      const equip = EQUIPMENT_PRESENTATION[targetKey];
+      if (equip) {
+        setSelectedUnit(equip.unitId);
+        setFocusLevel('unit');
+        setViewMode('3d');
+        setSelectedEquipCode(targetKey);
+        return true;
+      }
+
+      return Boolean(mappedScene);
+    },
+    [models, runtime?.runtime?.sceneKeyByAssetId, setFocusLevel, setSelectedEquipCode, setSelectedUnit, setViewMode],
+  );
+
+  const locateAssetId = searchParams.get('assetId');
+  const locateSceneKey = searchParams.get('sceneKey');
+  const appliedLocateRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!runtime?.runtime || (!locateAssetId && !locateSceneKey)) return;
+    const key = `${screenId ?? ''}:${locateAssetId ?? ''}:${locateSceneKey ?? ''}`;
+    if (appliedLocateRef.current === key) return;
+    if (focusByAssetOrScene(locateAssetId, locateSceneKey)) {
+      appliedLocateRef.current = key;
+    }
+  }, [focusByAssetOrScene, locateAssetId, locateSceneKey, runtime?.runtime, screenId]);
+
   const activeUnitMeta = useMemo(
     () => GASIFICATION_UNITS.find((u) => u.id === selectedUnit) ?? GASIFICATION_UNITS[2],
     [selectedUnit],
   );
 
-  const agentRun: AgentRunDto = {
-    status: 'stopped', label: '智能体未配置', startedAt: Date.now(), steps: [],
-  };
+  const agentPatrolStartedAt = useRef(Date.now());
+  const [agentCycle, setAgentCycle] = useState(0);
+  useEffect(() => {
+    if (alertActive || (focusLevel !== 'factory' && focusLevel !== 'plant')) return undefined;
+    const timer = window.setInterval(() => {
+      setAgentCycle((cycle) => cycle + 1);
+    }, PATROL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [alertActive, focusLevel]);
+
+  const agentRun = useMemo<AgentRunDto>(() => {
+    if (!alertActive && (focusLevel === 'factory' || focusLevel === 'plant')) {
+      const [agents, scope] = focusLevel === 'factory'
+        ? [FACTORY_PATROL_AGENTS, '工厂全流程']
+        : [PLANT_PATROL_AGENTS, '气化装置'];
+      const indexed = agents.map((label, index) => ({ id: `patrol-${scope}-${index}`, label }));
+      const start = agentCycle % indexed.length;
+      const rotated = [...indexed.slice(start), ...indexed.slice(0, start)];
+      return {
+        label: rotated[0].label,
+        detail: `${scope} · ${PATROL_INTERVAL_MS / 1000} 秒自动轮巡`,
+        startedAt: agentPatrolStartedAt.current,
+        steps: rotated.slice(1, 5),
+        status: 'working',
+      };
+    }
+    return {
+      status: 'stopped', label: '智能体未配置', startedAt: Date.now(), steps: [],
+    };
+  }, [agentCycle, alertActive, focusLevel]);
 
   const visibleAnalysisStep = alertActive || showRecoveredAnalysis ? DIAGNOSIS_STEP_COUNT : 0;
 
@@ -156,6 +279,8 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
           updatedAt={updatedAt}
           onBack={onBack}
           dataIssue={runtime?.error}
+          screenAssetIds={screenAssetIds}
+          onSelectNotification={(item) => focusByAssetOrScene(item.resourceId)}
         />
 
         <div className="workspace">
@@ -198,6 +323,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
               warningIssue={warningIssue}
               points={keyPoints}
               diagnosisWarning={diagnosisWarning}
+              recoveredWarnings={recoveredWarnings}
               hazardEventContext={screenId && version != null ? { screenId, version } : undefined}
               agentRun={agentRun}
               visibleAnalysisStep={visibleAnalysisStep}

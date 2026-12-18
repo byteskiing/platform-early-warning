@@ -102,6 +102,20 @@ function normalizeRuntime(
   config: RuntimeConfiguration,
   screen: Pick<ScreenSummaryDto, 'id' | 'name'>,
 ): ScreenRuntimeState {
+  const sceneKeyByAssetId: Record<number, string> = {};
+  for (const scene of config.scenes ?? []) {
+    if (typeof scene.assetId === 'number' && scene.assetId > 0 && scene.sceneKey) {
+      sceneKeyByAssetId[scene.assetId] = scene.sceneKey;
+    }
+  }
+  const boundAssetIds = Object.keys(sceneKeyByAssetId)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const rootAssetId = config.screen?.rootAssetId;
+  const assetIds = boundAssetIds.length > 0
+    ? boundAssetIds
+    : (typeof rootAssetId === 'number' && rootAssetId > 0 ? [rootAssetId] : []);
+
   return {
     screenId: screen.id,
     name: config.screen?.name ?? screen.name,
@@ -111,6 +125,8 @@ function normalizeRuntime(
     modelScenes: config.modelScenes ?? (config.instances != null ? {} : undefined),
     sceneNames: Object.fromEntries((config.instances ?? []).flatMap((scene) =>
       scene.sceneKey && scene.displayName ? [[scene.sceneKey, scene.displayName]] : [])),
+    assetIds,
+    sceneKeyByAssetId,
     cards: (config.cards ?? []).filter((card): card is RuntimeCardView => Boolean(
       card.id && card.region && card.kind && card.sceneKey && card.parameterKey,
     )),

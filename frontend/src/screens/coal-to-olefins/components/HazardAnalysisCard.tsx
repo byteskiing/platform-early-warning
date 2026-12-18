@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { WarningConsequenceDto, WarningEventDto } from '../../../contracts/data-source.contract';
+import { topRecoveredHazards } from '../hazardSelection';
 import { HazardEventRecords, type HazardEventContext } from './HazardEventRecords';
 
 export interface HazardAnalysisCardProps {
   alertActive: boolean;
   activeWarning: WarningEventDto | null;
+  recoveredWarnings?: WarningEventDto[];
   visibleStep: number;
   hazardEventContext?: HazardEventContext;
   warningIssue?: string;
@@ -60,6 +62,7 @@ function useLiveDurationSeconds(alertActive: boolean, lastTriggeredAt?: string |
 export function HazardAnalysisCard({
   alertActive,
   activeWarning,
+  recoveredWarnings = [],
   visibleStep,
   hazardEventContext,
   warningIssue,
@@ -74,7 +77,30 @@ export function HazardAnalysisCard({
   );
 
   if (!activeWarning) {
-    return <div className="ew-panel warning-head" role="status">{warningIssue ?? '暂无预警记录'}</div>;
+    const topRecovered = topRecoveredHazards(recoveredWarnings);
+    return (
+      <div className="ew-panel recovered-top-panel" role="region" aria-label="已恢复Top5">
+        <div className="recovered-top-head">
+          <span>已恢复Top5</span>
+          <small>最近 {topRecovered.length} 条</small>
+        </div>
+        <div className="factory-hazard-list">
+          {warningIssue && <p role="status">{warningIssue}</p>}
+          {!warningIssue && topRecovered.length === 0 && <p role="status">暂无已恢复记录</p>}
+          {topRecovered.map((hazard, index) => (
+            <div className="factory-hazard-row" key={hazard.id}>
+              <strong>{String(index + 1).padStart(2, '0')}</strong>
+              <span>
+                {hazard.severity && <i className={`risk-dot risk-${hazard.severity.toLowerCase()}`} />}
+                {hazard.title || '—'}
+              </span>
+              <em className="is-recovered">已恢复</em>
+              <time>{hazard.time}</time>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   const { causes: [cause], consequences, actions, title, code, unitName, time } = activeWarning;

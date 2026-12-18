@@ -8,9 +8,13 @@ import {
   LoginOutlined,
 } from '@mui/icons-material';
 import {
+  PlatformNotificationTrigger,
+} from '@designer-common/platform-notifications';
+import {
   PlatformThemeQuickMenu,
   PlatformUserMenu,
 } from '@designer-common/platform-components';
+import { earlyWarningNotificationStore } from '../providers/notificationStore';
 import {
   getPlatformSessionUser,
   signOutPlatformSession,
@@ -92,6 +96,22 @@ export function EarlyWarningHeaderActions({
           <HelpOutline fontSize="small" />
         </IconButton>
       ) : null}
+
+      <PlatformNotificationTrigger
+        targetModule="early-warning"
+        variant="header"
+        label="预警通知"
+        panelTitle="工艺预警通知"
+        store={earlyWarningNotificationStore}
+        onOpenAll={() => window.location.assign(`${getShellHomeUrl().replace(/\/$/, '')}/notifications`)}
+        onSelectNotification={(item) => {
+          if (item.actionUrl?.startsWith('/early-warning/')) {
+            navigate(item.actionUrl);
+            return true;
+          }
+          return false;
+        }}
+      />
 
       <PlatformThemeQuickMenu
         buttonSx={controlButtonSx}

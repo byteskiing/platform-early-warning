@@ -103,3 +103,14 @@ export function unitHazard(
     ?? records[0]
     ?? null;
 }
+
+/**
+ * Top N most recently recovered hazards across the cockpit, used at the unit
+ * level when no active or unit-specific hazard is selected.
+ */
+export function topRecoveredHazards(warnings: WarningEventDto[], limit = 5): WarningEventDto[] {
+  return warnings
+    .filter((warning) => warning.status === 'recovered')
+    .sort((a, b) => (Date.parse(b.lastTriggeredAt ?? '') || 0) - (Date.parse(a.lastTriggeredAt ?? '') || 0))
+    .slice(0, limit);
+}

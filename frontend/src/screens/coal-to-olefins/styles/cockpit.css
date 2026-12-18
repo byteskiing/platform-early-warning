@@ -2965,14 +2965,16 @@
   font-size: 11px;
 }
 
-.ew-cockpit-root .hazard-list-panel {
+.ew-cockpit-root .hazard-list-panel,
+.ew-cockpit-root .recovered-top-panel {
   flex: none;
   display: grid;
   gap: 8px;
   padding: 10px 12px;
 }
 
-.ew-cockpit-root .hazard-list-head {
+.ew-cockpit-root .hazard-list-head,
+.ew-cockpit-root .recovered-top-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2981,7 +2983,8 @@
   color: var(--ew-text);
 }
 
-.ew-cockpit-root .hazard-list-head small {
+.ew-cockpit-root .hazard-list-head small,
+.ew-cockpit-root .recovered-top-head small {
   color: var(--ew-muted);
   font-size: 11px;
   font-weight: 500;

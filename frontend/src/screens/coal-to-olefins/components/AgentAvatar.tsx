@@ -144,11 +144,12 @@ export function AgentStatusPanel({
   const elapsed = Math.max(0, now - data.startedAt);
   const steps = (data.steps ?? []).slice(-maxSteps);
   const latestStep = steps[steps.length - 1];
-  const currentLabel = latestStep?.label ?? (working ? '等待协同步骤更新' : data.label);
-  const currentDetail = latestStep
-    ? latestStep.durationMs !== undefined
-      ? `步骤耗时 ${formatElapsed(latestStep.durationMs)}`
-      : undefined
+  const showLatestStepAsCurrent = latestStep?.durationMs !== undefined;
+  const currentLabel = showLatestStepAsCurrent
+    ? latestStep.label
+    : (data.label || (working ? '等待协同步骤更新' : ''));
+  const currentDetail = showLatestStepAsCurrent
+    ? `步骤耗时 ${formatElapsed(latestStep.durationMs!)}`
     : data.detail;
 
   return (

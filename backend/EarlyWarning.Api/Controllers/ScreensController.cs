@@ -16,6 +16,11 @@ public sealed class ScreensController(ScreenService screens, CockpitQueries quer
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
     public Task<IReadOnlyList<ScreenSummary>> List(CancellationToken ct) => screens.ListAsync(ct);
 
+    [HttpGet("locate")]
+    [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Read)]
+    public Task<LocatedScreenAsset> Locate([FromQuery] int assetId, CancellationToken ct) =>
+        queries.LocateByAssetAsync(assetId, ct);
+
     [HttpGet("options/root-assets")]
     [RequirePermission(ScreenAccess.Application, ScreenAccess.Resource, AuthorizationActions.Write)]
     public Task<IReadOnlyList<AssetChoice>> RootAssets(CancellationToken ct) => screens.RootAssetOptionsAsync(ct);

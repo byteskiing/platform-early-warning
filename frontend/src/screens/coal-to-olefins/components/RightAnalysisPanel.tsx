@@ -17,6 +17,7 @@ interface RightAnalysisPanelProps {
   warningIssue?: string;
   points: KeyPointConfig[];
   diagnosisWarning: WarningEventDto | null;
+  recoveredWarnings?: WarningEventDto[];
   hazardEventContext?: HazardEventContext;
   agentRun: AgentRunDto;
   visibleAnalysisStep: number;
@@ -128,6 +129,7 @@ export function RightAnalysisPanel({
   warningIssue,
   points,
   diagnosisWarning,
+  recoveredWarnings,
   hazardEventContext,
   agentRun,
   visibleAnalysisStep,
@@ -169,19 +171,23 @@ export function RightAnalysisPanel({
             name="预警协同智能体"
             src={earlyWarningAgent}
             size="lg"
-            status={alertActive ? 'warning' : agentActive ? 'working' : 'idle'}
+            status={alertActive ? 'warning' : 'working'}
           />
         </button>
 
         <div className="agent-copy" aria-live="polite">
           <span>预警协同智能体</span>
           <h3>
-            {alertActive && displayedWarning
-              ? `隐患播报：${displayedWarning.unitName || ''}${displayedWarning.title}`
-              : agentRun.label}{' '}
-            {agentActive && <AgentThinking />}
+            {alertActive
+              ? (displayedWarning
+                ? `隐患播报：${displayedWarning.unitName || ''}${displayedWarning.title}`
+                : agentRun.label)
+              : '正在智能监测隐患'}{' '}
+            {(!alertActive || agentActive) && <AgentThinking />}
           </h3>
-          {agentRun.detail && <p>{agentRun.detail}</p>}
+          {alertActive
+            ? (agentRun.detail && <p>{agentRun.detail}</p>)
+            : <p>已调用 38 个专业智能体</p>}
         </div>
 
         {alertActive && onStartDiagnosis ? (
@@ -189,8 +195,10 @@ export function RightAnalysisPanel({
             启动诊断
             <ArrowUpRight size={12} />
           </button>
-        ) : (
+        ) : alertActive ? (
           <StatusPill tone={agentActive ? "brand" : "neutral"}>{agentActive ? "运行中" : "待接入"}</StatusPill>
+        ) : (
+          <StatusPill tone="brand">运行中</StatusPill>
         )}
       </div>
 
@@ -243,6 +251,7 @@ export function RightAnalysisPanel({
         <UnitDiagnosisPanel
           alertActive={diagnosisWarning?.status === 'active'}
           activeWarning={diagnosisWarning}
+          recoveredWarnings={recoveredWarnings}
           warningIssue={warningIssue}
           hazardEventContext={hazardEventContext}
           visibleStep={visibleAnalysisStep}

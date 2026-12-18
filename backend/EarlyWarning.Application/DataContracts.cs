@@ -116,3 +116,6 @@ public sealed record EquipmentBatchPreview(Guid? BatchId, int? TemplateId, strin
 public sealed record EquipmentBatch(Guid BatchId, int? TemplateId, string Status,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? SourceContext, Guid? RestoresBatchId,
     int CreatedBy, int? AppliedBy, DateTimeOffset? AppliedAt, IReadOnlyList<EquipmentBatchRow> Rows);
+
+/// <summary>Result of resolving an equipment asset to an accessible published cockpit screen and scene.</summary>
+public sealed record LocatedScreenAsset(Guid ScreenId, string ScreenName, string? SceneKey, int AssetId);

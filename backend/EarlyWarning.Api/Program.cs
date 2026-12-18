@@ -106,6 +106,12 @@ AddSource("FloatAssistant", TimeSpan.FromSeconds(4))
     .AddTypedClient<IHazardSource, FloatAssistantHazardClient>();
 AddSource("OpcGateway", TimeSpan.FromSeconds(12))
     .UsePlatformServiceAuthentication();
+if (!string.IsNullOrWhiteSpace(builder.Configuration[$"Upstreams:{NotificationRouteRegistrationWorker.ClientName}"]))
+{
+    AddSource(NotificationRouteRegistrationWorker.ClientName, TimeSpan.FromSeconds(5))
+        .UsePlatformServiceAuthentication();
+    builder.Services.AddHostedService<NotificationRouteRegistrationWorker>();
+}
 
 var app = builder.Build();
 if (await OpenApiDocumentExporter.TryExportAsync(args, app))

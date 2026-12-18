@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WarningEventDto } from '../../src/contracts/data-source.contract';
-import { AgentAvatar } from '../../src/screens/coal-to-olefins/components/AgentAvatar';
+import { AgentAvatar, AgentStatusPanel } from '../../src/screens/coal-to-olefins/components/AgentAvatar';
 import { computeMonitoringDuration, FactoryRiskPanel, SYSTEM_LAUNCH_AT_MS, UnitDiagnosisPanel } from '../../src/screens/coal-to-olefins/components/PlantAndUnitPanels';
 import { RightAnalysisPanel } from '../../src/screens/coal-to-olefins/components/RightAnalysisPanel';
 import { StageConsoleOverlay } from '../../src/screens/coal-to-olefins/components/StageConsoleOverlay';
@@ -290,6 +290,9 @@ describe('single-cause diagnosis', () => {
 
       expect(idleMarkup).toContain('工艺混合模型');
       expect(idleMarkup).not.toContain('hazard-list-panel');
+      expect(idleMarkup).toContain('正在智能监测隐患');
+      expect(idleMarkup).toContain('已调用 38 个专业智能体');
+      expect(idleMarkup).toContain('运行中');
 
       const secondWarning: WarningEventDto = {
         ...warning,
@@ -323,6 +326,36 @@ describe('single-cause diagnosis', () => {
       expect(multiMarkup).toContain(secondWarning.title);
       expect(multiMarkup).not.toContain('工艺混合模型');
       expect(multiMarkup).not.toContain('工艺预警');
+      expect(multiMarkup).toContain(`隐患播报：${warning.unitName}${warning.title}`);
+      expect(multiMarkup).toContain('待接入');
+      expect(multiMarkup).not.toContain('正在智能监测隐患');
+      expect(multiMarkup).not.toContain('已调用 38 个专业智能体');
     },
   );
+
+  it('renders patrol steps and scope detail in AgentStatusPanel when no active hazard is present', () => {
+    const markup = renderToStaticMarkup(
+      <AgentStatusPanel
+        data={{
+          status: 'working',
+          label: '气化单元智能体正在验证氧煤比分析路径',
+          detail: '工厂全流程 · 5 秒自动轮巡',
+          startedAt: Date.now(),
+          steps: [
+            { id: 'p-1', label: '空气压缩智能体正在获取异常分析路径' },
+            { id: 'p-2', label: '深冷分离智能体已进入工况诊断过程' },
+            { id: 'p-3', label: '原料气预处理智能体正在调取专家分析链路' },
+            { id: 'p-4', label: '酸性气体吸收智能体正在验证风险推演依据' },
+          ],
+        }}
+        maxSteps={4}
+      />,
+    );
+
+    expect(markup).toContain('气化单元智能体正在验证氧煤比分析路径');
+    expect(markup).toContain('工厂全流程 · 5 秒自动轮巡');
+    expect(markup).toContain('空气压缩智能体正在获取异常分析路径');
+    expect(markup).toContain('酸性气体吸收智能体正在验证风险推演依据');
+    expect(markup).toContain('协同中');
+  });
 });

@@ -117,6 +117,55 @@ public sealed class CockpitQueries(
         return HazardProjection.SceneAssets(template, published, assets, sceneKey);
     }
 
+    /// <summary>
+    /// Finds an accessible published screen that owns <paramref name="assetId"/> directly
+    /// in its scene bindings, or as a descendant within an authorized cockpit scope.
+    /// </summary>
+    public async Task<LocatedScreenAsset> LocateByAssetAsync(int assetId, CancellationToken ct)
+    {
+        if (assetId <= 0)
+            throw EarlyWarningException.Invalid("assetId must be a positive integer.");
+
+        var readableScreens = await screens.ListAsync(ct);
+        if (readableScreens.Count == 0)
+            throw EarlyWarningException.Missing($"No accessible Early Warning screen contains asset {assetId}.");
+
+        var allAssets = await equipmentCatalog.GetAssetsAsync(ct);
+        LocatedScreenAsset? fallback = null;
+
+        foreach (var screen in readableScreens.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Id))
+        {
+            if (screen.ActiveVersion is not int version)
+                continue;
+
+            PublishedBindings published;
+            try
+            {
+                published = await screens.RequirePublishedAsync(screen, version, ct);
+            }
+            catch (EarlyWarningException)
+            {
+                continue;
+            }
+
+            var catalog = new AssetCatalog(screen.RootAssetId, allAssets);
+            var sceneAssets = HazardProjection.SceneAssets(template, published, catalog, selectedSceneKey: null);
+            if (sceneAssets.TryGetValue(assetId, out var directSceneKey))
+                return new LocatedScreenAsset(screen.Id, screen.Name, directSceneKey, assetId);
+
+            if (fallback is null && catalog.Contains(assetId))
+            {
+                var ancestorScene = sceneAssets.FirstOrDefault(pair => catalog.IsWithin(assetId, pair.Key));
+                if (!string.IsNullOrEmpty(ancestorScene.Value))
+                    fallback = new LocatedScreenAsset(screen.Id, screen.Name, ancestorScene.Value, assetId);
+                else if (catalog.IsWithin(assetId, screen.RootAssetId))
+                    fallback = new LocatedScreenAsset(screen.Id, screen.Name, null, assetId);
+            }
+        }
+
+        return fallback ?? throw EarlyWarningException.Missing($"No accessible published Early Warning screen contains asset {assetId}.");
+    }
+
     public async Task<HazardStatusResult> HazardsAsync(Guid id, int? version, string? sceneKey, CancellationToken ct)
     {
         var screen = (await screens.RequireAsync(id, edit: false, ct)).Screen;

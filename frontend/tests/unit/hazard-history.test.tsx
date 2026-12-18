@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WarningEventDto } from '@/contracts/data-source.contract';
 import { UnitDiagnosisPanel } from '@/screens/coal-to-olefins/components/PlantAndUnitPanels';
 import { Process2DMap } from '@/screens/coal-to-olefins/components/Process2DMap';
-import { activeHazardsByUnit, unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
+import { activeHazardsByUnit, topRecoveredHazards, unitHazard } from '@/screens/coal-to-olefins/hazardSelection';
 import { ScreensClient, SwaggerException } from '@/providers/generated/early-warning-api-client';
 import { compositeDataProvider } from '@/providers/compositeDataProvider';
 import { screenWarningsQuery, useScreenWarnings } from '@/providers/useScreenWarnings';
@@ -202,5 +202,44 @@ describe('Real hazard analysis record', () => {
     } finally {
       read.mockRestore();
     }
+  });
+
+  it('renders 已恢复Top5 with the five most recent recovered records when no unit hazard is selected', () => {
+    const recovered = Array.from({ length: 6 }, (_, idx) => ({
+      ...warning,
+      id: `rec-${idx + 1}`,
+      title: `已恢复隐患-${idx + 1}`,
+      status: 'recovered' as const,
+      time: `10:0${idx}`,
+      lastTriggeredAt: `2026-12-18T10:0${idx}:00+08:00`,
+    }));
+    const active = {
+      ...warning,
+      id: 'act-1',
+      title: '激活隐患',
+      status: 'active' as const,
+      lastTriggeredAt: '2026-12-18T11:00:00+08:00',
+    };
+
+    const top5 = topRecoveredHazards([active, ...recovered]);
+    expect(top5.map((item) => item.id)).toEqual(['rec-6', 'rec-5', 'rec-4', 'rec-3', 'rec-2']);
+
+    const markup = renderToStaticMarkup(
+      <UnitDiagnosisPanel
+        alertActive={false}
+        activeWarning={null}
+        recoveredWarnings={[active, ...recovered]}
+        visibleStep={0}
+        showRecovered={false}
+        onToggleRecovered={() => undefined}
+      />,
+    );
+    expect(markup).toContain('已恢复Top5');
+    expect(markup).toContain('最近 5 条');
+    expect(markup).toContain('已恢复隐患-6');
+    expect(markup).toContain('已恢复隐患-2');
+    expect(markup).not.toContain('已恢复隐患-1');
+    expect(markup).not.toContain('激活隐患');
+    expect(markup).not.toContain('暂无预警记录');
   });
 });

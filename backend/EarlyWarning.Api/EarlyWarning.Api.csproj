@@ -14,6 +14,7 @@
     <ProjectReference Include="../../../core/Platform.Core.Authorization/Platform.Core.Authorization.csproj" />
     <ProjectReference Include="../../../core/Platform.Core.Licensing/Platform.Core.Licensing.csproj" />
     <ProjectReference Include="../../../core/messaging/Platform.Messaging/Platform.Messaging.csproj" />
+    <ProjectReference Include="../../../core/Platform.Notification.Contracts/Platform.Notification.Contracts.csproj" />
     <ProjectReference Include="../../../core/shared-events/Platform.Shared.Events.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
