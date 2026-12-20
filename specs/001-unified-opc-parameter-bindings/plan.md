@@ -12,7 +12,7 @@
 
 | 方面 | 约定 |
 | --- | --- |
-| 现有技术 | .NET 10、EF Core 与 SQL Server、ClosedXML、React TypeScript、React Query、Zustand、SignalR、Rsbuild 及 NSwag。保留原 3D 控制器和页面布局。 |
+| 现有技术 | .NET 11、EF Core 与 SQL Server、ClosedXML、React TypeScript、React Query、Zustand、SignalR、Rsbuild 及 NSwag。保留原 3D 控制器和页面布局。 |
 | Early Warning | 管理模板、场景、显示设置、运行投影、配置入口及工作簿。配置入口使用共享工作区布局，原大屏使用自己的布局。 |
 | Equipment | 管理可读 Tag、参数目录、真实绑定和批次回执。复用已存在的资产作用域检查和版本戳。 |
 | 平台发布 | 由平台根仓库处理服务目录、打包和 IIS 环境。现有 OPC Gateway 实时和历史接口供本模块消费。 |
