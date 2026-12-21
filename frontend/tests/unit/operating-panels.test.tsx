@@ -332,3 +332,110 @@ describe('Factory overview panel', () => {
     expect(html).toContain('最近 7 条');
   });
 });
+
+describe('Gasification oxygen/coal ratio comparison trend', () => {
+  function historyPayload(tagId: number, pairs: Array<[number, number]>) {
+    return {
+      resolvedSource: 'Timescale',
+      resolvedProvider: 'Timescale',
+      requestedStartUtc: '2026-12-21T00:00:00Z',
+      requestedEndUtc: '2026-12-21T02:00:00Z',
+      series: [{
+        tagId,
+        points: pairs.map(([timestampUnixMs, value]) => ({ timestampUnixMs, value, statusCode: 0, isGood: true })),
+        coverage: { pointCount: pairs.length, isComplete: true, source: 'Timescale' },
+      }],
+    };
+  }
+
+  it('draws live and forecast in the shared 405-425 domain aligned by time', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const runtime: ScreenRuntimeState = {
+      screenId: 'site-screen', name: '气化装置', activeVersion: 12, templateRevision: 'template',
+      cards: [
+        { id: 'gasifier-oxygen-coal-ratio', region: 'unit-parameters', kind: 'number', fractionDigits: 2, sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO' },
+        { id: 'gasifier-oxygen-coal-ratio-forecast', region: 'unit-parameters', kind: 'number', fractionDigits: 1, sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO_FORECAST' },
+      ],
+      points: [
+        { sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO', label: '氧煤比', unit: 'Nm³/m³', tagId: 876, serverId: 5, bindingStatus: 'bound', referenceRevision: 'live-rev' },
+        { sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO_FORECAST', label: '氧煤比预测', unit: 'Nm³/m³', tagId: 1049, serverId: 5, bindingStatus: 'bound', referenceRevision: 'forecast-rev' },
+      ],
+      issues: [],
+    };
+    client.setQueryData(
+      ['early-warning-history', 'site-screen', 'S0019', 'OXYGEN_COAL_RATIO', 876, 'live-rev', '2h'],
+      historyPayload(876, [[0, 412], [1_000, 413]]),
+    );
+    client.setQueryData(
+      ['early-warning-history', 'site-screen', 'S0019', 'OXYGEN_COAL_RATIO_FORECAST', 1049, 'forecast-rev', '2h'],
+      historyPayload(1049, [[0, 420], [2_000, 420]]),
+    );
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(runtime);
+    try {
+      const markup = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LeftOperationsPanel level="unit" unitTitle="气化单元总览" selectedUnit="gas" onSelectUnit={() => undefined}
+            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(runtime)} />
+        </QueryClientProvider>,
+      );
+      expect(markup).toContain('class="trend-line" d="M0 24.8 C25 24.8 25 23.2 50 23.2"');
+      expect(markup).toContain('class="trend-line trend-compare" d="M0 12 C50 12 50 12 100 12"');
+    } finally {
+      store.setRuntimeConfig(null);
+      client.clear();
+    }
+  });
+
+  it('extends the live trend with a pushed live reading inside the fixed domain', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    const runtime: ScreenRuntimeState = {
+      screenId: 'site-screen', name: '气化装置', activeVersion: 12, templateRevision: 'template',
+      cards: [
+        { id: 'gasifier-oxygen-coal-ratio', region: 'unit-parameters', kind: 'number', fractionDigits: 2, sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO' },
+        { id: 'gasifier-oxygen-coal-ratio-forecast', region: 'unit-parameters', kind: 'number', fractionDigits: 1, sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO_FORECAST' },
+      ],
+      points: [
+        { sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO', label: '氧煤比', unit: 'Nm³/m³', tagId: 876, serverId: 5, bindingStatus: 'bound', referenceRevision: 'live-rev' },
+        { sceneKey: 'S0019', parameterKey: 'OXYGEN_COAL_RATIO_FORECAST', label: '氧煤比预测', unit: 'Nm³/m³', tagId: 1049, serverId: 5, bindingStatus: 'bound', referenceRevision: 'forecast-rev' },
+      ],
+      issues: [],
+    };
+    const base = 1_700_000_000_000;
+    client.setQueryData(
+      ['early-warning-history', 'site-screen', 'S0019', 'OXYGEN_COAL_RATIO', 876, 'live-rev', '2h'],
+      historyPayload(876, [[base, 412], [base + 1_000, 412]]),
+    );
+    client.setQueryData(
+      ['early-warning-history', 'site-screen', 'S0019', 'OXYGEN_COAL_RATIO_FORECAST', 1049, 'forecast-rev', '2h'],
+      historyPayload(1049, [[base, 420], [base + 1_000, 420]]),
+    );
+    const store = useEarlyWarningStore.getState();
+    store.setRuntimeConfig(runtime);
+    const timestamp = new Date(base + 2_000).toISOString();
+    store.applyOpcBatch({
+      tags: [
+        {
+          tagId: 876, address: 'OX_COAL_R1', value: 414, telemetrySequence: 2, quality: 'Good', statusCode: 0,
+          sourceTimestamp: timestamp, serverTimestamp: timestamp, assetId: 285,
+          source: { gatewayInstanceId: 'test', serverId: 5, address: 'OX_COAL_R1', generation: 1 },
+        },
+      ],
+      connectionStates: [{ serverId: 5, serverName: 'DVINST', isConnected: true, timestamp }],
+      receivedAt: base + 2_000,
+    });
+    try {
+      const markup = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <LeftOperationsPanel level="unit" unitTitle="气化单元总览" selectedUnit="gas" onSelectUnit={() => undefined}
+            activeByUnit={new Map()} warnings={[]} points={runtimePointRows(runtime)} />
+        </QueryClientProvider>,
+      );
+      expect(markup).toContain('class="trend-line" d="M0 24.8 C25 24.8 25 24.8 50 24.8 C75 24.8 75 21.6 100 21.6"');
+      expect(markup).toContain('class="trend-line trend-compare" d="M0 12 C25 12 25 12 50 12"');
+    } finally {
+      store.setRuntimeConfig(null);
+      client.clear();
+    }
+  });
+});

@@ -2,6 +2,11 @@ import { useId, type ReactNode } from 'react';
 
 type Point = [number, number];
 
+/** A reading with its source time, so separate series share one time axis. */
+export type TrendSample = { timestampMs: number; value: number };
+
+type TrendSeries = readonly number[] | readonly TrendSample[];
+
 function smoothPath(points: Point[]): string {
   return points.reduce((d, [x, y], i) => {
     if (i === 0) return `M${x} ${y}`;
@@ -15,38 +20,78 @@ const VIEW_W = 100;
 const VIEW_H = 40;
 const PAD_Y = 4;
 
+function isTimedSeries(series: TrendSeries): series is readonly TrendSample[] {
+  return series.length > 0 && typeof series[0] === 'object';
+}
+
+function readSeries(series: TrendSeries): { values: number[]; times?: number[] } {
+  if (!isTimedSeries(series)) return { values: [...series] };
+  return {
+    values: series.map((sample) => sample.value),
+    times: series.map((sample) => sample.timestampMs),
+  };
+}
+
+function trendPoints(
+  values: number[],
+  times: number[] | undefined,
+  timeRange: [number, number] | undefined,
+  y: (value: number) => number,
+): Point[] {
+  if (times && timeRange) {
+    const span = timeRange[1] - timeRange[0] || 1;
+    return values.map((value, index) => [((times[index] - timeRange[0]) / span) * VIEW_W, y(value)]);
+  }
+  return values.map((value, index) => [(index / (values.length - 1)) * VIEW_W, y(value)]);
+}
+
 export function TrendChart({
   data,
   compare,
   target,
+  domain,
   grid = false,
   showPoints = false,
   className = '',
 }: {
-  data: number[];
+  data: TrendSeries;
   /** Optional second series drawn dashed on the same scale, e.g. the forecast line. */
-  compare?: number[];
+  compare?: TrendSeries;
+  /** Fixed [min, max] value range shared by every series; otherwise the range fits the data. */
+  domain?: readonly [number, number];
   target?: number;
   grid?: boolean;
   showPoints?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/:/g, '');
-  const safeData = data.length >= 2 ? data : [data[0] ?? 0, data[0] ?? 0];
-  const safeCompare = compare && compare.length >= 2 ? compare : undefined;
+  const rawData = readSeries(data);
+  const rawCompare = compare ? readSeries(compare) : undefined;
+  const safeData = rawData.values.length >= 2
+    ? rawData.values
+    : [rawData.values[0] ?? 0, rawData.values[0] ?? 0];
+  const dataTimes = rawData.values.length >= 2 ? rawData.times : undefined;
+  const safeCompare = rawCompare && rawCompare.values.length >= 2 ? rawCompare.values : undefined;
+  const compareTimes = safeCompare ? rawCompare?.times : undefined;
   const values = [...safeData, ...(safeCompare ?? []), ...(target === undefined ? [] : [target])];
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const span = hi - lo || 1;
-  const low = lo - span * 0.12;
-  const high = hi + span * 0.12;
-  const y = (v: number) => VIEW_H - PAD_Y - ((v - low) / (high - low)) * (VIEW_H - PAD_Y * 2);
-  const points: Point[] = safeData.map((v, i) => [(i / (safeData.length - 1)) * VIEW_W, y(v)]);
+  const fixed = domain && domain[1] > domain[0] ? domain : undefined;
+  const low = fixed ? fixed[0] : lo - span * 0.12;
+  const high = fixed ? fixed[1] : hi + span * 0.12;
+  const scale = high - low || 1;
+  const y = (value: number) => {
+    const bounded = Math.min(high, Math.max(low, value));
+    return VIEW_H - PAD_Y - ((bounded - low) / scale) * (VIEW_H - PAD_Y * 2);
+  };
+  const allTimes = [...(dataTimes ?? []), ...(compareTimes ?? [])];
+  const timeRange: [number, number] | undefined = allTimes.length > 0
+    ? [Math.min(...allTimes), Math.max(...allTimes)]
+    : undefined;
+  const points = trendPoints(safeData, dataTimes, timeRange, y);
   const line = smoothPath(points);
-  const comparePoints: Point[] | undefined = safeCompare?.map((v, i) => [
-    (i / (safeCompare.length - 1)) * VIEW_W,
-    y(v),
-  ]);
+  const comparePoints = safeCompare ? trendPoints(safeCompare, compareTimes, timeRange, y) : undefined;
   const compareLine = comparePoints ? smoothPath(comparePoints) : '';
   const lastY = points[points.length - 1]?.[1] ?? VIEW_H / 2;
 

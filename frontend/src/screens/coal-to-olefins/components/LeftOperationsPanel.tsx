@@ -28,6 +28,9 @@ type UnitRow = {
   band?: string; bandLeft?: string; bandWidth?: string; dotLeft?: string;
 };
 
+/** Shared Y range for the gasification oxygen/coal ratio live and forecast trend. */
+export const OXYGEN_COAL_RATIO_TREND_DOMAIN: readonly [number, number] = [405, 425];
+
 /** Band rows of the gasification unit overview; band text mirrors the mapped workbook limits. */
 const unitBandRows: readonly UnitRow[] = [
   { cardId: 'gasifier-temperature', title: '气化炉温度', band: '正常 ·980-1,080', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
@@ -143,8 +146,9 @@ export function LeftOperationsPanel({
   const deviation = primary.value !== null && forecast.value !== null
     ? `${forecast.value >= primary.value ? '↗' : '↘'}${Math.abs(forecast.value - primary.value).toFixed(1)}`
     : '—';
-  const liveTrend = primaryHistory.values.length > 1;
-  const forecastTrend = forecastHistory.values.length > 1;
+  const liveTrend = primaryHistory.samples.length > 1;
+  const forecastTrend = forecastHistory.samples.length > 1;
+  const trendDomain = gasification ? OXYGEN_COAL_RATIO_TREND_DOMAIN : undefined;
   const trendStatus = primaryPoint || !forecastPoint ? primaryHistory.status : forecastHistory.status;
   return (
     <section className="ew-shell process-dashboard unit-process-dashboard">
@@ -183,12 +187,18 @@ export function LeftOperationsPanel({
             <div className="process-primary-chart">
               {liveTrend
                 ? <TrendChart
-                    data={primaryHistory.values}
-                    compare={forecastTrend ? forecastHistory.values : undefined}
+                    data={primaryHistory.samples}
+                    compare={forecastTrend ? forecastHistory.samples : undefined}
+                    domain={trendDomain}
                     grid
                     className={gasification ? 'text-success' : 'text-brand'}
                   />
-                : <TrendChart data={forecastHistory.values} grid className="trend-compare-only text-brand" />}
+                : <TrendChart
+                    data={forecastHistory.samples}
+                    domain={trendDomain}
+                    grid
+                    className="trend-compare-only text-brand"
+                  />}
             </div>
           )
           : <p role="status" className="process-primary-chart-status">{trendStatus}</p>}
