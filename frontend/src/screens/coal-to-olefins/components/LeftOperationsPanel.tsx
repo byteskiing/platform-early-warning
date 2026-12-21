@@ -33,7 +33,7 @@ export const OXYGEN_COAL_RATIO_TREND_DOMAIN: readonly [number, number] = [405, 4
 
 /** Band rows of the gasification unit overview; band text mirrors the mapped workbook limits. */
 const unitBandRows: readonly UnitRow[] = [
-  { cardId: 'gasifier-temperature', title: '气化炉温度', band: '正常 ·980-1,080', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
+  { cardId: 'gasifier-temperature', title: '气化炉温度', band: '正常 ·1,250-1,400', bandLeft: '18%', bandWidth: '64%', dotLeft: '56%' },
   { cardId: 'slurry-concentration', title: '煤浆浓度', band: '参考 59.8-61.5%', bandLeft: '38%', bandWidth: '26%', dotLeft: '40%' },
   { cardId: 'gasifier-carbon-conversion', title: '碳转化率', band: '目标 ≥ 98.0%', bandLeft: '52%', bandWidth: '40%', dotLeft: '74%' },
   { cardId: 'scrubber-syngas-output', title: '有效气产量', band: '参考 222,680-254,845', bandLeft: '30%', bandWidth: '44%', dotLeft: '52%' },
