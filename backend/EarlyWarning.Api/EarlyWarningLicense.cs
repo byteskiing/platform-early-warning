@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Platform.Core.Authorization;
-using Platform.Core.Licensing;
+using Platform.Core.Licensing.Client;
 
 namespace EarlyWarning.Api;
 

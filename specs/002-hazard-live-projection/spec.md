@@ -53,3 +53,5 @@ Float Assistant 拥有隐患定义、状态判定、历史和应急预案执行�
 - Float Assistant 提供资产范围读取和提交后的一次性变更提示。操作员执行消息独立投递。
 - 待验收部分是隔离环境的真实链路联调与时延记录，见 [验收手册](quickstart.md)。与现场约定可接受的展示延迟前，本规格以通知触发、回读结果和实测记录验收。
 - 旧的 `early-warning.opc-event` 队列已无消费者，broker 清理由平台确认后执行。
+
+按 [Core FR-056](../../../core/specs/012-offline-module-licensing/spec.md#fr-056-模块授权消费边界)，Early Warning API 仅消费网关的本模块权益，发布时不携带中心授权库及其原生组件。FR-004 的访问和订阅限制保持不变。

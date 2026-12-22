@@ -65,3 +65,5 @@ Windows Debug 下，授权策略、API 主机及通知测试 24 项通过。缺�
 | Float Assistant 定向测试 | API 52 项、引擎 4 项通过。冻结时钟，确认失败行尚在退避时另一资产的新行可发布。需专用 RabbitMQ 的投递顺序用例跳过 1 项。 |
 
 待执行：隔离环境中真实 RabbitMQ、YARP 与 WebSocket 的联调用例，以及提交到界面的时延记录。
+
+2026-12-22，Windows x64。T016 对应的 EarlyWarning.Tests Release 76 项通过，覆盖入口权益、临时错误和订阅复核。win-x64 发布目录的授权组件仅包含 Platform.Core.Licensing.Client.dll。见 [Core AC-38 验证](../../../core/specs/012-offline-module-licensing/validation.md)。未执行真实消息链路联调。

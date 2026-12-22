@@ -8,6 +8,8 @@ Float Assistant 在校验资产、隐患启用状态、点位质量和事件顺�
 
 ## 目标架构
 
+FR-004 使用 Platform.Core.Licensing.Client 读取独立权益，保留服务认证、HTTP 策略及订阅复核。按 Core FR-056 检查 API 发布目录。
+
 ```mermaid
 flowchart LR
     OPC["OPC Gateway"] -->|设备事件经 RabbitMQ| FA["Float Assistant"]

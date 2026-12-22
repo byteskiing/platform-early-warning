@@ -20,7 +20,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Platform.Core.Authorization;
-using Platform.Core.Licensing;
+using Platform.Core.Licensing.Client;
 using Xunit;
 
 namespace EarlyWarning.Tests;

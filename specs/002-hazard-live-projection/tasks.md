@@ -33,3 +33,5 @@
 
 - [x] T014 校验独立的 Early Warning 入口数量，覆盖 HTTP、Hub 协商和订阅复核（FR-004、V11）。
 - [x] T015 在 EarlyWarningLicenseTests.cs 验证临时 503、明确拒绝和原 15 秒快照截止对用户及订阅的影响（Core FR-049）。
+
+- [x] T016 在 EarlyWarning.Api.csproj 切换授权客户端，验证 EarlyWarningLicenseTests.cs、订阅复核与发布依赖（FR-004）。

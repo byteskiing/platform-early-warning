@@ -12,7 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../EarlyWarning.Infrastructure/EarlyWarning.Infrastructure.csproj" />
     <ProjectReference Include="../../../core/Platform.Core.Authorization/Platform.Core.Authorization.csproj" />
-    <ProjectReference Include="../../../core/Platform.Core.Licensing/Platform.Core.Licensing.csproj" />
+    <ProjectReference Include="../../../core/Platform.Core.Licensing.Client/Platform.Core.Licensing.Client.csproj" />
     <ProjectReference Include="../../../core/messaging/Platform.Messaging/Platform.Messaging.csproj" />
     <ProjectReference Include="../../../core/Platform.Notification.Contracts/Platform.Notification.Contracts.csproj" />
     <ProjectReference Include="../../../core/shared-events/Platform.Shared.Events.csproj" />

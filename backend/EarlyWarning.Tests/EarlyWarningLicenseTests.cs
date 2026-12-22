@@ -5,7 +5,7 @@ using EarlyWarning.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Platform.Core.Licensing;
+using Platform.Core.Licensing.Client;
 using Xunit;
 
 namespace EarlyWarning.Tests;
