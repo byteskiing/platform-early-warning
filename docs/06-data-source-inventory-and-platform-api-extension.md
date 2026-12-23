@@ -20,7 +20,7 @@
 
 ## 实时 OPC 与历史
 
-1. 前端按 `sceneKey` 和 `parameterKey` 查找卡片对应的点，将已绑定的 Tag ID 去重，通过 `/hubs/opc` 调用 `SubscribeToTags`。驾驶舱、Tag 列表或单点修订变化时重建订阅，[数据提供器](../frontend/src/providers/compositeDataProvider.ts)丢弃过期会话的回调。SignalR 重连成功后重新订阅。
+1. 前端按 `sceneKey` 和 `parameterKey` 查找卡片对应的点，将已绑定的 Tag ID 去重，通过 `/hubs/opc` 调用 `SubscribeToTags`。驾驶舱、Tag 列表或单点修订变化时重建订阅，[数据提供器](../frontend/src/providers/compositeDataProvider.ts)丢弃过期会话的回调。SignalR 重连成功后重新订阅。网关在访问令牌到期时关闭连接，浏览器随即重连，秒级瞬断属常态：链路中断后先保留上次读数并即时在顶栏显示重连状态，超过宽限期 `TRANSPORT_FAULT_GRACE_MS`（15 秒）仍未恢复才按 `链路已断开` 展示。
 2. [实时提供器](../frontend/src/providers/realOpcProvider.ts)接收 `OnTagValuesSnapshot`、`OnTagValueChanged` 和 `OnTagValuesBatch`，按 Tag 合并，每 500 毫秒提交变化。来自同一网关进程的读数按 `generation` 和 `telemetrySequence` 比较，迟到的旧快照不能覆盖新读数。
 3. `OnConnectionStateChanged` 报告断线时立即提交。[Store](../frontend/src/stores/earlyWarningStore.ts)按服务器隔离离线点，恢复后等待新读数。来源服务器不匹配、`quality` 非 `Good` 或 32 位 `statusCode` 与 `0xC0000000` 按位与后非零，均只影响对应点。单点异常时，同一服务器上的健康点继续更新。服务器断线时，其他服务器和三维操作不受影响。
 4. 现场趋势提交 `version`、`sceneKey`、`parameterKey`、`referenceRevision`、`from`、`to`，`sourcePreference` 默认 `LivePreferred`，也可用 `ArchiveOnly`。[历史查询](../backend/EarlyWarning.Application/CockpitQueries.cs)在读取前后核对权限、版本、Tag、服务器和地址。换绑导致版本冲突时返回 `409`，须刷新运行配置。[趋势组件](../frontend/src/screens/coal-to-olefins/components/runtimeReadings.ts)按单点修订隔离缓存，只保留质量合格的有限数值，优先判断 `isGood`，缺省时检查折叠状态码的 `0xC000` 位。

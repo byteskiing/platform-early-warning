@@ -68,6 +68,14 @@ function hazardClockTime(triggeredAt: string): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/**
+ * The OPC hub closes each connection when its access token expires and the
+ * browser reconnects at once, so a drop of a second or two is routine rather
+ * than a fault. Keep the last readings through such drops and flag them only
+ * when the outage outlasts this window.
+ */
+export const TRANSPORT_FAULT_GRACE_MS = 15_000;
+
 export class CompositeDataProvider {
   private activeStopFn: (() => Promise<void>) | null = null;
   private streamTransition: Promise<void> = Promise.resolve();
@@ -78,6 +86,11 @@ export class CompositeDataProvider {
   async startOpcStream(assetIds: number[], tagIds: number[], signal?: AbortSignal): Promise<() => Promise<void>> {
     const generation = ++this.streamGeneration;
     const isCurrent = () => generation === this.streamGeneration && !signal?.aborted;
+    let faultTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearFaultTimer = () => {
+      clearTimeout(faultTimer);
+      faultTimer = undefined;
+    };
     // A replaced or cancelled handshake must close before the next screen opens a hub.
     const start = this.streamTransition.then(async () => {
       const previousStop = this.activeStopFn;
@@ -91,7 +104,14 @@ export class CompositeDataProvider {
         if (!isCurrent()) return;
         reportedStatus = true;
         const state = useEarlyWarningStore.getState();
-        if (status !== 'connected') state.invalidateOpcSource();
+        if (status !== 'connected') {
+          faultTimer ??= setTimeout(() => {
+            faultTimer = undefined;
+            if (isCurrent()) useEarlyWarningStore.getState().invalidateOpcSource();
+          }, TRANSPORT_FAULT_GRACE_MS);
+        } else {
+          clearFaultTimer();
+        }
         state.setTransportStatus(status);
       }, signal);
       if (!isCurrent()) {
@@ -106,6 +126,7 @@ export class CompositeDataProvider {
     return async () => {
       if (generation !== this.streamGeneration) return;
       this.streamGeneration += 1;
+      clearFaultTimer();
       const stop = this.activeStopFn;
       this.activeStopFn = null;
       useEarlyWarningStore.getState().setTransportStatus('disconnected');

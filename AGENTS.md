@@ -15,7 +15,7 @@
 ## 数据源与 OPC
 
 - 驾驶舱按平台 API 返回的生效配置订阅点位，未绑定或异常时显示实际状态。参见 [数据源与后端调用](docs/06-data-source-inventory-and-platform-api-extension.md)。
-- OPC 故障期间保持 3D 交互。实时更新按点合并，断线状态立即提交。
+- OPC 故障期间保持 3D 交互。实时更新按点合并，断线状态立即提交；浏览器链路瞬断除外——宽限期内保留上次读数，超时才按断线展示。宽限期见 [compositeDataProvider](frontend/src/providers/compositeDataProvider.ts) 的 `TRANSPORT_FAULT_GRACE_MS`。
 
 ## 隐患投影与实时通知
 

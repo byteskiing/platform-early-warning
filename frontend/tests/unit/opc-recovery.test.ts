@@ -1,6 +1,7 @@
 import { focusManager } from '@tanstack/react-query';
 import { HubConnectionState } from '@microsoft/signalr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRANSPORT_FAULT_GRACE_MS } from '@/providers/compositeDataProvider';
 import { CONFIG_REFRESH_INTERVAL_MS, subscribeScreenPoints } from '@/providers/screenRuntime';
 import { requirePlatformAccessToken } from '@/providers/platformSession';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
@@ -73,6 +74,52 @@ describe('site OPC subscription recovery', () => {
     expect(useEarlyWarningStore.getState().transportStatus).toBe('connected');
     await vi.advanceTimersByTimeAsync(CONFIG_REFRESH_INTERVAL_MS);
     expect(build).toHaveBeenCalledTimes(3);
+  });
+
+  async function openStream(hub: ReturnType<typeof createHub>, tagId: number) {
+    build.mockReturnValue(hub);
+    dispose = subscribeScreenPoints([tagId]);
+    await vi.advanceTimersByTimeAsync(0);
+    hub.on.mock.calls.find(([name]) => name === 'OnTagValueChanged')![1]({ tagId, value: 41, quality: 'Good', statusCode: 0 });
+  }
+
+  // Delivers one good reading and drops the hub; the reading must still be live.
+  async function dropWithReading(hub: ReturnType<typeof createHub>, tagId: number) {
+    await openStream(hub, tagId);
+    hub.onreconnecting.mock.calls[0][0]();
+    expect(useEarlyWarningStore.getState().resolveTagHealth(tagId)).toMatchObject({ isHealthy: true, tag: { value: 41 } });
+  }
+
+  it('keeps the last reading when the hub reconnects inside the fault grace period', async () => {
+    const hub = createHub();
+    await dropWithReading(hub, 17);
+    expect(useEarlyWarningStore.getState().transportStatus).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(TRANSPORT_FAULT_GRACE_MS - 1);
+    await hub.onreconnected.mock.calls[0][0]();
+    expect(hub.invoke).toHaveBeenCalledWith('SubscribeToTags', [17]);
+    await vi.advanceTimersByTimeAsync(TRANSPORT_FAULT_GRACE_MS);
+    expect(useEarlyWarningStore.getState().resolveTagHealth(17)).toMatchObject({ isHealthy: true, tag: { value: 41 } });
+    expect(useEarlyWarningStore.getState().transportStatus).toBe('connected');
+  });
+
+  it('flags the held readings once the outage outlasts the fault grace period', async () => {
+    const hub = createHub();
+    await dropWithReading(hub, 17);
+    await vi.advanceTimersByTimeAsync(TRANSPORT_FAULT_GRACE_MS - 1);
+    expect(useEarlyWarningStore.getState().resolveTagHealth(17).isHealthy).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(useEarlyWarningStore.getState().resolveTagHealth(17)).toMatchObject({ isHealthy: false, reason: '链路已断开' });
+  });
+
+  it('leaves the readings alone when a replaced stream had its fault grace pending', async () => {
+    const old = createHub();
+    await openStream(old, 17);
+    old.onreconnecting.mock.calls[0][0]();
+    dispose();
+    await openStream(createHub(), 23);
+    await vi.advanceTimersByTimeAsync(TRANSPORT_FAULT_GRACE_MS);
+    expect(useEarlyWarningStore.getState().tagsById[17].sourceInvalidated).toBeUndefined();
+    expect(useEarlyWarningStore.getState().resolveTagHealth(23)).toMatchObject({ isHealthy: true });
   });
 
   it('cancels a stalled handshake on rebinding and ignores delayed callbacks from the old screen', async () => {
