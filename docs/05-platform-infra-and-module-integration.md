@@ -6,7 +6,7 @@ IIS 目标 `early-warning-frontend` 同时发布 MF2 清单和独立单页应用
 | --- | --- |
 | `/early-warning` | [驾驶舱目录](../frontend/src/workspace/ScreenListPage.tsx)，`q` 保存搜索词，`view=list` 切换到列表 |
 | `/early-warning?screen=<screenId>` | [驾驶舱数据配置](../frontend/src/workspace/OpcBindingsPage.tsx)，`tab=scenes` 打开场景实例，`scope` 选择草稿或生效版，`batch` 定位点位批次 |
-| `/early-warning?view=hazards` | Shell 提供的 Float Assistant 隐患台账，编辑权限按 Float Assistant |
+| `/early-warning?view=hazards` | 工艺预警直接通过 MF2 加载 Float Assistant 的 `./HazardWorkspace`，共用台账、详情和读写权限。新增使用 `mode=new`，编辑使用 `mode=edit&hazardId=…`，返回保留筛选与分页。Shell 只提供平台路由和会话。 |
 | `/early-warning/screens/:screenId` | [全屏驾驶舱](../frontend/src/pages/ScreenViewerPage.tsx)，`list` 保存返回目录时的查询条件 |
 | `/early-warning/auth/callback`、`/early-warning/auth/silent-renew`、`/early-warning/signed-out` | 独立应用的交互登录、静默续期与登出回跳页 |
 

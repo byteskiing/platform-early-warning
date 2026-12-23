@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
+import { FLOAT_ASSISTANT_REMOTE } from '@designer-common/federation/floatAssistantRemote';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box,
@@ -49,11 +50,14 @@ const ScreenBindingsView = lazy(() =>
   import('./OpcBindingsPage').then((m) => ({ default: m.ScreenBindings })),
 );
 
-export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPanel }: {
+const HazardWorkspace = lazy(async () => {
+  const { createMf2RemoteLoader } = await import('@designer-common/federation/mf2RuntimeLoader');
+  return createMf2RemoteLoader().loadRemoteComponentModule<ComponentType>(FLOAT_ASSISTANT_REMOTE, './HazardWorkspace');
+});
+
+export default function ScreenListPage({ request, standaloneBaseUrl }: {
   request?: typeof fetch;
   standaloneBaseUrl?: string;
-  /** Shell-hosted hazard ledger panel (Float Assistant `./HazardsLedger`). */
-  hazardsPanel?: ComponentType;
 }) {
   const navigate = useNavigate();
   const localScreens = useEarlyWarningStore((state) => state.screens);
@@ -66,7 +70,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') ?? '';
   const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
-  const hazardsView = searchParams.get('view') === 'hazards';
+  const hazardsView = Boolean(request) && searchParams.get('view') === 'hazards';
   const settingsScreenId = searchParams.get(SETTINGS_PARAM) ?? '';
 
   function updateListParam(key: 'q' | 'view', value: string) {
@@ -78,6 +82,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
 
   const [createOpen, setCreateOpen] = useState(false);
   useEffect(() => {
+    if (hazardsView) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
@@ -103,7 +108,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [loadAttempt, request]);
+  }, [hazardsView, loadAttempt, request]);
 
   const connectPlatformSession = () => {
     setConnecting(true);
@@ -140,10 +145,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
   const showingGrid = !loadError && filteredScreens.length > 0 && viewMode === 'grid';
   const showingList = !loadError && filteredScreens.length > 0 && viewMode === 'list';
 
-  // The shell-hosted ledger replaces the cockpit directory body;
-  // standalone openings keep the directory when no panel is supplied.
-  if (hazardsView && hazardsPanel) {
-    const HostedHazardsPanel = hazardsPanel;
+  if (hazardsView) {
     return (
       <Suspense
         fallback={
@@ -152,7 +154,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl, hazardsPane
           </div>
         }
       >
-        <HostedHazardsPanel />
+        <HazardWorkspace />
       </Suspense>
     );
   }
