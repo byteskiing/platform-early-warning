@@ -69,10 +69,8 @@ function hazardClockTime(triggeredAt: string): string {
 }
 
 /**
- * The OPC hub closes each connection when its access token expires and the
- * browser reconnects at once, so a drop of a second or two is routine rather
- * than a fault. Keep the last readings through such drops and flag them only
- * when the outage outlasts this window.
+ * Keep the last readings through brief transport outages, including when
+ * renewal cannot replace the hub before its access token expires.
  */
 export const TRANSPORT_FAULT_GRACE_MS = 15_000;
 

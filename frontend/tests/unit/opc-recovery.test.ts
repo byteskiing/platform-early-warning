@@ -6,6 +6,17 @@ import { CONFIG_REFRESH_INTERVAL_MS, subscribeScreenPoints } from '@/providers/s
 import { requirePlatformAccessToken } from '@/providers/platformSession';
 import { useEarlyWarningStore } from '@/stores/earlyWarningStore';
 
+let notify: (user: { accessToken: string } | null) => void;
+const unsubscribe = vi.fn();
+vi.mock('@/providers/platformSession', async (original) => ({
+  ...await original<typeof import('@/providers/platformSession')>(),
+  getCachedPlatformAccessToken: () => 'initial',
+  subscribePlatformSession: (listener: typeof notify) => {
+    notify = listener;
+    return unsubscribe;
+  },
+}));
+
 const build = vi.hoisted(() => vi.fn());
 vi.mock('@microsoft/signalr', async (importOriginal) => ({
   ...await importOriginal<typeof import('@microsoft/signalr')>(),
@@ -37,6 +48,7 @@ describe('site OPC subscription recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     build.mockReset();
+    unsubscribe.mockClear();
     focusManager.setFocused(true);
     useEarlyWarningStore.getState().setTransportStatus('disconnected');
   });
@@ -82,6 +94,78 @@ describe('site OPC subscription recovery', () => {
     await vi.advanceTimersByTimeAsync(0);
     hub.on.mock.calls.find(([name]) => name === 'OnTagValueChanged')![1]({ tagId, value: 41, quality: 'Good', statusCode: 0 });
   }
+
+  function emit(hub: ReturnType<typeof createHub>, event: string, data: unknown) {
+    hub.on.mock.calls.find(([name]) => name === event)![1](data);
+  }
+
+  it('keeps publishing the old stream until the renewed subscription completes and ignores retired callbacks', async () => {
+    const old = createHub();
+    const next = createHub();
+    const subscription = Promise.withResolvers<undefined>();
+    next.invoke.mockReturnValue(subscription.promise);
+    await openStream(old, 17);
+    build.mockReturnValue(next);
+    notify({ accessToken: 'initial' });
+    notify({ accessToken: 'renewed' });
+    notify({ accessToken: 'renewed' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(build).toHaveBeenCalledTimes(2);
+    expect(next.invoke).toHaveBeenCalledWith('SubscribeToTags', [17]);
+    emit(next, 'OnTagValuesSnapshot', { values: [] });
+    emit(next, 'OnTagValuesSnapshot', { values: [{ tagId: 17, value: 43 }] });
+    emit(old, 'OnTagValueChanged', { tagId: 17, value: 42 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(old.stop).not.toHaveBeenCalled();
+    expect(useEarlyWarningStore.getState().tagsById[17].value).toBe(42);
+    subscription.resolve(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(old.stop).toHaveBeenCalledOnce();
+    expect(useEarlyWarningStore.getState().tagsById[17].value).toBe(43);
+    emit(old, 'OnTagValueChanged', { tagId: 17, value: 0 });
+    old.onclose.mock.calls[0][0]();
+    await vi.advanceTimersByTimeAsync(TRANSPORT_FAULT_GRACE_MS);
+    expect(useEarlyWarningStore.getState().transportStatus).toBe('connected');
+    expect(useEarlyWarningStore.getState().tagsById[17].value).toBe(43);
+  });
+
+  it.each(['failure', 'timeout', 'missing snapshot'])('keeps the original stream on renewal %s', async mode => {
+    const old = createHub();
+    const next = createHub();
+    await openStream(old, 17);
+    build.mockReturnValue(next);
+    if (mode === 'failure') next.invoke.mockRejectedValue(new Error('unavailable'));
+    else if (mode === 'timeout') next.invoke.mockReturnValue(new Promise(() => {}));
+    notify({ accessToken: 'renewed' });
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(next.stop).toHaveBeenCalledOnce();
+    expect(old.stop).not.toHaveBeenCalled();
+    expect(useEarlyWarningStore.getState().transportStatus).toBe('connected');
+    expect(useEarlyWarningStore.getState().resolveTagHealth(17).isHealthy).toBe(true);
+  });
+
+  it('retires superseded handshakes and closes both streams on session loss', async () => {
+    const old = createHub();
+    const first = createHub();
+    const second = createHub();
+    const pending = Promise.withResolvers<undefined>();
+    first.invoke.mockReturnValue(pending.promise);
+    second.invoke.mockReturnValue(pending.promise);
+    await openStream(old, 17);
+    build.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    notify({ accessToken: 'first' });
+    await vi.advanceTimersByTimeAsync(0);
+    notify({ accessToken: 'second' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first.stop).toHaveBeenCalledOnce();
+    notify(null);
+    pending.resolve(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(old.stop).toHaveBeenCalledOnce();
+    expect(second.stop).toHaveBeenCalledOnce();
+    expect(useEarlyWarningStore.getState().transportStatus).toBe('disconnected');
+  });
 
   // Delivers one good reading and drops the hub; the reading must still be live.
   async function dropWithReading(hub: ReturnType<typeof createHub>, tagId: number) {

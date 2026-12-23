@@ -2,7 +2,6 @@ import {
   HubConnectionBuilder,
   HubConnectionState,
   LogLevel,
-  type HubConnection,
 } from '@microsoft/signalr';
 import type {
   IDataSourceProvider,
@@ -11,7 +10,7 @@ import type {
   OpcTelemetrySnapshotDto,
   TagValueDto,
 } from '@/contracts/data-source.contract';
-import { requirePlatformAccessToken } from './platformSession';
+import { getCachedPlatformAccessToken, requirePlatformAccessToken, subscribePlatformSession } from './platformSession';
 import { isOlderObservation } from './opcObservation';
 import { getGatewayUrl } from './runtimeConfig';
 
@@ -24,10 +23,17 @@ export class DoubleBufferedOpcDispatcher {
   constructor(
     private readonly onFlush: (batch: OpcBatchUpdate) => void,
     private readonly intervalMs = 500,
+    private paused = false,
   ) {}
 
+  resume(): void {
+    this.paused = false;
+    this.start();
+    this.flush();
+  }
+
   start(): void {
-    if (this.disposed || this.timer !== null) return;
+    if (this.paused || this.disposed || this.timer !== null) return;
     this.timer = setInterval(() => {
       this.flush();
     }, this.intervalMs);
@@ -62,7 +68,7 @@ export class DoubleBufferedOpcDispatcher {
   }
 
   flush(): boolean {
-    if (this.disposed) return false;
+    if (this.paused || this.disposed) return false;
     if (this.writeTags.size === 0 && this.writeServers.size === 0) {
       return false;
     }
@@ -118,92 +124,149 @@ async function subscribeOpc(
   signal?: AbortSignal,
 ): Promise<() => Promise<void>> {
   signal?.throwIfAborted();
-  const dispatcher = new DoubleBufferedOpcDispatcher(onBatch, 500);
   let stopped = false;
+  let unsubscribe: (() => void) | undefined;
+  let shutdown: Promise<void> | undefined;
+  type Stream = ReturnType<typeof createStream>;
+  let candidate: Stream | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
 
-  const connection: HubConnection = new HubConnectionBuilder()
-    .withUrl(getGatewayUrl() + '/hubs/opc', { accessTokenFactory: requirePlatformAccessToken })
-    .withAutomaticReconnect()
-    .configureLogging(LogLevel.Warning)
-    .build();
+  function createStream(paused: boolean) {
+    const dispatcher = new DoubleBufferedOpcDispatcher(onBatch, 500, paused);
+    const connection = new HubConnectionBuilder()
+      .withUrl(getGatewayUrl() + '/hubs/opc', { accessTokenFactory: requirePlatformAccessToken })
+      .withAutomaticReconnect()
+      .configureLogging(LogLevel.Warning)
+      .build();
 
-  const applySubscriptions = async () => {
-    if (stopped || connection.state !== HubConnectionState.Connected) return;
-    if (assetIds.length > 0) {
-      await connection.invoke('SubscribeToAssets', assetIds);
-    }
-    if (tagIds.length > 0) {
-      await connection.invoke('SubscribeToTags', tagIds);
-    }
-  };
-
-  connection.on('OnTagValuesSnapshot', (snapshot: OpcTelemetrySnapshotDto) => {
-    dispatcher.pushSnapshot(snapshot);
-  });
-
-  connection.on('OnTagValueChanged', (value: TagValueDto) => {
-    dispatcher.pushValue(value);
-  });
-
-  connection.on('OnTagValuesBatch', (values: TagValueDto[]) => {
-    dispatcher.pushBatch(values);
-  });
-
-  connection.on('OnConnectionStateChanged', (state: OpcConnectionStateDto) => {
-    dispatcher.pushConnectionState(state);
-    if (!state.isConnected) {
+    let snapshotCount = 0;
+    const subscribe = async () => {
+      // OpcHub awaits SendSnapshotAsync before completing each invocation.
+      // The empty greeting sent on connect alone cannot establish readiness.
+      const before = snapshotCount;
+      if (assetIds.length) await connection.invoke('SubscribeToAssets', assetIds);
+      if (tagIds.length) await connection.invoke('SubscribeToTags', tagIds);
+      const expected = Number(assetIds.length > 0) + Number(tagIds.length > 0);
+      if (candidate === stream && snapshotCount - before < expected) throw new Error('未收到 OPC 订阅快照');
+    };
+    const stream = {
+      dispatcher,
+      async start() {
+        await connection.start();
+        if (stopped || (active !== stream && candidate !== stream)) return;
+        await subscribe();
+        if (connection.state !== HubConnectionState.Connected) throw new Error('OPC 订阅连接已中断');
+      },
+      close() {
+        dispatcher.dispose();
+        return connection.stop().catch(() => undefined);
+      },
+    };
+    const isActive = () => !stopped && active === stream;
+    connection.on('OnTagValuesSnapshot', (snapshot: OpcTelemetrySnapshotDto) => {
+      dispatcher.pushSnapshot(snapshot);
+      snapshotCount++;
+    });
+    connection.on('OnTagValueChanged', (value: TagValueDto) => dispatcher.pushValue(value));
+    connection.on('OnTagValuesBatch', (values: TagValueDto[]) => dispatcher.pushBatch(values));
+    connection.on('OnConnectionStateChanged', (state: OpcConnectionStateDto) => {
+      dispatcher.pushConnectionState(state);
+      if (!state.isConnected) dispatcher.flush();
+    });
+    connection.onreconnecting((err) => {
+      if (candidate === stream) return void discardCandidate();
+      if (!isActive()) return;
       dispatcher.flush();
-    }
-  });
-
-  connection.onreconnecting((err) => {
-    dispatcher.flush();
-    onTransportStatus?.('reconnecting', err?.message);
-  });
-
-  connection.onreconnected(async () => {
-    try {
-      await applySubscriptions();
-      if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      onTransportStatus?.('disconnected', msg);
-      await stop();
-    }
-  });
-
-  connection.onclose((err) => {
-    if (!stopped) {
+      onTransportStatus?.('reconnecting', err?.message);
+    });
+    connection.onreconnected(async () => {
+      if (!isActive()) return;
+      try {
+        await subscribe();
+        if (isActive() && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
+      } catch (err) {
+        if (!isActive()) return;
+        onTransportStatus?.('disconnected', err instanceof Error ? err.message : String(err));
+        await stop();
+      }
+    });
+    connection.onclose((err) => {
+      if (candidate === stream) return void discardCandidate();
+      if (!isActive()) return;
       dispatcher.flush();
       onTransportStatus?.('disconnected', err?.message);
-    }
-  });
+    });
+    return stream;
+  }
 
-  let shutdown: Promise<void> | undefined;
-  const stop = () => {
+  let active = createStream(false);
+
+  function discardCandidate() {
+    clearTimeout(deadline);
+    const pending = candidate;
+    candidate = undefined;
+    return pending?.close();
+  }
+
+  async function rotate() {
+    void discardCandidate();
+    const next = createStream(true);
+    candidate = next;
+    deadline = setTimeout(() => void discardCandidate(), 15_000);
+    try {
+      await next.start();
+    } catch {
+      // Leave the live stream and its normal SignalR recovery in charge.
+      if (candidate === next) await discardCandidate();
+      return;
+    }
+    if (stopped || candidate !== next) return;
+    clearTimeout(deadline);
+    candidate = undefined;
+    const previous = active;
+    active = next;
+    previous.dispatcher.flush();
+    next.dispatcher.resume();
+    onTransportStatus?.('connected');
+    await previous.close();
+  }
+
+  function stop() {
+    if (shutdown) return shutdown;
     stopped = true;
-    dispatcher.dispose();
-    return shutdown ??= connection.stop().catch(() => undefined);
-  };
+    unsubscribe?.();
+    signal?.removeEventListener('abort', abort);
+    shutdown = Promise.all([discardCandidate(), active.close()]).then(() => undefined);
+    return shutdown;
+  }
   const abort = () => { void stop(); };
   signal?.addEventListener('abort', abort, { once: true });
-  dispatcher.start();
-
+  let token = getCachedPlatformAccessToken();
   try {
-    await connection.start();
+    await active.start();
     signal?.throwIfAborted();
-    await applySubscriptions();
-    if (!stopped && connection.state === HubConnectionState.Connected) onTransportStatus?.('connected');
+    if (!stopped) {
+      onTransportStatus?.('connected');
+      const checkRenewal = (next: string | null) => {
+        if (stopped || next === token) return;
+        const renewed = token && next;
+        token = next;
+        if (renewed) void rotate();
+        else if (!next) {
+          onTransportStatus?.('disconnected');
+          void stop();
+        }
+      };
+      unsubscribe = subscribePlatformSession(user => checkRenewal(user?.accessToken ?? null));
+      checkRenewal(getCachedPlatformAccessToken());
+    }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    onTransportStatus?.('disconnected', msg);
-    signal?.removeEventListener('abort', abort);
+    onTransportStatus?.('disconnected', err instanceof Error ? err.message : String(err));
     await stop();
     throw err;
   }
 
   return async () => {
-    signal?.removeEventListener('abort', abort);
     await stop();
     onTransportStatus?.('disconnected');
   };
