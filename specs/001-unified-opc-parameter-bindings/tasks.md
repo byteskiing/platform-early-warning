@@ -65,7 +65,7 @@
 
 ## 阶段 7 · 发布准备和收尾
 
-- [x] T034 [平台] 在 `modules/module-manifest.json`、`utilities/DevStackLauncher/Deployment/generate-config-from-ports.ps1` 与 `utilities/DevStackLauncher/Deployment/windows-service-config.json` 登记并核对 EarlyWarning.Api 的发布配置。在 `utilities/DevStackLauncher/Deployment/Installer.Deployment.cs` 按产物设置演示入口（FR-010、FR-011、FR-017）。
+- [x] T034 [平台] 在 `modules/module-manifest.json`、`utilities/DevStackLauncher/Deployment/generate-config-from-ports.ps1` 与 `utilities/DevStackLauncher/Config/windows-service-config.json` 登记并核对 EarlyWarning.Api 的发布配置。在 `utilities/DevStackLauncher/Deployment/Installer.Deployment.cs` 按产物设置演示入口（FR-010、FR-011、FR-017）。
 - [x] T035 移除本地模拟服务、数据源切换和演练入口，核对构建产物并更新模块指引（FR-010、FR-011、FR-016）。
 - [x] T036 使用 `./nswag.json` 和现有离线流程核对生成契约。在 Early Warning、Equipment 工作目录运行本轮改动的聚焦测试，跨仓后端改动从平台根构建 `UnifiedPlatform.slnx`（FR-006、FR-008、FR-015）。
 - [ ] T037 执行 `specs/001-unified-opc-parameter-bindings/quickstart.md` 的三个场景，记录真实点位、版本、平台产物与故障隔离结果。按所属仓库查看最终 diff 和部署目录（FR-001、FR-004、FR-008、FR-010、FR-011、FR-013、FR-014、FR-016、FR-017、FR-018）。
