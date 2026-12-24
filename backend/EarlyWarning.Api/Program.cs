@@ -20,6 +20,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = args,
     ContentRootPath = isWindowsService ? AppContext.BaseDirectory : null
 });
+PlatformRuntimeConfiguration.Apply(builder.Configuration, args, "EarlyWarning.Api");
 using var certificate = isWindowsService
     ? WindowsServiceHttpsHosting.Configure(builder, "EarlyWarning.Api.Service", "EarlyWarning:HttpsCertificateThumbprint")
     : null;

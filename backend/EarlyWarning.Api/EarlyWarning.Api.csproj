@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="EarlyWarning.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../core/Platform.RuntimeConfiguration/Platform.RuntimeConfiguration.csproj" />
     <ProjectReference Include="../EarlyWarning.Infrastructure/EarlyWarning.Infrastructure.csproj" />
     <ProjectReference Include="../../../core/Platform.Core.Authorization/Platform.Core.Authorization.csproj" />
     <ProjectReference Include="../../../core/Platform.Core.Licensing.Client/Platform.Core.Licensing.Client.csproj" />
