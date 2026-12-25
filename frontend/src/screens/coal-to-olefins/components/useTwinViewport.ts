@@ -16,6 +16,8 @@ interface ViewportOptions extends TwinSceneCallbacks {
   onReady?: () => void;
 }
 
+export const CONTEXT_RESTORE_TIMEOUT_MS = 3000;
+
 /** Keep a single controller for the lifetime of the host, including hidden tabs and zero-sized panels. */
 export function bindTwinViewport(
   host: HTMLElement,
@@ -26,14 +28,25 @@ export function bindTwinViewport(
   let applied: ViewportOptions | undefined;
   let controller: ITwinSceneController | undefined;
   let paused = false;
+  let contextLost = false;
+  let contextLostTimer: ReturnType<typeof setTimeout> | undefined;
   let measured = false;
   let disposed = false;
+
+  const clearContextTimer = () => {
+    if (contextLostTimer !== undefined) {
+      clearTimeout(contextLostTimer);
+      contextLostTimer = undefined;
+    }
+  };
 
   const release = () => {
     if (disposed) return;
     disposed = true;
+    clearContextTimer();
     observer.disconnect();
-    host.removeEventListener('webglcontextlost', contextLost, true);
+    host.removeEventListener('webglcontextlost', onContextLost, true);
+    host.removeEventListener('webglcontextrestored', onContextRestored, true);
     controller?.dispose();
     controller = undefined;
   };
@@ -44,10 +57,28 @@ export function bindTwinViewport(
     if (!current.onRenderError) throw error;
     current.onRenderError(error);
   };
-  const contextLost = () => fail(new Error('WebGL 上下文已丢失，请重新加载场景'));
+  const onContextLost = (event: Event) => {
+    if (disposed) return;
+    event.preventDefault();
+    contextLost = true;
+    if (controller && !paused) {
+      paused = true;
+      controller.setPaused(true);
+    }
+    clearContextTimer();
+    contextLostTimer = setTimeout(() => {
+      fail(new Error('WebGL 上下文已丢失，请重新加载场景'));
+    }, CONTEXT_RESTORE_TIMEOUT_MS);
+  };
+  const onContextRestored = () => {
+    if (disposed) return;
+    clearContextTimer();
+    contextLost = false;
+    sync(true);
+  };
 
   const sync = (resize: boolean) => {
-    if (disposed || !measured) return;
+    if (disposed || !measured || contextLost) return;
     try {
       if (!current.active || !host.clientWidth || !host.clientHeight) {
         if (controller && !paused) {
@@ -94,7 +125,8 @@ export function bindTwinViewport(
     sync(true);
   });
   observer.observe(host);
-  host.addEventListener('webglcontextlost', contextLost, true);
+  host.addEventListener('webglcontextlost', onContextLost, true);
+  host.addEventListener('webglcontextrestored', onContextRestored, true);
   return {
     get controller() { return paused ? undefined : controller; },
     update(next: ViewportOptions) {

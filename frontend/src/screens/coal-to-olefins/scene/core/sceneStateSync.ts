@@ -100,6 +100,23 @@ export function applySubSceneVisibility(
   }
 }
 
+export const MAX_BACKING_DIM = 3840;
+
+export function resolveSafePixelRatio(
+  w: number,
+  h: number,
+  renderer?: THREE.WebGLRenderer | null,
+): number {
+  const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const gl = renderer?.getContext?.();
+  const glLimit = typeof gl?.getParameter === 'function'
+    ? Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || MAX_BACKING_DIM
+    : MAX_BACKING_DIM;
+  const maxDim = Math.max(1, Math.min(MAX_BACKING_DIM, glLimit));
+  const maxSide = Math.max(w, h, 1);
+  return maxSide * baseDpr > maxDim ? Math.max(0.25, maxDim / maxSide) : baseDpr;
+}
+
 export function syncCamerasViewport(
   container: HTMLElement | null,
   renderer: THREE.WebGLRenderer | null,
@@ -108,9 +125,10 @@ export function syncCamerasViewport(
   unitFrustum: number,
 ): boolean {
   if (!container || !renderer || !plantCamera || !unitCamera) return false;
+  if (renderer.getContext?.()?.isContextLost?.()) return false;
   const w = Math.max(container.clientWidth, 1);
   const h = Math.max(container.clientHeight, 1);
-  const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const nextDpr = resolveSafePixelRatio(w, h, renderer);
   const curDpr = renderer.getPixelRatio?.();
   const dom = renderer.domElement;
   if (

@@ -36,7 +36,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   let userPaused = false;
   let disposed = false;
   let unitDetailLod = false;
-  let firstFrame = true;
+  let warmupStage: 0 | 1 | 2 = 0;
 
   const layers: SceneLayerVisibility = {
     equipment: true,
@@ -133,15 +133,17 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       }
     }
 
-    if (firstFrame && renderer && unit && unitCamera) {
-      firstFrame = false;
+    if (warmupStage === 1 && renderer && unit && unitCamera) {
+      warmupStage = 2;
       if (focusLevel === 'factory') warmUnitOverview(renderer, unit.scene, unitCamera);
     }
     if (focusLevel === 'factory' && plant && plantCamera && controls && renderer) {
       focusing = stepPlantSceneFrame(plant, plantCamera, controls, goalTarget, goalDist, focusing, layers.flow, elapsed);
       projectMarkers();
       renderer.render(plant.scene, plantCamera);
+      if (warmupStage === 0) warmupStage = 1;
     } else if (focusLevel !== 'factory' && unit && unitCamera && controls && renderer) {
+      warmupStage = 2;
       // 装置层级（气化装置全貌）与单元层级（分区聚焦）均渲染气化装置3D图
       const gasZoneVisible = focusLevel !== 'unit' || selectedUnit === 'gas';
       unitDetailLod = stepUnitSceneFrame(
@@ -400,13 +402,10 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       lastInteractionAt = performance.now();
       idleFrameDeadline = 0;
       // Redraw synchronously before paint because resizing clears the WebGL drawing buffer.
-      if (!userPaused && !document.hidden && renderer) {
+      if (!userPaused && !document.hidden && renderer && !renderer.getContext?.()?.isContextLost?.()) {
         projectMarkers();
-        if (focusLevel === 'factory' && plant && plantCamera) {
-          renderer.render(plant.scene, plantCamera);
-        } else if (focusLevel !== 'factory' && unit && unitCamera) {
-          renderer.render(unit.scene, unitCamera);
-        }
+        if (focusLevel === 'factory' && plant && plantCamera) renderer.render(plant.scene, plantCamera);
+        else if (focusLevel !== 'factory' && unit && unitCamera) renderer.render(unit.scene, unitCamera);
       }
     },
 

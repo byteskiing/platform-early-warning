@@ -74,7 +74,7 @@ describe('Challenger Empirical Regression Probes', () => {
       frame(100);
       frame(200);
       expect(draws).toEqual(initial === 'factory'
-        ? [[unitCamera, true], [plantCamera, false], [plantCamera, false]]
+        ? [[plantCamera, false], [unitCamera, true], [plantCamera, false]]
         : [[unitCamera, false], [unitCamera, false]]);
       controller.setFocus('unit', 'gas');
       controller.setFocus('factory');

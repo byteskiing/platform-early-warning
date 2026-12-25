@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GasificationUnitId, TwinFocusLevel } from '../../../../contracts/scene-controller.contract';
+import { resolveSafePixelRatio } from './sceneStateSync';
 import { PlantSubScene } from '../plant/plantZoneRegistry';
 import { UNIT_ZONE_CAMERAS, UnitViewCamera } from '../units/gasification/unitZoneIsolation';
 import {
@@ -44,7 +45,7 @@ export function createSceneRenderer(host: HTMLElement): THREE.WebGLRenderer {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.localClippingEnabled = true;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(resolveSafePixelRatio(w, h, renderer));
   renderer.setSize(w, h, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;

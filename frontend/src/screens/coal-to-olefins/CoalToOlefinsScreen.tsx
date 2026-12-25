@@ -327,6 +327,7 @@ export default function CoalToOlefinsScreen({ screenId, screenName, runtime, onB
             onPickEquipment={handlePickEquipment}
             onCloseEquipment={() => setSelectedEquipCode(null)}
             onStatsChange={publishSceneDiagnostics}
+            onFallbackTo2D={() => setViewMode('2d')}
           />
 
           <aside className="right-panel panel">

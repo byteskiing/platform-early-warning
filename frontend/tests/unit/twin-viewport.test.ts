@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ITwinSceneController, TwinSceneCallbacks } from '@/contracts/scene-controller.contract';
-import { bindTwinViewport } from '@/screens/coal-to-olefins/components/useTwinViewport';
+import { bindTwinViewport, CONTEXT_RESTORE_TIMEOUT_MS } from '@/screens/coal-to-olefins/components/useTwinViewport';
 import { isMarkerInBounds } from '@/screens/coal-to-olefins/components/markerProjection';
-import { syncCamerasViewport } from '@/screens/coal-to-olefins/scene/core/sceneStateSync';
+import { MAX_BACKING_DIM, resolveSafePixelRatio, syncCamerasViewport } from '@/screens/coal-to-olefins/scene/core/sceneStateSync';
 
 it('keeps edge labels in a tall viewport but hides distant or occluded anchors', () => {
   const sulfur = { id: 'plant-sulfur', xRatio: 1.015, yRatio: 0.6, visible: true };
@@ -37,7 +37,10 @@ function setup(width = 600) {
   return { host, measure, disconnect, controller, create, options, binding };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('TwinScene viewport', () => {
   it('applies only the last input before ready and keeps one controller for resize and parent updates', () => {
@@ -92,17 +95,43 @@ describe('TwinScene viewport', () => {
   });
 
   it.each(['mount', 'frame', 'context'])('releases resources and reports a %s failure once', (kind) => {
+    vi.useFakeTimers();
     const { host, controller, create, options, measure, binding } = setup();
     if (kind === 'mount') controller.mount.mockImplementation(() => { throw new Error('WebGL unavailable'); });
     measure();
     if (kind === 'frame') create.mock.calls[0][0].onRenderError?.(new Error('Render failed'));
-    host.dispatchEvent(new Event('webglcontextlost'));
+    const lost = new Event('webglcontextlost', { cancelable: true });
+    host.dispatchEvent(lost);
+    if (kind === 'context') {
+      expect(lost.defaultPrevented).toBe(true);
+      expect(controller.setPaused).toHaveBeenCalledWith(true);
+      vi.advanceTimersByTime(CONTEXT_RESTORE_TIMEOUT_MS);
+    }
     binding.release();
     measure();
     expect(controller.dispose).toHaveBeenCalledOnce();
     expect(options.onRenderError).toHaveBeenCalledOnce();
     expect(options.onReady).toHaveBeenCalledTimes(kind === 'mount' ? 0 : 1);
     expect(binding.controller).toBeUndefined();
+  });
+
+  it('pauses on webglcontextlost and resumes without error on webglcontextrestored', () => {
+    vi.useFakeTimers();
+    const { host, controller, options, measure, binding } = setup();
+    measure();
+    const lost = new Event('webglcontextlost', { cancelable: true });
+    host.dispatchEvent(lost);
+    expect(lost.defaultPrevented).toBe(true);
+    expect(controller.setPaused).toHaveBeenLastCalledWith(true);
+    expect(options.onRenderError).not.toHaveBeenCalled();
+
+    host.dispatchEvent(new Event('webglcontextrestored'));
+    vi.advanceTimersByTime(CONTEXT_RESTORE_TIMEOUT_MS * 2);
+    expect(controller.resize).toHaveBeenCalled();
+    expect(controller.setPaused).toHaveBeenLastCalledWith(false);
+    expect(controller.dispose).not.toHaveBeenCalled();
+    expect(options.onRenderError).not.toHaveBeenCalled();
+    binding.release();
   });
 
   it('updates renderer pixelRatio on resize and skips redundant buffer-clearing resizes', () => {
@@ -133,5 +162,27 @@ describe('TwinScene viewport', () => {
     expect(syncCamerasViewport(container, renderer, plantCamera, unitCamera, 108)).toBe(false);
     expect(setPixelRatio).toHaveBeenCalledOnce();
     expect(setSize).toHaveBeenCalledOnce();
+  });
+
+  it('clamps oversized backing buffers and skips resize while WebGL context is lost', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 2 });
+    expect(resolveSafePixelRatio(5000, 2000)).toBeCloseTo(MAX_BACKING_DIM / 5000);
+
+    const setPixelRatio = vi.fn();
+    const setSize = vi.fn();
+    const lostRenderer = {
+      domElement: { width: 800, height: 600 },
+      getPixelRatio: () => 1,
+      setPixelRatio,
+      setSize,
+      getContext: () => ({ isContextLost: () => true, MAX_RENDERBUFFER_SIZE: 0x84e8, getParameter: () => 2048 }),
+    } as unknown as THREE.WebGLRenderer;
+    const container = { clientWidth: 1000, clientHeight: 800 } as HTMLElement;
+    const plantCamera = new THREE.PerspectiveCamera(38, 1, 10, 3000);
+    const unitCamera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 900);
+
+    expect(syncCamerasViewport(container, lostRenderer, plantCamera, unitCamera, 108)).toBe(false);
+    expect(setPixelRatio).not.toHaveBeenCalled();
+    expect(setSize).not.toHaveBeenCalled();
   });
 });

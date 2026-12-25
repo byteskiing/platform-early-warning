@@ -35,6 +35,7 @@ interface CenterTwinStageProps {
   onPickEquipment: (equipCode: string, unitId: GasificationUnitId) => void;
   onCloseEquipment: () => void;
   onStatsChange: (stats: SceneTelemetryStats) => void;
+  onFallbackTo2D?: () => void;
 }
 
 export function CenterTwinStage({
@@ -51,6 +52,7 @@ export function CenterTwinStage({
   onPickEquipment,
   onCloseEquipment,
   onStatsChange,
+  onFallbackTo2D,
 }: CenterTwinStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const webglHostRef = useRef<HTMLDivElement>(null);
@@ -91,7 +93,16 @@ export function CenterTwinStage({
           className={`twin-webgl-host ${viewMode === '2d' ? 'is-hidden' : ''}`}
           aria-label="煤制烯烃全厂三维数字孪生画布"
         />
-        {failed && viewMode === '3d' && <div role="alert">三维场景不可用，请切换到二维画面或重新加载</div>}
+        {failed && viewMode === '3d' && (
+          <div className="twin-fallback" role="alert">
+            <span>三维场景不可用，请切换到二维画面或重新加载</span>
+            {onFallbackTo2D && (
+              <button type="button" className="twin-fallback-btn" onClick={onFallbackTo2D}>
+                切换到二维画面
+              </button>
+            )}
+          </div>
+        )}
         <span ref={fpsReadoutRef} className="twin-fps" data-testid="twin-fps" hidden={viewMode !== '3d'} />
 
         {viewMode === '2d' ? (
