@@ -105,20 +105,33 @@ describe('TwinScene viewport', () => {
     expect(binding.controller).toBeUndefined();
   });
 
-  it('updates renderer pixelRatio on resize after browser zoom changes devicePixelRatio', () => {
+  it('updates renderer pixelRatio on resize and skips redundant buffer-clearing resizes', () => {
     vi.stubGlobal('window', { devicePixelRatio: 2 });
     const container = { clientWidth: 1400, clientHeight: 900 } as HTMLElement;
-    const setPixelRatio = vi.fn();
-    const setSize = vi.fn();
-    const renderer = { setPixelRatio, setSize } as unknown as THREE.WebGLRenderer;
+    let currentDpr = 1;
+    const domElement = { width: 1400, height: 900 };
+    const setPixelRatio = vi.fn((dpr: number) => { currentDpr = dpr; });
+    const setSize = vi.fn((w: number, h: number) => {
+      domElement.width = Math.floor(w * currentDpr);
+      domElement.height = Math.floor(h * currentDpr);
+    });
+    const renderer = {
+      domElement,
+      getPixelRatio: () => currentDpr,
+      setPixelRatio,
+      setSize,
+    } as unknown as THREE.WebGLRenderer;
     const plantCamera = new THREE.PerspectiveCamera(38, 1, 10, 3000);
     const unitCamera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 900);
 
-    syncCamerasViewport(container, renderer, plantCamera, unitCamera, 108);
-
+    expect(syncCamerasViewport(container, renderer, plantCamera, unitCamera, 108)).toBe(true);
     expect(setPixelRatio).toHaveBeenCalledExactlyOnceWith(1.5);
     expect(setPixelRatio).toHaveBeenCalledBefore(setSize);
     expect(setSize).toHaveBeenCalledExactlyOnceWith(1400, 900, false);
     expect(plantCamera.aspect).toBeCloseTo(1400 / 900);
+
+    expect(syncCamerasViewport(container, renderer, plantCamera, unitCamera, 108)).toBe(false);
+    expect(setPixelRatio).toHaveBeenCalledOnce();
+    expect(setSize).toHaveBeenCalledOnce();
   });
 });

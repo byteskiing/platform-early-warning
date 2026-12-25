@@ -106,12 +106,25 @@ export function syncCamerasViewport(
   plantCamera: THREE.PerspectiveCamera | null,
   unitCamera: THREE.OrthographicCamera | null,
   unitFrustum: number,
-): void {
-  if (!container || !renderer || !plantCamera || !unitCamera) return;
+): boolean {
+  if (!container || !renderer || !plantCamera || !unitCamera) return false;
   const w = Math.max(container.clientWidth, 1);
   const h = Math.max(container.clientHeight, 1);
+  const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const curDpr = renderer.getPixelRatio?.();
+  const dom = renderer.domElement;
+  if (
+    dom &&
+    typeof dom.width === 'number' &&
+    typeof dom.height === 'number' &&
+    curDpr === nextDpr &&
+    dom.width === Math.floor(w * nextDpr) &&
+    dom.height === Math.floor(h * nextDpr)
+  ) {
+    return false;
+  }
   const aspect = w / h;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  if (curDpr !== nextDpr) renderer.setPixelRatio(nextDpr);
   renderer.setSize(w, h, false);
   plantCamera.aspect = aspect;
   plantCamera.updateProjectionMatrix();
@@ -120,6 +133,7 @@ export function syncCamerasViewport(
   unitCamera.top = unitFrustum / 2;
   unitCamera.bottom = -unitFrustum / 2;
   unitCamera.updateProjectionMatrix();
+  return true;
 }
 
 export function disposeTwinResources(

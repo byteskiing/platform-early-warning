@@ -395,8 +395,19 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
 
     resize() {
       if (disposed) return;
-      syncCamerasViewport(container, renderer, plantCamera, unitCamera, UNIT_FRUSTUM);
+      if (!syncCamerasViewport(container, renderer, plantCamera, unitCamera, UNIT_FRUSTUM)) return;
       anchorsDirty = true;
+      lastInteractionAt = performance.now();
+      idleFrameDeadline = 0;
+      // Redraw synchronously before paint because resizing clears the WebGL drawing buffer.
+      if (!userPaused && !document.hidden && renderer) {
+        projectMarkers();
+        if (focusLevel === 'factory' && plant && plantCamera) {
+          renderer.render(plant.scene, plantCamera);
+        } else if (focusLevel !== 'factory' && unit && unitCamera) {
+          renderer.render(unit.scene, unitCamera);
+        }
+      }
     },
 
     getStats(): SceneTelemetryStats {
