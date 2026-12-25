@@ -46,6 +46,22 @@
   background: #422207ed;
 }
 
+.ew-twin-scene .ew-twin-marker[data-hazard-count]::after {
+  content: attr(data-hazard-count);
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ff7a32;
+  color: #210c04;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .ew-twin-scene .ew-twin-marker:disabled {
   pointer-events: none;
   cursor: default;

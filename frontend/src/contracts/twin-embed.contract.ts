@@ -10,6 +10,7 @@ export interface TwinSceneInputs {
   unitId?: string;
   equipmentId?: string;
   hazardEquipmentIds?: string[];
+  hazardCounts?: Record<string, number>;
 }
 
 export type TwinSceneEvent =
