@@ -29,7 +29,7 @@ export default function EarlyWarningWorkspaceLayout() {
       hideNavigationWhenHosted
       headerBrandHome="/early-warning"
       headerLabels={{
-        platformHome: '工艺过程智能预警系统',
+        platformHome: '工艺过程智能预警',
         navigation: '打开导航',
       }}
       headerActions={<EarlyWarningHeaderActions />}
@@ -37,7 +37,7 @@ export default function EarlyWarningWorkspaceLayout() {
       navigationContent={configuring ? () => (
         <PlatformWorkspaceNavigationTree items={[
           {
-            kind: 'branch', id: 'early-warning-workspace', label: '工艺过程智能预警系统',
+            kind: 'branch', id: 'early-warning-workspace', label: '工艺过程智能预警',
             children: NAVIGATION_ITEMS.map((item) => ({ ...item, kind: 'leaf', id: item.to })),
           },
           cockpitConfigurationNavigation(pathname, search),
