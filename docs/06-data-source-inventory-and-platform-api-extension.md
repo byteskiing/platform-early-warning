@@ -1,6 +1,6 @@
 # 现场数据源与后端接口
 
-[EarlyWarning.Api](../backend/EarlyWarning.Api/Program.cs) 在 SQL Server 保存驾驶舱、草稿和已发布版本。它携带用户令牌从 Equipment 解析资产和参数，按授权后的范围以服务身份读取 OPC 历史和 Float Assistant 隐患。浏览器使用平台用户令牌直接订阅实时 OPC。
+[EarlyWarning.Api](../backend/EarlyWarning.Api/Program.cs) 在 SQL Server 保存驾驶舱、草稿和已发布版本。它携带用户令牌从 Equipment 解析资产和参数，按授权后的范围以服务身份读取 OPC 历史和智慧导航系统（Float Assistant）隐患。浏览器使用平台用户令牌直接订阅实时 OPC。
 
 ## 目录与运行配置
 

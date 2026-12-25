@@ -6,7 +6,7 @@ IIS 目标 `early-warning-frontend` 同时发布 MF2 清单和独立单页应用
 | --- | --- |
 | `/early-warning` | [驾驶舱目录](../frontend/src/workspace/ScreenListPage.tsx)，`q` 保存搜索词，`view=list` 切换到列表 |
 | `/early-warning?screen=<screenId>` | [驾驶舱数据配置](../frontend/src/workspace/OpcBindingsPage.tsx)，`tab=scenes` 打开场景实例，`scope` 选择草稿或生效版，`batch` 定位点位批次 |
-| `/early-warning?view=hazards` | 工艺预警直接通过 MF2 加载 Float Assistant 的 `./HazardWorkspace`，共用台账、详情和读写权限。新增使用 `mode=new`，编辑使用 `mode=edit&hazardId=…`，返回保留筛选与分页。Shell 只提供平台路由和会话。 |
+| `/early-warning?view=hazards` | 工艺过程智能预警系统直接通过 MF2 加载智慧导航系统（Float Assistant）的 `./HazardWorkspace`，共用台账、详情和读写权限。新增使用 `mode=new`，编辑使用 `mode=edit&hazardId=…`，返回保留筛选与分页。Shell 只提供平台路由和会话。 |
 | `/early-warning/screens/:screenId` | [全屏驾驶舱](../frontend/src/pages/ScreenViewerPage.tsx)，`list` 保存返回目录时的查询条件 |
 | `/early-warning/auth/callback`、`/early-warning/auth/silent-renew`、`/early-warning/signed-out` | 独立应用的交互登录、静默续期与登出回跳页 |
 
@@ -16,7 +16,7 @@ IIS 目标 `early-warning-frontend` 同时发布 MF2 清单和独立单页应用
 
 - Shell 首页卡片和模块菜单受模块开关、入口权益及 `early-warning/screen/read` 权限控制。目录和内嵌配置使用 Shell 会话。创建、编辑和导入还需要 `early-warning/screen/write` 与 Equipment 对应的资产和操作权限。
 - 独立应用复用平台统一的 `@shell-shared/stores/auth.store` 与 `StandaloneAuthGate`，OIDC 客户端默认为 `platform-early-warning-spa`（`localStorage` 持久化、跨标签页刷新锁与登出联动）。
-- [EarlyWarning.Api](../backend/EarlyWarning.Api/EarlyWarningLicense.cs) 通过 `ServiceDiscovery:GatewayUrl` 查询 Early Warning 独立入口权益。该地址须为中心网关的 HTTPS 源地址。Base 有效且 `early-warning/early-warning` 分配为 1 才能访问，Smart Nav 入口不授予驾驶舱访问权。API 还会校验用户身份、画面权限和资产范围。
+- [EarlyWarning.Api](../backend/EarlyWarning.Api/EarlyWarningLicense.cs) 通过 `ServiceDiscovery:GatewayUrl` 查询 Early Warning 独立入口权益。该地址须为中心网关的 HTTPS 源地址。Base 有效且 `early-warning/early-warning` 分配为 1 才能访问，智慧导航系统（Smart Nav）入口不授予驾驶舱访问权。API 还会校验用户身份、画面权限和资产范围。
 
 ## 现场数据
 

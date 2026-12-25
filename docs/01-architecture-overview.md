@@ -1,6 +1,6 @@
-# 工艺预警驾驶舱架构
+# 工艺过程智能预警系统架构
 
-工艺预警模块管理驾驶舱目录、场景实例、点位配置与发布版本。通过[煤制烯烃驾驶舱](../frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx)展示运行数据。用户从目录打开驾驶舱后，在全屏页面内从工厂总览进入装置、单元和设备。
+工艺过程智能预警系统（Early Warning）管理驾驶舱目录、场景实例、点位配置与发布版本。通过[煤制烯烃驾驶舱](../frontend/src/screens/coal-to-olefins/CoalToOlefinsScreen.tsx)展示运行数据。用户从目录打开驾驶舱后，在全屏页面内从工厂总览进入装置、单元和设备。
 
 ## 从配置到画面
 
@@ -10,7 +10,7 @@ flowchart LR
     Template["画面、场景类型与位置声明"] --> API
     API -->|"驾驶舱、草稿与版本"| DB["SQL Server"]
     API -->|"资产、参数目录与绑定批次"| Equipment
-    API -->|"隐患与事件历史"| FA["Float Assistant"]
+    API -->|"隐患与事件历史"| FA["智慧导航系统 (Float Assistant)"]
     API -->|"趋势"| OPC["OPC Gateway"]
     Viewer["现场驾驶舱"] -->|"运行配置、历史、隐患与通知"| API
     Viewer -->|"实时订阅"| OPC
