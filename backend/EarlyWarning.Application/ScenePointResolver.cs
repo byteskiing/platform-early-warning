@@ -18,7 +18,7 @@ internal sealed record ResolvedScenePoint(
             $"{Binding.ParameterTemplateId}", $"{p.TemplateItemId}", $"{p.TagId}", $"{p.TagAssetNodeId}",
             $"{p.TagServerId}", p.TagAddress ?? "", p.TagDataType ?? "", Unit ?? "", p.SourceRevision ?? ""]);
         return new(Source.SceneKey, Source.ParameterKey, Label, p.TagEngineeringUnits ?? Unit,
-            p.TagId, p.TagServerId, Status, revision);
+            p.TagId, p.TagServerId, Status, revision, p.TagAddress, p.TagName);
     }
 }
 

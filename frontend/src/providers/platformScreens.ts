@@ -2,6 +2,7 @@ import {
   BindingsClient,
   ScreensClient,
   SwaggerException,
+  SystemStatusClient,
   type BindingDraft,
   type BindingImportPreview,
   type BindingImportReceipt,
@@ -18,6 +19,10 @@ export function platformScreens(request: typeof fetch = platformFetch) {
 /** Shell-hosted pages inject the shell's authenticated fetch; standalone callers keep the EW session. */
 export function platformBindings(request: typeof fetch = platformFetch) {
   return new BindingsClient(getGatewayUrl(), { fetch: request });
+}
+
+export function platformSystemStatus(request: typeof fetch = platformFetch) {
+  return new SystemStatusClient(getGatewayUrl(), { fetch: request });
 }
 
 export const SCENE_ISSUES: Record<string, string> = {

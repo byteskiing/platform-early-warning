@@ -22,6 +22,7 @@ const PlatformAppearanceSettingsPage = lazy(() =>
 const ScreenViewerPage = lazy(() => import('./pages/ScreenViewerPage'));
 const LocateAssetPage = lazy(() => import('./pages/LocateAssetPage'));
 const OpcBindingsPage = lazy(() => import('./workspace/OpcBindingsPage'));
+const SystemStatusPage = lazy(() => import('./workspace/SystemStatusPage'));
 
 function ScreenListRedirect() {
   const { search } = useLocation();
@@ -69,6 +70,7 @@ export default function EarlyWarningModule() {
                 <Route path="hazards" element={<EarlyWarningPlaceholderPage section="hazards" />} />
                 <Route path="hazard-analysis" element={<EarlyWarningPlaceholderPage section="hazard-analysis" />} />
                 <Route path="knowledge-base" element={<EarlyWarningPlaceholderPage section="knowledge-base" />} />
+                <Route path="system-status" element={<SystemStatusPage />} />
                 <Route path="settings/appearance" element={<PlatformAppearanceSettingsPage />} />
                 <Route path="screens/:screenId/opc-bindings" element={<OpcBindingsPage />} />
               </Route>

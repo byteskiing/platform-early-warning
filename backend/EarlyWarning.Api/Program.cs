@@ -39,6 +39,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(ScreenTemplateCatalog.LoadDefault(
     appContentRoot, AppContext.BaseDirectory));
 builder.Services.AddScoped<IScreenStore, ScreenStore>();
+builder.Services.AddScoped<IEarlyWarningDatabaseProbe, EarlyWarningDatabaseProbe>();
 builder.Services.AddScoped<IScreenAccess, ScreenAccess>();
 builder.Services.AddScoped<ScreenService>();
 builder.Services.AddScoped<DashboardHazardQueries>();

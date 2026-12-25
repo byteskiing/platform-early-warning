@@ -107,6 +107,7 @@ export interface RuntimePointView {
   bindingStatus: RuntimePointStatus;
   referenceRevision: string;
   address?: string | null;
+  tagName?: string | null;
 }
 
 export interface SourceIssueView {

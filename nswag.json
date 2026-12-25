@@ -3,7 +3,7 @@
   "defaultVariables": null,
   "documentGenerator": {
     "fromDocument": {
-      "url": "backend/EarlyWarning.Api/openapi.json",
+      "url": "openapi.json",
       "output": null,
       "newLineBehavior": "Auto"
     }

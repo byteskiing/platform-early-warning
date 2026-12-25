@@ -50,6 +50,8 @@ const ScreenBindingsView = lazy(() =>
   import('./OpcBindingsPage').then((m) => ({ default: m.ScreenBindings })),
 );
 
+const SystemStatusView = lazy(() => import('./SystemStatusPage'));
+
 const HazardWorkspace = lazy(async () => {
   const { createMf2RemoteLoader } = await import('@designer-common/federation/mf2RuntimeLoader');
   return createMf2RemoteLoader().loadRemoteComponentModule<ComponentType>(FLOAT_ASSISTANT_REMOTE, './HazardWorkspace');
@@ -71,6 +73,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
   const searchQuery = searchParams.get('q') ?? '';
   const viewMode = searchParams.get('view') === 'list' ? 'list' : 'grid';
   const hazardsView = Boolean(request) && searchParams.get('view') === 'hazards';
+  const systemStatusView = searchParams.get('view') === 'system-status';
   const settingsScreenId = searchParams.get(SETTINGS_PARAM) ?? '';
 
   function updateListParam(key: 'q' | 'view', value: string) {
@@ -82,7 +85,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
 
   const [createOpen, setCreateOpen] = useState(false);
   useEffect(() => {
-    if (hazardsView) return;
+    if (hazardsView || systemStatusView) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
@@ -108,7 +111,7 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [hazardsView, loadAttempt, request]);
+  }, [hazardsView, systemStatusView, loadAttempt, request]);
 
   const connectPlatformSession = () => {
     setConnecting(true);
@@ -144,6 +147,20 @@ export default function ScreenListPage({ request, standaloneBaseUrl }: {
 
   const showingGrid = !loadError && filteredScreens.length > 0 && viewMode === 'grid';
   const showingList = !loadError && filteredScreens.length > 0 && viewMode === 'list';
+
+  if (systemStatusView) {
+    return (
+      <Suspense
+        fallback={
+          <div className="ew-route-state">
+            <CircularProgress size={28} aria-label="正在加载" />
+          </div>
+        }
+      >
+        <SystemStatusView request={request} />
+      </Suspense>
+    );
+  }
 
   if (hazardsView) {
     return (

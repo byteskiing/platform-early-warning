@@ -46,7 +46,8 @@ public sealed record HazardEventsResult(int Version, IReadOnlyList<HazardEvent> 
 
 /// <summary>One resolved logical point of the running screen.</summary>
 public sealed record RuntimePoint(string SceneKey, string ParameterKey, string Label, string? Unit,
-    int? TagId, int? ServerId, string BindingStatus, string ReferenceRevision);
+    int? TagId, int? ServerId, string BindingStatus, string ReferenceRevision,
+    string? Address = null, string? TagName = null);
 
 /// <summary>A card of the packed screen declaration, carried to the frontend with the runtime.</summary>
 public sealed record RuntimeCard(string Id, string Region, string Kind, int? FractionDigits,
