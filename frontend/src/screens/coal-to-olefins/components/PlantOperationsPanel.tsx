@@ -32,7 +32,7 @@ export function PlantOperationsPanel({
     <section className="ew-shell process-dashboard plant-operations">
       <div className="ew-shell-header">
         <div className="ew-icon-tile"><Factory size={16} /></div>
-        <div className="ew-shell-header-text"><h3>气化装置运行数据</h3></div>
+        <div className="ew-shell-header-text"><h3>装置综合健康指数</h3></div>
       </div>
       <div className="ew-panel plant-operation-summary">
         <div>
