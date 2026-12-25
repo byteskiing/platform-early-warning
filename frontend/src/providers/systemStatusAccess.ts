@@ -21,7 +21,7 @@ export async function readEarlyWarningSystemStatusAccess(
   request: typeof fetch = platformFetch,
   signal?: AbortSignal,
 ): Promise<EarlyWarningSystemStatusAccess> {
-  const url = `${getGatewayUrl().replace(/\/$/, '')}/api/v1/authorization/visibility`;
+  const url = `${getGatewayUrl().replace(/\/$/, '')}/api/v1/authz/visibility`;
   const response = await request(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
