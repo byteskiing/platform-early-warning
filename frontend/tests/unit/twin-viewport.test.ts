@@ -1,7 +1,9 @@
+import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ITwinSceneController, TwinSceneCallbacks } from '@/contracts/scene-controller.contract';
 import { bindTwinViewport } from '@/screens/coal-to-olefins/components/useTwinViewport';
 import { isMarkerInBounds } from '@/screens/coal-to-olefins/components/markerProjection';
+import { syncCamerasViewport } from '@/screens/coal-to-olefins/scene/core/sceneStateSync';
 
 it('keeps edge labels in a tall viewport but hides distant or occluded anchors', () => {
   const sulfur = { id: 'plant-sulfur', xRatio: 1.015, yRatio: 0.6, visible: true };
@@ -101,5 +103,22 @@ describe('TwinScene viewport', () => {
     expect(options.onRenderError).toHaveBeenCalledOnce();
     expect(options.onReady).toHaveBeenCalledTimes(kind === 'mount' ? 0 : 1);
     expect(binding.controller).toBeUndefined();
+  });
+
+  it('updates renderer pixelRatio on resize after browser zoom changes devicePixelRatio', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 2 });
+    const container = { clientWidth: 1400, clientHeight: 900 } as HTMLElement;
+    const setPixelRatio = vi.fn();
+    const setSize = vi.fn();
+    const renderer = { setPixelRatio, setSize } as unknown as THREE.WebGLRenderer;
+    const plantCamera = new THREE.PerspectiveCamera(38, 1, 10, 3000);
+    const unitCamera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 900);
+
+    syncCamerasViewport(container, renderer, plantCamera, unitCamera, 108);
+
+    expect(setPixelRatio).toHaveBeenCalledExactlyOnceWith(1.5);
+    expect(setPixelRatio).toHaveBeenCalledBefore(setSize);
+    expect(setSize).toHaveBeenCalledExactlyOnceWith(1400, 900, false);
+    expect(plantCamera.aspect).toBeCloseTo(1400 / 900);
   });
 });

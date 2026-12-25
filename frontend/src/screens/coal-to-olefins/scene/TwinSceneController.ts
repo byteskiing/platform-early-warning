@@ -261,6 +261,10 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
   };
   const onControlsStart = () => { controlsInteracting = true; };
   const onControlsEnd = () => { controlsInteracting = false; };
+  // Keep Ctrl/Meta+wheel (and trackpad pinch) for browser zoom instead of OrbitControls.
+  const onWheelCapture = (e: WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) e.stopPropagation();
+  };
 
   const controller: ITwinSceneController = {
     mount(host: HTMLElement) {
@@ -269,6 +273,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       const w = Math.max(host.clientWidth, 1);
       const h = Math.max(host.clientHeight, 1);
 
+      host.addEventListener?.('wheel', onWheelCapture, { capture: true, passive: true });
       renderer = createSceneRenderer(host);
       const setup = createSceneCamerasAndControls(w, h, renderer.domElement);
       plantCamera = setup.plantCamera;
@@ -405,6 +410,7 @@ export function createTwinSceneController(callbacks: TwinSceneCallbacks): ITwinS
       stopLoop();
       equipment = undefined;
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      container?.removeEventListener?.('wheel', onWheelCapture, true);
       if (renderer) {
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('pointermove', onPointerMove);

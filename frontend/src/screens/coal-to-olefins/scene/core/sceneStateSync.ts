@@ -111,6 +111,7 @@ export function syncCamerasViewport(
   const w = Math.max(container.clientWidth, 1);
   const h = Math.max(container.clientHeight, 1);
   const aspect = w / h;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(w, h, false);
   plantCamera.aspect = aspect;
   plantCamera.updateProjectionMatrix();
